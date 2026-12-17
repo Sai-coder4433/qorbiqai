@@ -23,8 +23,8 @@ export interface FirestoreUserProfile {
   fullName?: string;
   displayName?: string | null;
   email?: string | null;
-  phone?: string;
-  mobile?: string;
+  phone?: string | null;
+  mobile?: string | null;
   role?: string;
   status?: 'active' | 'invited' | 'suspended' | string;
   accountStatus?: string;
@@ -55,7 +55,8 @@ export interface FirestoreBusinessRecord {
   scanCount?: number;
   lastScannedAt?: any;
   logoUrl?: string;
-  onboardingStatus: 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED';
+  phone?: string;
+  onboardingStatus: 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED' | 'payment_required';
   onboardingCompleted: boolean;
   onboardingCompletedAt?: any;
   aiTopics?: Array<{ id: string; topic: string; description: string }>;

@@ -384,7 +384,7 @@ export const OnboardingWizardPage: React.FC = () => {
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString()
           });
-          savedBiz = { id: currentBusinessId, ...payload } as any;
+          savedBiz = { ...payload, id: currentBusinessId } as any;
         } catch (fsErr) {
           setError('Your business information could not be saved. Please check your network and try again.');
           setSaving(false);

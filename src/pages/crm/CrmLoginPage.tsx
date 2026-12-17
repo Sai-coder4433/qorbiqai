@@ -32,12 +32,6 @@ export const CrmLoginPage: React.FC = () => {
     }
   };
 
-  const handleQuickSalesLogin = () => {
-    setEmail('sales@reviewflow.com');
-    setPassword('password123');
-    setErrorMessage('');
-  };
-
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col justify-between font-sans">
       <header className="border-b border-slate-200 bg-white px-6 py-4">
@@ -127,24 +121,6 @@ export const CrmLoginPage: React.FC = () => {
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
-
-          {/* Quick Demo Sales Button */}
-          <div className="border-t border-slate-100 pt-4 space-y-2">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block text-center">
-              Quick Test Credentials
-            </span>
-            <button
-              type="button"
-              onClick={handleQuickSalesLogin}
-              className="w-full p-2.5 border border-slate-200 rounded-xl hover:bg-slate-50 text-slate-700 text-left space-y-0.5 cursor-pointer"
-            >
-              <div className="font-semibold text-xs flex items-center justify-between">
-                <span>Sales Representative</span>
-                <span className="text-[10px] text-indigo-600 font-mono font-bold">1-Click Fill</span>
-              </div>
-              <div className="text-[11px] text-slate-400 font-mono">sales@reviewflow.com • password123</div>
-            </button>
-          </div>
         </div>
       </main>
 

@@ -384,9 +384,10 @@ reviewFlowRouter.post('/admin/login', (req: Request, res: Response) => {
     });
   }
 
-  // Check password
-  const isSuperAdminDefaultPass = password === 'Sai@@2907crm' && (cleanEmail === 'chakankarsai@gmail.co' || cleanEmail === 'chakankarsai@gmail.com');
-  const isCorrectPassword = isSuperAdminDefaultPass || (user.passwordHash ? reviewFlowStore.verifyPassword(password, user.passwordHash) : (password === 'adminpassword123' || password === 'Sai@@2907crm'));
+  // Check password strictly against stored password hash
+  const isCorrectPassword = Boolean(
+    user.passwordHash && reviewFlowStore.verifyPassword(password, user.passwordHash)
+  );
 
   if (!isCorrectPassword) {
     reviewFlowStore.addAuditLog({
@@ -407,7 +408,7 @@ reviewFlowRouter.post('/admin/login', (req: Request, res: Response) => {
   }
 
   // Ensure passwordHash is saved
-  if (!user.passwordHash || isSuperAdminDefaultPass) {
+  if (!user.passwordHash) {
     user.passwordHash = reviewFlowStore.hashPassword(password);
   }
 
@@ -455,11 +456,15 @@ reviewFlowRouter.post('/admin/employees', requireSuperAdmin, (req: Request, res:
     return res.status(400).json({ error: 'Name and email are required.' });
   }
 
+  if (!password || String(password).trim().length < 8) {
+    return res.status(400).json({ error: 'A password of at least 8 characters is required.' });
+  }
+
   const employee = reviewFlowStore.createEmployee({
     name,
     email,
     phone: phone || '',
-    password: password || 'password123',
+    password: String(password).trim(),
     role: role || 'SALES_TEAM',
     department: department || 'Sales & Inquiries',
     permissions: Array.isArray(permissions) ? permissions : ['leads:manage']

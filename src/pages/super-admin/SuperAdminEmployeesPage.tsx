@@ -132,8 +132,8 @@ export const SuperAdminEmployeesPage: React.FC = () => {
 
   const handleCreateEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim() || !newEmail.trim() || !newPhone.trim()) {
-      setErrorMessage('Please fill in name, email, and phone number.');
+    if (!newName.trim() || !newEmail.trim() || !newPhone.trim() || newPassword.trim().length < 8) {
+      setErrorMessage('Please fill in name, email, phone number, and a password of at least 8 characters.');
       return;
     }
 
@@ -144,7 +144,7 @@ export const SuperAdminEmployeesPage: React.FC = () => {
         name: newName.trim(),
         email: newEmail.trim().toLowerCase(),
         phone: newPhone.trim(),
-        password: newPassword.trim() || 'Sai@@2907crm',
+        password: newPassword.trim(),
         role: newRole,
         department: newDepartment.trim(),
         permissions: newPermissions

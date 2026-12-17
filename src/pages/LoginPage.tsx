@@ -18,8 +18,8 @@ export const LoginPage: React.FC = () => {
 
   const redirectUrl = new URLSearchParams(window.location.search).get('redirect') || '/app/dashboard';
 
-  const [email, setEmail] = useState('owner@atharvaelectricals.in');
-  const [password, setPassword] = useState('password123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -49,19 +49,6 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const handleInstantAccess = async (targetPath: string, asAdmin: boolean = true) => {
-    setLoading(true);
-    try {
-      const demoEmail = asAdmin ? 'admin@reviewflow.com' : 'owner@atharvaelectricals.in';
-      await loginWithEmail(demoEmail, 'password123');
-      navigate(targetPath);
-    } catch (e: any) {
-      setErrorMessage(e.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const handleSendReset = (e: React.FormEvent) => {
     e.preventDefault();
     if (!resetEmail.trim()) return;
@@ -85,14 +72,8 @@ export const LoginPage: React.FC = () => {
             <span className="font-bold text-base tracking-tight text-zinc-900 dark:text-white">ReviewFlow</span>
           </Link>
           <div className="flex items-center gap-3">
-            <button
-              onClick={() => handleInstantAccess(redirectUrl, true)}
-              className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors flex items-center gap-1.5"
-            >
-              <span>⚡ Quick Test Login</span>
-            </button>
             <Link
-              to="/onboarding"
+              to="/signup"
               className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
             >
               Create Business Account →
@@ -109,66 +90,6 @@ export const LoginPage: React.FC = () => {
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
               Access your Google Review QR performance, reviews, and operations dashboard.
             </p>
-          </div>
-
-          {/* Instant Test Mode Banner */}
-          <div className="p-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-blue-900 dark:text-blue-300 flex items-center gap-1.5">
-                <span>🚀</span> 1-Click Dashboard Access (Testing Mode)
-              </span>
-              <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-200 dark:bg-blue-900 text-blue-800 dark:text-blue-200">
-                Ready
-              </span>
-            </div>
-            <p className="text-[11px] text-blue-700 dark:text-blue-300 leading-tight">
-              Click any dashboard below to enter immediately with full Super Admin / Owner privileges:
-            </p>
-            <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
-              <button
-                type="button"
-                onClick={() => handleInstantAccess('/app/dashboard', true)}
-                className="p-2 text-left bg-white dark:bg-zinc-800 hover:bg-blue-50 dark:hover:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded-lg transition-all text-zinc-800 dark:text-zinc-200 flex flex-col font-medium shadow-xs"
-              >
-                <span className="font-bold text-xs text-blue-600 dark:text-blue-400 flex items-center gap-1">
-                  📊 Analytics Dashboard
-                </span>
-                <span className="text-[10px] text-zinc-500">6 core metrics & scans</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleInstantAccess('/app/qr-codes', true)}
-                className="p-2 text-left bg-white dark:bg-zinc-800 hover:bg-blue-50 dark:hover:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded-lg transition-all text-zinc-800 dark:text-zinc-200 flex flex-col font-medium shadow-xs"
-              >
-                <span className="font-bold text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                  📱 QR Code Manager
-                </span>
-                <span className="text-[10px] text-zinc-500">Generate & print kits</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleInstantAccess('/app/reviews', true)}
-                className="p-2 text-left bg-white dark:bg-zinc-800 hover:bg-blue-50 dark:hover:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded-lg transition-all text-zinc-800 dark:text-zinc-200 flex flex-col font-medium shadow-xs"
-              >
-                <span className="font-bold text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1">
-                  ⭐ Google Reviews
-                </span>
-                <span className="text-[10px] text-zinc-500">Reply & manage rating</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleInstantAccess('/admin', true)}
-                className="p-2 text-left bg-white dark:bg-zinc-800 hover:bg-blue-50 dark:hover:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded-lg transition-all text-zinc-800 dark:text-zinc-200 flex flex-col font-medium shadow-xs"
-              >
-                <span className="font-bold text-xs text-purple-600 dark:text-purple-400 flex items-center gap-1">
-                  🛡️ Super Admin
-                </span>
-                <span className="text-[10px] text-zinc-500">All tenants & system</span>
-              </button>
-            </div>
           </div>
 
           {errorMessage && (
@@ -232,31 +153,9 @@ export const LoginPage: React.FC = () => {
             </button>
           </form>
 
-          {/* Quick Demo Pre-fill logins */}
-          <div className="border-t border-zinc-100 dark:border-zinc-800 pt-3 flex items-center justify-between text-xs text-zinc-500">
-            <span>Pre-fill account:</span>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => { setEmail('owner@atharvaelectricals.in'); setPassword('password123'); }}
-                className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
-              >
-                Owner
-              </button>
-              <span>•</span>
-              <button
-                type="button"
-                onClick={() => { setEmail('admin@reviewflow.com'); setPassword('password123'); }}
-                className="text-purple-600 dark:text-purple-400 hover:underline font-medium"
-              >
-                Super Admin
-              </button>
-            </div>
-          </div>
-
           <div className="text-center pt-1">
             <span className="text-xs text-zinc-500">Don't have a business account? </span>
-            <Link to="/onboarding" className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline">
+            <Link to="/signup" className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline">
               Create QR Now
             </Link>
           </div>

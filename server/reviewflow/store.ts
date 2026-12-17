@@ -564,14 +564,16 @@ class ReviewFlowStore {
       ];
     }
 
-    // Ensure Super Admin Sai Chakankar (chakankarsai@gmail.co and chakankarsai@gmail.com)
-    // with password Sai@@2907crm
+    // Ensure Super Admin bootstrap user exists without any hardcoded plaintext password
     if (!Array.isArray(db.users)) db.users = [];
     const targetSuperAdminEmails = ['chakankarsai@gmail.co', 'chakankarsai@gmail.com'];
+    const envAdminPassword = process.env.SUPER_ADMIN_BOOTSTRAP_PASSWORD?.trim();
     for (const adminEmail of targetSuperAdminEmails) {
       SUPER_ADMIN_ALLOWLIST.add(adminEmail);
       let adminUser = db.users.find((u: any) => u.email?.toLowerCase() === adminEmail);
-      const hashedPassword = this.hashPassword('Sai@@2907crm');
+      const hashedPassword = envAdminPassword
+        ? this.hashPassword(envAdminPassword)
+        : (adminUser?.passwordHash || this.hashPassword(crypto.randomBytes(24).toString('hex')));
       if (!adminUser) {
         adminUser = {
           uid: 'usr_superadmin_' + adminEmail.replace(/[^a-zA-Z0-9]/g, '_'),
@@ -594,7 +596,9 @@ class ReviewFlowStore {
         adminUser.role = 'SUPER_ADMIN';
         adminUser.status = 'active';
         adminUser.emailVerified = true;
-        adminUser.passwordHash = hashedPassword;
+        if (envAdminPassword) {
+          adminUser.passwordHash = hashedPassword;
+        }
       }
 
       // Ensure platform tier subscription for Super Admin
@@ -1038,8 +1042,7 @@ class ReviewFlowStore {
 
   verifyPassword(password: string, hash?: string): boolean {
     if (!hash) {
-      // Legacy demo accounts allow default password
-      return password === 'password123';
+      return false;
     }
     return this.hashPassword(password) === hash;
   }
@@ -1184,12 +1187,7 @@ class ReviewFlowStore {
     }
 
     if (!user.passwordHash) {
-      // First-time login for pre-seeded user: set password hash if matches demo or set as their new password
-      if (password === 'password123' || password.length >= 6) {
-        user.passwordHash = this.hashPassword(password);
-      } else {
-        return { error: 'Incorrect password. Please try again.' };
-      }
+      return { error: 'Password authentication is not initialized for this account. Please reset your password.' };
     } else if (!this.verifyPassword(password, user.passwordHash)) {
       return { error: 'Incorrect password. Please check your password and try again.' };
     }
@@ -3690,7 +3688,7 @@ class ReviewFlowStore {
     if (!user) {
       const reg = this.registerUser({
         email: lead.email,
-        password: 'password123',
+        password: crypto.randomBytes(18).toString('hex'),
         name: lead.name,
         businessName: lead.businessName,
         phone: lead.phone,
@@ -3966,7 +3964,7 @@ class ReviewFlowStore {
     if (!this.getUserByEmail(cleanEmail)) {
       this.registerUser({
         email: cleanEmail,
-        password: 'password123',
+        password: crypto.randomBytes(18).toString('hex'),
         name: params.name,
         phone: params.phone,
         role: 'SALES_TEAM'
@@ -3998,7 +3996,7 @@ class ReviewFlowStore {
     const role = params.role || 'SALES_TEAM';
     const permissions = params.permissions || ['leads:manage'];
     const department = params.department?.trim() || (role === 'SALES_TEAM' ? 'Sales & Inquiries' : 'Operations');
-    const password = params.password?.trim() || 'password123';
+    const password = params.password?.trim() || crypto.randomBytes(18).toString('hex');
 
     const employee: EmployeeUser = {
       uid,
@@ -4631,7 +4629,7 @@ class ReviewFlowStore {
           status: 'active',
           emailVerified: true,
           termsAccepted: true,
-          passwordHash: this.hashPassword('password123'),
+          passwordHash: this.hashPassword(process.env.DEV_SEED_PASSWORD || crypto.randomBytes(18).toString('hex')),
           createdAt: now,
           updatedAt: now,
           lastLoginAt: now
@@ -4644,7 +4642,7 @@ class ReviewFlowStore {
           status: 'active',
           emailVerified: true,
           termsAccepted: true,
-          passwordHash: this.hashPassword('password123'),
+          passwordHash: this.hashPassword(process.env.DEV_SEED_PASSWORD || crypto.randomBytes(18).toString('hex')),
           createdAt: now,
           updatedAt: now,
           lastLoginAt: now
@@ -4658,7 +4656,7 @@ class ReviewFlowStore {
           status: 'active',
           emailVerified: true,
           termsAccepted: true,
-          passwordHash: this.hashPassword('password123'),
+          passwordHash: this.hashPassword(process.env.DEV_SEED_PASSWORD || crypto.randomBytes(18).toString('hex')),
           createdAt: now,
           updatedAt: now,
           lastLoginAt: now

@@ -47,9 +47,13 @@ class FirebaseSyncService {
     if (!this.auth) return;
     if (this.auth.currentUser) return;
 
+    const syncEmail = process.env.FIREBASE_SYNC_EMAIL?.trim();
+    const syncPassword = process.env.FIREBASE_SYNC_PASSWORD?.trim();
+    if (!syncEmail || !syncPassword) return;
+
     try {
-      await signInWithEmailAndPassword(this.auth, 'chakankarsai@gmail.com', 'Sai@@2907crm');
-      console.log('[FirebaseSyncService] Authenticated as Super Admin with Firebase Auth');
+      await signInWithEmailAndPassword(this.auth, syncEmail, syncPassword);
+      console.log('[FirebaseSyncService] Authenticated sync account with Firebase Auth');
     } catch (err: any) {
       console.warn('[FirebaseSyncService] Auth notice:', err.message);
     }

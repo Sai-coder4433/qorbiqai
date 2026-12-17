@@ -7,8 +7,8 @@ export const SuperAdminLoginPage: React.FC = () => {
   const navigate = useNavigate();
   const { user, loginSuperAdmin } = useAuth();
 
-  const [email, setEmail] = useState('chakankarsai@gmail.co');
-  const [password, setPassword] = useState('Sai@@2907crm');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -81,7 +81,7 @@ export const SuperAdminLoginPage: React.FC = () => {
                 required
                 value={email}
                 onChange={e => setEmail(e.target.value)}
-                placeholder="chakankarsai@gmail.co"
+                placeholder="admin@company.com"
                 className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-100 outline-hidden transition-all font-mono"
               />
             </div>
@@ -121,21 +121,11 @@ export const SuperAdminLoginPage: React.FC = () => {
             </button>
           </form>
 
-          {/* Quick Pre-fill test credentials for review verification */}
-          <div className="pt-3 border-t border-slate-100">
-            <div className="text-[11px] text-slate-500 flex items-center justify-between">
-              <span>Super Admin Master:</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setEmail('chakankarsai@gmail.co');
-                  setPassword('Sai@@2907crm');
-                }}
-                className="text-blue-600 hover:text-blue-800 font-mono text-[11px] font-semibold underline cursor-pointer"
-              >
-                chakankarsai@gmail.co
-              </button>
-            </div>
+          {/* Security Notice */}
+          <div className="pt-3 border-t border-slate-100 text-center">
+            <span className="text-[11px] text-slate-400">
+              Protected by role-based server authorization.
+            </span>
           </div>
         </div>
 

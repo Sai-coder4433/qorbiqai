@@ -19,7 +19,7 @@ import { useAuth } from '../../lib/auth-context.tsx';
 import { useBusiness } from '../../lib/business-context.tsx';
 
 export const OwnerProfilePage: React.FC = () => {
-  const { user, requestPasswordReset } = useAuth();
+  const { user, resetPassword } = useAuth();
   const { businesses } = useBusiness();
 
   const [resetSent, setResetSent] = useState(false);
@@ -32,7 +32,7 @@ export const OwnerProfilePage: React.FC = () => {
     try {
       setResetLoading(true);
       setResetError(null);
-      await requestPasswordReset(user.email);
+      await resetPassword(user.email);
       setResetSent(true);
     } catch (err: any) {
       setResetError(err.message || 'Failed to send password reset email.');
