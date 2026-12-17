@@ -181,6 +181,14 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /minhash_buckets/{bucketId} {
+      allow read, write: if false;
+    }
+
+    match /review_idempotency/{keyId} {
+      allow read, write: if false;
+    }
+
     // =========================================================
     // 4. QR CODES & PUBLIC QR CONFIGS
     // =========================================================

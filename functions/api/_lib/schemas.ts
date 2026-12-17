@@ -111,17 +111,10 @@ export const ReviewDraftSchema = z
   })
   .refine(
     (d) => {
-      const hasNote =
-        (d.customerText && d.customerText.length >= 2) ||
-        (d.customerFeedback && d.customerFeedback.length >= 2) ||
-        (d.customerExperience && d.customerExperience.length >= 2);
-      const rawTopics = d.selectedTopics ?? d.topics ?? d.cardTitles ?? d.selectedExperienceCards;
-      const hasTopics = Array.isArray(rawTopics)
-        ? rawTopics.length > 0
-        : typeof rawTopics === 'string' && rawTopics.trim().length > 0;
-      return Boolean(hasNote || hasTopics);
+      const text = (d.customerText || d.customerFeedback || d.customerExperience || '').trim();
+      return text.length >= 3;
     },
-    { message: 'Please provide customer experience notes or select at least one topic.' }
+    { message: 'Please describe your own genuine experience (at least 3 characters) to draft a review.' }
   );
 
 export const CreatePaymentIntentSchema = z.object({

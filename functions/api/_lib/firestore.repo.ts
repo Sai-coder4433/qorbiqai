@@ -143,12 +143,15 @@ export async function runFirestoreQuery(params: {
   projectId: string;
   apiKey: string;
   collectionId: string;
+  parentPath?: string;
   field?: string;
   value?: string;
+  orderByDescField?: string;
   limit?: number;
   authHeader?: string;
 }): Promise<Record<string, unknown>[]> {
-  const url = `https://firestore.googleapis.com/v1/projects/${params.projectId}/databases/(default)/documents:runQuery?key=${params.apiKey}`;
+  const parentPrefix = params.parentPath ? `/${params.parentPath.replace(/^\/+|\/+$/g, '')}` : '';
+  const url = `https://firestore.googleapis.com/v1/projects/${params.projectId}/databases/(default)/documents${parentPrefix}:runQuery?key=${params.apiKey}`;
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (params.authHeader) headers.Authorization = params.authHeader;
 
@@ -163,6 +166,11 @@ export async function runFirestoreQuery(params: {
         value: { stringValue: params.value }
       }
     };
+  }
+  if (params.orderByDescField) {
+    structuredQuery.orderBy = [
+      { field: { fieldPath: params.orderByDescField }, direction: 'DESCENDING' }
+    ];
   }
   if (params.limit) {
     structuredQuery.limit = params.limit;
@@ -256,4 +264,129 @@ export function isValidGoogleReviewDestination(rawUrl: string): boolean {
   } catch {
     return false;
   }
+}
+
+export class FirestoreConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'FirestoreConflictError';
+  }
+}
+
+export interface AtomicWriteOperation {
+  collectionPath: string;
+  docId: string;
+  data: Record<string, unknown>;
+  mustNotExist?: boolean;
+}
+
+/**
+ * Executes an atomic Firestore `:commit` transaction with optional
+ * `currentDocument.exists = false` preconditions. Throws `FirestoreConflictError`
+ * on precondition failures / already-exists collisions (HTTP 409/400 FAILED_PRECONDITION).
+ */
+export async function commitFirestoreWrites(params: {
+  projectId: string;
+  apiKey: string;
+  writes: AtomicWriteOperation[];
+  authHeader?: string;
+}): Promise<void> {
+  if (params.writes.length === 0) return;
+  const docBase = `projects/${params.projectId}/databases/(default)/documents`;
+  const url = `https://firestore.googleapis.com/v1/projects/${params.projectId}/databases/(default)/documents:commit?key=${params.apiKey}`;
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (params.authHeader) headers.Authorization = params.authHeader;
+
+  const writes = params.writes.map((w) => {
+    const writeObj: Record<string, unknown> = {
+      update: {
+        name: `${docBase}/${w.collectionPath}/${w.docId}`,
+        fields: toFirestoreFields(w.data)
+      }
+    };
+    if (w.mustNotExist) {
+      writeObj.currentDocument = { exists: false };
+    }
+    return writeObj;
+  });
+
+  const res = await fetchWithTimeoutRetry(
+    url,
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ writes })
+    },
+    6000,
+    0 // Never auto-retry an atomic commit with preconditions cleanly without caller awareness
+  );
+
+  if (res.status === 409) {
+    throw new FirestoreConflictError('Fingerprint or review lock already exists (409 conflict).');
+  }
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    if (
+      res.status === 400 &&
+      (errText.includes('ALREADY_EXISTS') || errText.includes('FAILED_PRECONDITION'))
+    ) {
+      throw new FirestoreConflictError('Atomic uniqueness lock precondition failed.');
+    }
+    throw new Error(`Firestore atomic commit failed (${res.status}): ${errText.slice(0, 200)}`);
+  }
+}
+
+/**
+ * Runs a structured Firestore query with an `IN` filter on up to 30 string values
+ * and optional orderBy descending timestamp.
+ */
+export async function runFirestoreInQuery(params: {
+  projectId: string;
+  apiKey: string;
+  collectionId: string;
+  field: string;
+  values: string[];
+  limit?: number;
+  authHeader?: string;
+}): Promise<Record<string, unknown>[]> {
+  if (params.values.length === 0) return [];
+  const url = `https://firestore.googleapis.com/v1/projects/${params.projectId}/databases/(default)/documents:runQuery?key=${params.apiKey}`;
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (params.authHeader) headers.Authorization = params.authHeader;
+
+  const structuredQuery: Record<string, unknown> = {
+    from: [{ collectionId: params.collectionId }],
+    where: {
+      fieldFilter: {
+        field: { fieldPath: params.field },
+        op: 'IN',
+        value: {
+          arrayValue: {
+            values: params.values.slice(0, 30).map((v) => ({ stringValue: v }))
+          }
+        }
+      }
+    },
+    limit: params.limit ?? 100
+  };
+
+  const res = await fetchWithTimeoutRetry(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ structuredQuery })
+  });
+
+  if (!res.ok) {
+    throw new Error(`Firestore IN query on ${params.collectionId} failed (${res.status})`);
+  }
+
+  const rows = (await res.json()) as FirestoreQueryRow[];
+  if (!Array.isArray(rows)) return [];
+  const items: Record<string, unknown>[] = [];
+  for (const row of rows) {
+    if (row.document) {
+      items.push(parseFirestoreDoc(row.document));
+    }
+  }
+  return items;
 }

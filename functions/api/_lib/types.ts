@@ -8,8 +8,11 @@ export interface Env {
   CASHFREE_ENV?: string;
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
+  GEMINI_FALLBACK_MODEL?: string;
   FIREBASE_PROJECT_ID?: string;
   FIREBASE_API_KEY?: string;
+  FIREBASE_CLIENT_EMAIL?: string;
+  FIREBASE_PRIVATE_KEY?: string;
 }
 
 export type PagesFunction<T = Env> = (context: {
