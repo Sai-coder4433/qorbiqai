@@ -189,10 +189,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
    */
   const syncBackendUser = async (fbUser: FirebaseUser): Promise<AuthUser> => {
     const cleanEmail = (fbUser.email || '').toLowerCase().trim();
+    const tokenResult = await fbUser.getIdTokenResult().catch((claimErr: unknown) => {
+      console.warn('[Auth] Custom claims lookup skipped:', claimErr instanceof Error ? claimErr.message : 'unknown');
+      return null;
+    });
+    const claims = tokenResult?.claims || {};
     const isSuperAdmin =
-      cleanEmail === 'chakankarsai@gmail.com' ||
-      cleanEmail === 'chakankarsai@gmail.co' ||
-      fbUser.uid === '6d6krJBCmDVgpwDhmhzDNI72pYa2';
+      claims.admin === true ||
+      claims.role === 'SUPER_ADMIN' ||
+      claims.role === 'super_admin';
 
     // 1. Fetch Owner Profile from Firestore
     let profile = await loadUserProfileFromFirestore(fbUser.uid);
