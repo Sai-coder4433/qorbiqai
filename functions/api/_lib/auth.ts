@@ -203,3 +203,32 @@ export async function verifyFirebaseBearerToken(
     return { ok: false, status: 401, error: 'Token cryptographic verification failed.' };
   }
 }
+
+import { errorResponse } from './http.ts';
+import type { ApiContext } from './types.ts';
+
+/**
+ * Verifies the Bearer JWT on an ApiContext and attaches `ctx.authUser`.
+ * Returns `null` when authenticated, or an HTTP 401 Response to fail closed.
+ */
+export async function requireAuthenticated(ctx: ApiContext): Promise<Response | null> {
+  const result = await verifyFirebaseBearerToken(ctx.request, ctx.projectId);
+  if (!result.ok || !result.user) {
+    return errorResponse('UNAUTHORIZED', result.error || 'Valid Firebase ID token is required.', result.status);
+  }
+  ctx.authUser = result.user;
+  return null;
+}
+
+/**
+ * Ensures the request has a valid Bearer token with SUPER_ADMIN role claims.
+ * Returns `null` when authorized, or HTTP 401/403 Response otherwise.
+ */
+export async function requireSuperAdmin(ctx: ApiContext): Promise<Response | null> {
+  const authErr = await requireAuthenticated(ctx);
+  if (authErr) return authErr;
+  if (!ctx.authUser || ctx.authUser.role !== 'SUPER_ADMIN') {
+    return errorResponse('FORBIDDEN', 'Super Admin access is required for this endpoint.', 403);
+  }
+  return null;
+}
