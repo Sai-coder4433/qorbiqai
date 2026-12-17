@@ -1,0 +1,525 @@
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const ROOT = process.cwd();
+
+async function runPhase3Tests() {
+  console.log('=== PHASE 3 AI REVIEW UNIQUENESS GATE & FAIL-CLOSED TEST SUITE ===\n');
+
+  let passed = 0;
+  let failed = 0;
+
+  async function test(name: string, fn: () => Promise<void> | void) {
+    try {
+      await fn();
+      console.log(`  PASS: ${name}`);
+      passed++;
+    } catch (err: unknown) {
+      console.error(`  FAIL: ${name}`);
+      console.error('    ->', err instanceof Error ? err.message : String(err));
+      failed++;
+    }
+  }
+
+  // 1. Code & Rules Static Compliance Audits
+  await test('Static audit: zero static review templates / REVIEW_GENERATORS in reviews module', () => {
+    const reviewsSrc = fs.readFileSync(path.join(ROOT, 'functions/api/_modules/reviews/index.ts'), 'utf8');
+    assert.equal(reviewsSrc.includes('REVIEW_GENERATORS'), false, 'Static REVIEW_GENERATORS must be deleted');
+    assert.equal(reviewsSrc.includes('patternList'), false, 'Fallback patternList must not exist');
+    assert.equal(reviewsSrc.includes('qorbiq-ai-memory-engine'), false, 'Fake template fallback engine must not exist');
+  });
+
+  await test('Static audit: sanitizeReviewText preserves ., !, ? and Devanagari danda ।', () => {
+    const apiSrc = fs.readFileSync(path.join(ROOT, 'src/lib/fresh-test-api.ts'), 'utf8');
+    const mod = apiSrc.slice(apiSrc.indexOf('export function sanitizeReviewText'), apiSrc.indexOf('async function parseJsonResponse'));
+    assert.equal(mod.includes('\\u0964'), false, 'sanitizeReviewText must NOT strip Devanagari danda \\u0964');
+    assert.equal(mod.includes('[.,!?;'), false, 'sanitizeReviewText must NOT strip punctuation');
+  });
+
+  await test('Static audit: CustomerReviewFlowPage removes rating <= 3 review gating', () => {
+    const flowSrc = fs.readFileSync(path.join(ROOT, 'src/pages/CustomerReviewFlowPage.tsx'), 'utf8');
+    assert.equal(flowSrc.includes('rating <= 3'), false, 'Review gating (rating <= 3) must be removed');
+    assert.equal(flowSrc.includes('rating >= 4'), false, 'Review gating (rating >= 4) must be removed');
+  });
+
+  await test('Static audit: firestore.rules locks all fingerprint, MinHash, and idempotency collections', () => {
+    const rules = fs.readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8');
+    for (const col of ['review_fingerprints', 'sentence_fingerprints', 'minhash_buckets', 'review_idempotency']) {
+      const idx = rules.indexOf(`match /${col}/`);
+      assert.ok(idx !== -1, `Missing rules block for ${col}`);
+      const endIdx = rules.indexOf('\n    }', idx);
+      const block = rules.slice(idx, endIdx + 6);
+      assert.equal(/allow read, write:\s*if false;/.test(block), true, `${col} must deny all client read/write`);
+    }
+  });
+
+  // 2. Algorithmic Unit Checks for 8-Step Uniqueness Gate
+  const {
+    normalizeForGate,
+    extractNormalizedSentencesWithMinWords,
+    computeMinHash128,
+    computeLshBandKeys,
+    estimateMinHashJaccard,
+    computeWord3GramJaccard,
+    getOpeningPrefix,
+    validateDraftSafety,
+    checkLengthBounds
+  } = await import('../functions/api/_modules/reviews/uniqueness.ts');
+
+  await test('Normalization (NFC, lowercase, strips emoji & punctuation for gate; preserves script text)', () => {
+    const n1 = normalizeForGate('Great service!😊 Loved the quick billing.');
+    const n2 = normalizeForGate('great service loved the quick billing');
+    assert.equal(n1, n2);
+
+    const marathi = normalizeForGate('सेवा खूप छान होती। कर्मचारी नम्र आहेत!');
+    assert.equal(marathi, 'सेवा खूप छान होती कर्मचारी नम्र आहेत');
+  });
+
+  await test('Sentence extraction extracts only sentences with 5+ words (English + Marathi danda)', () => {
+    const sents = extractNormalizedSentencesWithMinWords(
+      'Great place! The counter staff helped us choose the right cable immediately. खूप छान! येथील सेवा अतिशय तत्पर आणि प्रामाणिक वाटली.',
+      5
+    );
+    assert.equal(sents.length, 2, `Expected 2 sentences with 5+ words, got ${sents.length}`);
+  });
+
+  await test('MinHash (128 permutations, 32 LSH bands x 4 rows) detects near-duplicate phrasing across shops', () => {
+    const textA = 'Visited this store today and found the staff super helpful during checkout and billing.';
+    const textB = 'Visited this store today and found the staff very helpful during checkout and billing!';
+    const textC = 'Bought fresh roasted coffee beans here and appreciated the calm morning atmosphere.';
+
+    const sigA = computeMinHash128(normalizeForGate(textA));
+    const sigB = computeMinHash128(normalizeForGate(textB));
+    const sigC = computeMinHash128(normalizeForGate(textC));
+
+    assert.equal(sigA.length, 128);
+    assert.equal(computeLshBandKeys(sigA).length, 32);
+
+    const simAB = estimateMinHashJaccard(sigA, sigB);
+    const simAC = estimateMinHashJaccard(sigA, sigC);
+    assert.ok(simAB > 0.50, `Expected near-duplicate MinHash > 0.50, got ${simAB}`);
+    assert.ok(simAC <= 0.50, `Expected distinct text MinHash <= 0.50, got ${simAC}`);
+  });
+
+  await test('3-gram Jaccard & 4-word opening prefix enforce shop anti-repetition', () => {
+    const a = normalizeForGate('The counter staff was polite and handled my billing quickly without wait.');
+    const b = normalizeForGate('The counter staff was polite and handled the billing right away.');
+    assert.ok(computeWord3GramJaccard(a, b) > 0.25);
+    assert.equal(getOpeningPrefix(a, 4), 'the counter staff was');
+    assert.equal(getOpeningPrefix(b, 4), 'the counter staff was');
+  });
+
+  await test('Safety validator blocks phone numbers, URLs/links, prompt leakage; allows clean reviews', () => {
+    assert.equal(validateDraftSafety('Call +91 98765 43210 for discount today.').ok, false);
+    assert.equal(validateDraftSafety('Visit https://spam-site.com right now!').ok, false);
+    assert.equal(validateDraftSafety('As an AI, <customer_experience> I liked it.').ok, false);
+    assert.equal(validateDraftSafety('The electrician explained the wiring load clearly and finished on time.').ok, true);
+  });
+
+  await test('Length & punctuation preservation check (short/medium/long across languages)', () => {
+    const shortEn = checkLengthBounds('Quick billing and clear guidance from the hardware counter helped me pick the right switch.', 'english', 'short');
+    assert.equal(shortEn.ok, true, `Short check failed: ${JSON.stringify(shortEn)}`);
+
+    const medMr = checkLengthBounds(
+      'आज दुकानात गेलो असता कर्मचाऱ्यांनी वायरिंगबद्दल योग्य माहिती दिली। बिलिंगसुद्धा खूप झटपट झाले आणि कोणतीही अडचण आली नाही। एकूण अनुभव अतिशय समाधानकारक आणि विश्वासार्ह वाटला.',
+      'marathi',
+      'medium'
+    );
+    assert.equal(medMr.ok, true, `Marathi medium check failed: ${JSON.stringify(medMr)}`);
+  });
+
+  // 3. End-to-End Integration Tests with In-Memory Stateful Firestore Atomic Simulator + Service Account PKCS8 Key
+  const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const testPem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+
+  const firestoreDocs = new Map<string, Record<string, unknown>>();
+  let geminiQueue: Array<{ status: number; text?: string }> = [];
+  let forceCommitFailure = false;
+  let geminiCallCount = 0;
+
+  const { resetFirebaseAdminTokenCacheForTests } = await import('../functions/api/_lib/firebase-admin.ts');
+  resetFirebaseAdminTokenCacheForTests();
+
+  const toFsDoc = (docPath: string, obj: Record<string, unknown>) => {
+    const fields: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (typeof v === 'string') fields[k] = { stringValue: v };
+      else if (typeof v === 'number') fields[k] = Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+      else if (typeof v === 'boolean') fields[k] = { booleanValue: v };
+      else if (Array.isArray(v)) {
+        fields[k] = {
+          arrayValue: {
+            values: v.map((item) =>
+              typeof item === 'number'
+                ? Number.isInteger(item)
+                  ? { integerValue: String(item) }
+                  : { doubleValue: item }
+                : { stringValue: String(item) }
+            )
+          }
+        };
+      }
+    }
+    return { name: `projects/localos-ai-prod-saas/databases/(default)/documents/${docPath}`, fields };
+  };
+
+  const fromFsFields = (fields: Record<string, any>): Record<string, unknown> => {
+    const out: Record<string, unknown> = {};
+    for (const [k, val] of Object.entries(fields || {})) {
+      if (!val || typeof val !== 'object') continue;
+      if ('stringValue' in val) out[k] = val.stringValue;
+      else if ('integerValue' in val) out[k] = parseInt(String(val.integerValue), 10);
+      else if ('doubleValue' in val) out[k] = Number(val.doubleValue);
+      else if ('booleanValue' in val) out[k] = val.booleanValue;
+      else if ('timestampValue' in val) out[k] = val.timestampValue;
+      else if ('arrayValue' in val) {
+        const vals = Array.isArray(val.arrayValue?.values) ? val.arrayValue.values : [];
+        out[k] = vals.map((item: any) =>
+          'integerValue' in item ? parseInt(String(item.integerValue), 10) : item.stringValue ?? item.doubleValue
+        );
+      }
+    }
+    return out;
+  };
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+
+    if (urlStr === 'https://oauth2.googleapis.com/token') {
+      return new Response(JSON.stringify({ access_token: 'mock_sa_oauth_token', expires_in: 3600 }), { status: 200 });
+    }
+
+    if (urlStr.includes('generativelanguage.googleapis.com')) {
+      geminiCallCount++;
+      const next = geminiQueue.shift() || { status: 500 };
+      if (next.status !== 200) {
+        return new Response(JSON.stringify({ error: 'Gemini error' }), { status: next.status });
+      }
+      return new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: next.text || '' }] } }],
+          usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 30 }
+        }),
+        { status: 200 }
+      );
+    }
+
+    if (urlStr.includes('firestore.googleapis.com')) {
+      const auth = init?.headers && (init.headers as Record<string, string>).Authorization;
+      if (urlStr.includes(':commit')) {
+        if (forceCommitFailure) {
+          return new Response(JSON.stringify({ error: 'Commit outage' }), { status: 503 });
+        }
+        assert.equal(auth, 'Bearer mock_sa_oauth_token', 'Atomic commit must use Service Account Bearer token');
+        const payload = JSON.parse(String(init?.body || '{}'));
+        const writes = payload.writes || [];
+
+        // Validate ALL preconditions BEFORE mutating (true atomicity)
+        for (const w of writes) {
+          const fullName: string = w.update?.name || '';
+          const relPath = fullName.split('/documents/')[1];
+          if (w.currentDocument?.exists === false && firestoreDocs.has(relPath)) {
+            return new Response(
+              JSON.stringify({ error: { code: 409, status: 'ALREADY_EXISTS', message: `Exists: ${relPath}` } }),
+              { status: 409 }
+            );
+          }
+        }
+        for (const w of writes) {
+          const relPath = (w.update?.name || '').split('/documents/')[1];
+          firestoreDocs.set(relPath, fromFsFields(w.update?.fields || {}));
+        }
+        return new Response(JSON.stringify({ commitTime: new Date().toISOString(), writeResults: [] }), { status: 200 });
+      }
+
+      if (urlStr.includes(':runQuery')) {
+        const prefixMatch = urlStr.match(/\/documents\/(.+?):runQuery/);
+        const parentRel = prefixMatch ? decodeURIComponent(prefixMatch[1]) : '';
+        const q = JSON.parse(String(init?.body || '{}')).structuredQuery;
+        const colId = q?.from?.[0]?.collectionId;
+        const targetPrefix = parentRel ? `${parentRel}/${colId}/` : `${colId}/`;
+
+        const results: Array<{ document: unknown }> = [];
+        const inValues: string[] | null = q?.where?.fieldFilter?.op === 'IN'
+          ? (q.where.fieldFilter.value?.arrayValue?.values || []).map((x: any) => x.stringValue)
+          : null;
+
+        for (const [docPath, data] of firestoreDocs.entries()) {
+          if (!docPath.startsWith(targetPrefix)) continue;
+          if (inValues && !inValues.includes(String(data.bandKey || ''))) continue;
+          results.push({ document: toFsDoc(docPath, data) });
+        }
+        return new Response(
+          JSON.stringify(results.length > 0 ? results : [{ readTime: new Date().toISOString() }]),
+          { status: 200 }
+        );
+      }
+
+      // Single document GET
+      const docMatch = urlStr.match(/\/documents\/([^?]+)/);
+      if (docMatch && (!init?.method || init.method === 'GET')) {
+        const relPath = decodeURIComponent(docMatch[1]);
+        const found = firestoreDocs.get(relPath);
+        if (!found) return new Response(JSON.stringify({ error: 'NOT_FOUND' }), { status: 404 });
+        return new Response(JSON.stringify(toFsDoc(relPath, found)), { status: 200 });
+      }
+    }
+
+    return originalFetch(input, init);
+  }) as typeof fetch;
+
+  try {
+    const { onRequest } = await import('../functions/api/[[catchall]].ts');
+
+    const baseEnv = {
+      FIREBASE_PROJECT_ID: 'localos-ai-prod-saas',
+      FIREBASE_API_KEY: 'test_firebase_key',
+      FIREBASE_CLIENT_EMAIL: 'qorbiq-sa@localos-ai-prod-saas.iam.gserviceaccount.com',
+      FIREBASE_PRIVATE_KEY: testPem,
+      GEMINI_API_KEY: 'test_gemini_key',
+      GEMINI_MODEL: 'gemini-3.5-flash-lite',
+      GEMINI_FALLBACK_MODEL: 'gemini-3.6-flash'
+    };
+
+    const callReviewApi = async (body: unknown, envOverrides: Record<string, unknown> = {}) => {
+      return onRequest({
+        request: new Request('https://staging.qorbiqai.com/api/ai/review-draft', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        }),
+        env: { ...baseEnv, ...envOverrides },
+        params: {}
+      });
+    };
+
+    await test('FAIL CLOSED: Missing GEMINI_API_KEY returns 503 with zero fallback draft', async () => {
+      const res = await callReviewApi(
+        { businessName: 'Test Shop', businessId: 'shop_fc1', customerText: 'Fast delivery and friendly service.' },
+        { GEMINI_API_KEY: '' }
+      );
+      assert.equal(res.status, 503);
+      const json = (await res.json()) as Record<string, unknown>;
+      assert.equal(json.draft, undefined);
+      assert.equal((json.details as Record<string, unknown>)?.failClosed, true);
+    });
+
+    await test('FAIL CLOSED: Missing Service Account credentials returns 503 with zero bypass', async () => {
+      const res = await callReviewApi(
+        { businessName: 'Test Shop', businessId: 'shop_fc2', customerText: 'Clean waiting area and polite staff.' },
+        { FIREBASE_CLIENT_EMAIL: '', FIREBASE_PRIVATE_KEY: '' }
+      );
+      assert.equal(res.status, 503);
+      const json = (await res.json()) as Record<string, unknown>;
+      assert.equal(json.draft, undefined);
+    });
+
+    await test('Honesty guard: Topic chips without customer words returns 400 validation error', async () => {
+      const res = await callReviewApi({
+        businessName: 'Test Shop',
+        businessId: 'shop_honest',
+        selectedTopics: ['Customer Service', 'Cleanliness'],
+        customerText: ''
+      });
+      assert.equal(res.status, 400);
+    });
+
+    await test('FAIL CLOSED: Gemini 500 across 3 attempts returns 503 and zero static template draft', async () => {
+      geminiQueue = [{ status: 500 }, { status: 500 }, { status: 500 }];
+      geminiCallCount = 0;
+      const res = await callReviewApi({
+        businessName: 'Test Shop',
+        businessId: 'shop_outage',
+        customerText: 'Good consultation and timely delivery.'
+      });
+      assert.equal(res.status, 503);
+      assert.equal(geminiCallCount, 3);
+      const json = (await res.json()) as Record<string, unknown>;
+      assert.equal(json.draft, undefined);
+    });
+
+    await test('FAIL CLOSED: Firestore atomic commit outage returns 503 (never returns unreserved draft)', async () => {
+      forceCommitFailure = true;
+      geminiQueue = [
+        { status: 200, text: 'The counter team explained the switch options clearly and packed everything promptly.' },
+        { status: 200, text: 'Helpful billing advice made choosing the right copper cable simple and fast.' },
+        { status: 200, text: 'Clear explanation at the desk and quick checkout made my hardware purchase effortless.' }
+      ];
+      const res = await callReviewApi({
+        businessName: 'Atharv Hardware',
+        businessId: 'shop_db_down',
+        reviewLength: 'short',
+        customerText: 'Helpful billing advice and copper cable explanation.'
+      });
+      assert.equal(res.status, 503);
+      const json = (await res.json()) as Record<string, unknown>;
+      assert.equal(json.draft, undefined);
+      forceCommitFailure = false;
+    });
+
+    await test('Success + Atomic Reservation + Punctuation Preserved + Idempotent Retry Replay', async () => {
+      const uniqueDraft = 'The technician diagnosed our voltage stabilizer quickly and explained the repair charge clearly before starting.';
+      geminiQueue = [{ status: 200, text: uniqueDraft }];
+      const payload = {
+        businessName: 'Atharv Electricals',
+        businessId: 'shop_alpha',
+        reviewLength: 'short',
+        language: 'English',
+        rating: 4,
+        customerText: 'Technician checked stabilizer fast and explained pricing upfront.',
+        sessionId: 'sess_unique_1',
+        requestId: 'req_unique_1'
+      };
+
+      const res1 = await callReviewApi(payload);
+      assert.equal(res1.status, 200);
+      const d1 = (await res1.json()) as Record<string, unknown>;
+      assert.equal(d1.draft, uniqueDraft, 'Draft must preserve period punctuation cleanly');
+      assert.equal(d1.rating, 4, 'Customer rating must remain 4, never forced to 5');
+
+      // Retry with SAME sessionId + requestId must NOT call Gemini again and must return exact reserved draft
+      const beforeCount = geminiCallCount;
+      const res2 = await callReviewApi(payload);
+      assert.equal(res2.status, 200);
+      assert.equal(geminiCallCount, beforeCount);
+      const d2 = (await res2.json()) as Record<string, unknown>;
+      assert.equal(d2.idempotentReplay, true);
+      assert.equal(d2.draft, uniqueDraft);
+    });
+
+    await test('Cross-shop uniqueness: Exact duplicate or 5+ word sentence reuse across Shop B is REJECTED & regenerated', async () => {
+      // Seed Shop Gamma with a 2-sentence medium review so sentence 2 is reserved globally in sentence_fingerprints
+      const seedMedium =
+        'Our ceiling fan winding replacement at Gamma Electricals finished cleanly within an hour today and runs completely silently now. The technician explained the exact repair charge clearly before starting.';
+      geminiQueue = [{ status: 200, text: seedMedium }];
+      const seedRes = await callReviewApi({
+        businessName: 'Gamma Electricals',
+        businessId: 'shop_gamma',
+        reviewLength: 'medium',
+        language: 'English',
+        customerText: 'Fan winding done fast and charge explained before repair.',
+        sessionId: 'sess_gamma_1',
+        requestId: 'req_gamma_1'
+      });
+      assert.equal(seedRes.status, 200);
+
+      // Now Shop Beta attempts (reviewLength: 'medium'):
+      // 1) Near-duplicate of seedMedium -> rejected by Gate 4 MinHash (>0.50)
+      // 2) Distinct opening + distinct closing + reused 5+ word middle sentence ("The technician explained the exact repair charge clearly before starting.") -> hits atomic sentence_fingerprints 409 conflict!
+      // 3) Truly unique 2-sentence medium draft (25-50 words) -> succeeds!
+      geminiQueue = [
+        {
+          status: 200,
+          text: 'Our ceiling fan winding replacement at Gamma Electricals finished cleanly within an hour today and runs completely silently now. The technician explained the exact repair charge clearly before starting!'
+        },
+        {
+          status: 200,
+          text: 'Visited Beta Electronics for an urgent kitchen mixer cord maintenance inspection earlier today. The technician explained the exact repair charge clearly before starting. Very happy with the careful testing afterwards.'
+        },
+        {
+          status: 200,
+          text: 'Visited Beta Electronics today for a faulty kitchen mixer power plug replacement and cable safety test. Friendly counter staff inspected the heating coil and replaced the worn plug within ten minutes cleanly.'
+        }
+      ];
+
+      const res = await callReviewApi({
+        businessName: 'Beta Electronics',
+        businessId: 'shop_beta',
+        reviewLength: 'medium',
+        language: 'English',
+        customerText: 'Tested my mixer cord fast and changed plug cleanly.',
+        sessionId: 'sess_beta_1',
+        requestId: 'req_beta_1'
+      });
+
+      assert.equal(res.status, 200);
+      const data = (await res.json()) as Record<string, unknown>;
+      assert.equal(data.attempts, 3, 'Should reject full duplicate & sentence collision on attempts 1 and 2, accepting attempt 3');
+      assert.ok(String(data.draft).includes('Visited Beta Electronics today'));
+    });
+
+    await test('Same-shop anti-repetition: Repeated 4-word opening on Shop Alpha is REJECTED even with new phrasing', async () => {
+      // Attempt 1 starts with "The technician diagnosed our..." (same opening 4 words as shop_alpha's first draft!)
+      // Attempt 2 starts fresh!
+      geminiQueue = [
+        {
+          status: 200,
+          text: 'The technician diagnosed our ceiling fan capacitor trouble immediately and handed back a neatly packed unit.'
+        },
+        {
+          status: 200,
+          text: 'Prompt fan capacitor check and honest repair guidance at the counter saved me an unnecessary replacement.'
+        }
+      ];
+
+      const res = await callReviewApi({
+        businessName: 'Atharv Electricals',
+        businessId: 'shop_alpha',
+        reviewLength: 'short',
+        language: 'English',
+        customerText: 'Fan capacitor checked promptly without pushing unnecessary parts.',
+        sessionId: 'sess_alpha_2',
+        requestId: 'req_alpha_2'
+      });
+
+      assert.equal(res.status, 200);
+      const data = (await res.json()) as Record<string, unknown>;
+      assert.equal(data.attempts, 2);
+      assert.ok(String(data.draft).startsWith('Prompt fan capacitor check'));
+    });
+
+    await test('Concurrent shop requests serialize via shop lock and never receive duplicate drafts', async () => {
+      geminiQueue = [
+        {
+          status: 200,
+          text: 'Fresh brewed filter coffee arrived piping hot alongside crisp masala dosa during our Sunday breakfast stop.'
+        },
+        // Concurrent request 2 tries exact duplicate first, gets rejected cleanly via serialized lock & regenerated!
+        {
+          status: 200,
+          text: 'Fresh brewed filter coffee arrived piping hot alongside crisp masala dosa during our Sunday breakfast stop.'
+        },
+        {
+          status: 200,
+          text: 'Warm idli sambar and attentive table service made our family morning tiffin visit very comfortable.'
+        }
+      ];
+
+      const [rA, rB] = await Promise.all([
+        callReviewApi({
+          businessName: 'Udupi Kitchen',
+          businessId: 'shop_concurrent',
+          reviewLength: 'short',
+          customerText: 'Filter coffee and masala dosa for Sunday breakfast.',
+          sessionId: 'conc_1',
+          requestId: 'req_c1'
+        }),
+        callReviewApi({
+          businessName: 'Udupi Kitchen',
+          businessId: 'shop_concurrent',
+          reviewLength: 'short',
+          customerText: 'Idli sambar and quick morning table service.',
+          sessionId: 'conc_2',
+          requestId: 'req_c2'
+        })
+      ]);
+
+      assert.equal(rA.status, 200);
+      assert.equal(rB.status, 200);
+      const jA = (await rA.json()) as Record<string, unknown>;
+      const jB = (await rB.json()) as Record<string, unknown>;
+      assert.notEqual(jA.draft, jB.draft, 'Concurrent requests must NEVER receive identical drafts');
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+    resetFirebaseAdminTokenCacheForTests();
+  }
+
+  console.log(`\nPhase 3 Summary: ${passed} passed, ${failed} failed`);
+  if (failed > 0) process.exit(1);
+}
+
+runPhase3Tests();
