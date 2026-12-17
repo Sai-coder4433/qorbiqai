@@ -35,17 +35,12 @@ const STYLE_AXES: ReadonlyArray<string> = [
   'Opening style: practical takeaway-first framing. Rhythm: smooth natural connectors, grounded plain-spoken register.'
 ];
 
-const DEFAULT_PRIMARY_GEMINI_MODEL = 'gemini-2.5-flash-lite';
-const DEFAULT_FALLBACK_GEMINI_MODEL = 'gemini-2.5-flash';
+const DEFAULT_PRIMARY_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const DEFAULT_FALLBACK_GEMINI_MODEL = 'gemini-3.1-flash-lite';
 
-function normalizeGeminiModel(raw: string | undefined, defaultModel: string): string {
+function resolveGeminiModel(raw: string | undefined, defaultModel: string): string {
   const clean = (raw || '').trim();
-  if (!clean) return defaultModel;
-  // Guard against legacy non-existent model IDs that return 404 on Gemini v1beta
-  if (clean === 'gemini-3.5-flash-lite' || clean === 'gemini-3.6-flash' || clean === 'gemini-3.8-flash') {
-    return defaultModel;
-  }
-  return clean;
+  return clean || defaultModel;
 }
 
 const MAX_GENERATION_ATTEMPTS = 3;
@@ -323,8 +318,8 @@ export async function handleReviewRoutes(ctx: ApiContext): Promise<Response | nu
       ? [rawTopics.trim()]
       : [];
 
-    const primaryModel = normalizeGeminiModel(env.GEMINI_MODEL, DEFAULT_PRIMARY_GEMINI_MODEL);
-    const fallbackModel = normalizeGeminiModel(env.GEMINI_FALLBACK_MODEL, DEFAULT_FALLBACK_GEMINI_MODEL);
+    const primaryModel = resolveGeminiModel(env.GEMINI_MODEL, DEFAULT_PRIMARY_GEMINI_MODEL);
+    const fallbackModel = resolveGeminiModel(env.GEMINI_FALLBACK_MODEL, DEFAULT_FALLBACK_GEMINI_MODEL);
 
     try {
       return await withShopLock(businessId, async () => {

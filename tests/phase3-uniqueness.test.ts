@@ -280,8 +280,8 @@ async function runPhase3Tests() {
       FIREBASE_CLIENT_EMAIL: 'qorbiq-sa@localos-ai-prod-saas.iam.gserviceaccount.com',
       FIREBASE_PRIVATE_KEY: testPem,
       GEMINI_API_KEY: 'test_gemini_key',
-      GEMINI_MODEL: 'gemini-2.5-flash-lite',
-      GEMINI_FALLBACK_MODEL: 'gemini-2.5-flash'
+      GEMINI_MODEL: 'gemini-3.5-flash-lite',
+      GEMINI_FALLBACK_MODEL: 'gemini-3.1-flash-lite'
     };
 
     const callReviewApi = async (body: unknown, envOverrides: Record<string, unknown> = {}) => {
@@ -514,7 +514,7 @@ async function runPhase3Tests() {
       assert.notEqual(jA.draft, jB.draft, 'Concurrent requests must NEVER receive identical drafts');
     });
 
-    await test('Stale gemini-3.5-flash-lite env var normalizes to gemini-2.5-flash-lite and HTTP 402 fails closed', async () => {
+    await test('Default fallback model resolves cleanly to gemini-3.5-flash-lite and HTTP 402 fails closed', async () => {
       geminiQueue = [
         {
           status: 200,
@@ -528,11 +528,11 @@ async function runPhase3Tests() {
           reviewLength: 'short',
           customerText: 'Quiet seating and polite counter staff.'
         },
-        { GEMINI_MODEL: 'gemini-3.5-flash-lite' }
+        { GEMINI_MODEL: '' }
       );
       assert.equal(okRes.status, 200);
       const okJson = (await okRes.json()) as Record<string, unknown>;
-      assert.equal(okJson.model, 'gemini-2.5-flash-lite');
+      assert.equal(okJson.model, 'gemini-3.5-flash-lite');
 
       geminiQueue = [{ status: 402, text: '' }];
       const billingFailRes = await callReviewApi({
