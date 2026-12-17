@@ -14,6 +14,7 @@ import {
   Calendar,
   AlertCircle
 } from 'lucide-react';
+import { getAuthHeaders } from '../../lib/fresh-test-api.ts';
 
 interface BusinessUsage {
   businessId: string;
@@ -49,10 +50,7 @@ export const SuperAdminAiUsagePage: React.FC = () => {
       setLoading(true);
       setError(null);
       const res = await fetch('/api/admin/ai-usage', {
-        headers: {
-          'x-admin-auth': 'superadmin',
-          'Authorization': `Bearer ${localStorage.getItem('token') || ''}`
-        }
+        headers: await getAuthHeaders()
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to load AI usage metrics');

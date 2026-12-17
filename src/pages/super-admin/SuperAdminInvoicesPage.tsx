@@ -19,6 +19,7 @@ import {
   CreditCard
 } from 'lucide-react';
 import { freshTestApi } from '../../lib/fresh-test-api.ts';
+import { buildInvoicePdfData, downloadInvoicePdf } from '../../lib/invoice-pdf.ts';
 import { ReviewFlowInvoice } from '../../../server/reviewflow/types.ts';
 
 export const SuperAdminInvoicesPage: React.FC = () => {
@@ -290,15 +291,14 @@ export const SuperAdminInvoicesPage: React.FC = () => {
                         </button>
 
                         {inv.status === 'PAID' ? (
-                          <a
-                            href={`/api/admin/invoices/${inv.id}/pdf?download=1`}
-                            target="_blank"
-                            rel="noreferrer"
+                          <button
+                            type="button"
+                            onClick={() => downloadInvoicePdf(buildInvoicePdfData(inv as unknown as Record<string, unknown>))}
                             title="Download Verified PDF Tax Invoice"
                             className="p-1.5 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
                           >
                             <Download className="w-4 h-4 text-emerald-600" />
-                          </a>
+                          </button>
                         ) : (
                           <span
                             title="PDF Invoices strictly downloadable only for verified PAID transactions"
@@ -345,15 +345,14 @@ export const SuperAdminInvoicesPage: React.FC = () => {
               </div>
               <div className="flex items-center gap-2">
                 {selectedInvoice.status === 'PAID' ? (
-                  <a
-                    href={`/api/admin/invoices/${selectedInvoice.id}/pdf?download=1`}
-                    target="_blank"
-                    rel="noreferrer"
+                  <button
+                    type="button"
+                    onClick={() => downloadInvoicePdf(buildInvoicePdfData(selectedInvoice as unknown as Record<string, unknown>))}
                     className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Download PDF Invoice</span>
-                  </a>
+                  </button>
                 ) : (
                   <span
                     className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-400 text-xs font-semibold flex items-center gap-1.5 cursor-not-allowed opacity-60"

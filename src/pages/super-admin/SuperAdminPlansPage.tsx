@@ -13,6 +13,7 @@ import {
   TrendingUp,
   History
 } from 'lucide-react';
+import { getAuthHeaders } from '../../lib/fresh-test-api.ts';
 
 interface PlanDefinition {
   id: string;
@@ -72,10 +73,7 @@ export const SuperAdminPlansPage: React.FC = () => {
       setLoading(true);
       setError(null);
       const res = await fetch('/api/admin/plans', {
-        headers: {
-          'x-admin-auth': 'superadmin',
-          'Authorization': `Bearer ${localStorage.getItem('token') || ''}`
-        }
+        headers: await getAuthHeaders()
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to load plans');
@@ -129,11 +127,7 @@ export const SuperAdminPlansPage: React.FC = () => {
 
       const res = await fetch('/api/admin/plans', {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-auth': 'superadmin',
-          'Authorization': `Bearer ${localStorage.getItem('token') || ''}`
-        },
+        headers: await getAuthHeaders(),
         body: JSON.stringify(payload)
       });
       const data = await res.json();

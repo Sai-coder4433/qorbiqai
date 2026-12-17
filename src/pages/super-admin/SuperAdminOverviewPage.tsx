@@ -27,6 +27,8 @@ import {
 } from 'lucide-react';
 import { freshTestApi } from '../../lib/fresh-test-api.ts';
 
+const ENABLE_RELEASE_2 = false;
+
 export const SuperAdminOverviewPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [overview, setOverview] = useState<any>(null);
@@ -175,13 +177,15 @@ export const SuperAdminOverviewPage: React.FC = () => {
             <Receipt className="w-3.5 h-3.5" />
             <span>Invoices Ledger</span>
           </Link>
-          <Link
-            to="/super-admin/orders"
-            className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors"
-          >
-            <Package className="w-3.5 h-3.5" />
-            <span>Standee Orders</span>
-          </Link>
+          {ENABLE_RELEASE_2 && (
+            <Link
+              to="/super-admin/orders"
+              className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors"
+            >
+              <Package className="w-3.5 h-3.5" />
+              <span>Standee Orders</span>
+            </Link>
+          )}
         </div>
       </div>
 
@@ -273,26 +277,30 @@ export const SuperAdminOverviewPage: React.FC = () => {
             <span className="text-[10px] text-indigo-600/80 mt-0.5 block">365 Days Access</span>
           </Link>
 
-          {/* Standees Awaiting Dispatch */}
-          <Link to="/super-admin/orders" className="bg-white border border-slate-200 hover:border-amber-400 rounded-2xl p-4 shadow-xs transition-all block">
-            <span className="text-[11px] font-semibold text-amber-600 block">Awaiting Dispatch</span>
-            <div className="text-2xl font-black text-amber-600 mt-1">{standeeOrdersAwaiting}</div>
-            <span className="text-[10px] text-amber-600/80 mt-0.5 block">Standees in production</span>
-          </Link>
+          {ENABLE_RELEASE_2 && (
+            <>
+              {/* Standees Awaiting Dispatch */}
+              <Link to="/super-admin/orders" className="bg-white border border-slate-200 hover:border-amber-400 rounded-2xl p-4 shadow-xs transition-all block">
+                <span className="text-[11px] font-semibold text-amber-600 block">Awaiting Dispatch</span>
+                <div className="text-2xl font-black text-amber-600 mt-1">{standeeOrdersAwaiting}</div>
+                <span className="text-[10px] text-amber-600/80 mt-0.5 block">Standees in production</span>
+              </Link>
 
-          {/* Standees Dispatched */}
-          <Link to="/super-admin/orders" className="bg-white border border-slate-200 hover:border-blue-400 rounded-2xl p-4 shadow-xs transition-all block">
-            <span className="text-[11px] font-semibold text-blue-600 block">Dispatched / In Transit</span>
-            <div className="text-2xl font-black text-blue-600 mt-1">{standeeOrdersDispatched}</div>
-            <span className="text-[10px] text-blue-600/80 mt-0.5 block">With tracking link</span>
-          </Link>
+              {/* Standees Dispatched */}
+              <Link to="/super-admin/orders" className="bg-white border border-slate-200 hover:border-blue-400 rounded-2xl p-4 shadow-xs transition-all block">
+                <span className="text-[11px] font-semibold text-blue-600 block">Dispatched / In Transit</span>
+                <div className="text-2xl font-black text-blue-600 mt-1">{standeeOrdersDispatched}</div>
+                <span className="text-[10px] text-blue-600/80 mt-0.5 block">With tracking link</span>
+              </Link>
 
-          {/* Standees Delivered */}
-          <Link to="/super-admin/orders" className="bg-white border border-slate-200 hover:border-emerald-400 rounded-2xl p-4 shadow-xs transition-all block">
-            <span className="text-[11px] font-semibold text-emerald-600 block">Standees Delivered</span>
-            <div className="text-2xl font-black text-emerald-600 mt-1">{standeeOrdersDelivered}</div>
-            <span className="text-[10px] text-emerald-600/80 mt-0.5 block">At merchant store</span>
-          </Link>
+              {/* Standees Delivered */}
+              <Link to="/super-admin/orders" className="bg-white border border-slate-200 hover:border-emerald-400 rounded-2xl p-4 shadow-xs transition-all block">
+                <span className="text-[11px] font-semibold text-emerald-600 block">Standees Delivered</span>
+                <div className="text-2xl font-black text-emerald-600 mt-1">{standeeOrdersDelivered}</div>
+                <span className="text-[10px] text-emerald-600/80 mt-0.5 block">At merchant store</span>
+              </Link>
+            </>
+          )}
 
           {/* QR Codes */}
           <Link to="/super-admin/dynamic-qr" className="bg-white border border-slate-200 hover:border-blue-400 rounded-2xl p-4 shadow-xs transition-all block">

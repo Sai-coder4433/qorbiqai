@@ -22,6 +22,8 @@ import {
   Check,
   Zap
 } from 'lucide-react';
+import { getAuthHeaders } from '../../lib/fresh-test-api.ts';
+import { buildInvoicePdfData, downloadInvoicePdf } from '../../lib/invoice-pdf.ts';
 
 interface PaymentRecord {
   id: string;
@@ -77,10 +79,7 @@ export const SuperAdminPaymentsPage: React.FC = () => {
     try {
       setLoading(true);
       const res = await fetch('/api/admin/payments', {
-        headers: {
-          'x-admin-auth': 'superadmin',
-          'Authorization': `Bearer ${localStorage.getItem('token') || ''}`
-        }
+        headers: await getAuthHeaders()
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to load payments');
@@ -99,11 +98,7 @@ export const SuperAdminPaymentsPage: React.FC = () => {
       setProcessingRefund(true);
       const res = await fetch(`/api/admin/payments/${refundingId}/refund`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-auth': 'superadmin',
-          'Authorization': `Bearer ${localStorage.getItem('token') || ''}`
-        },
+        headers: await getAuthHeaders(),
         body: JSON.stringify({ reason: refundReason })
       });
       const data = await res.json();
@@ -432,16 +427,34 @@ export const SuperAdminPaymentsPage: React.FC = () => {
                       <td className="py-3.5 px-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-2">
                           {p.status === 'PAID' && p.invoiceId ? (
-                            <a
-                              href={`/api/admin/invoices/${p.invoiceId}/pdf?download=1`}
-                              target="_blank"
-                              rel="noreferrer"
+                            <button
+                              type="button"
+                              onClick={() =>
+                                downloadInvoicePdf(
+                                  buildInvoicePdfData(
+                                    {
+                                      id: p.invoiceId,
+                                      invoiceNumber: p.invoiceNumber || p.invoiceId,
+                                      orderId: p.cashfreeOrderId || p.razorpayOrderId || p.id,
+                                      paymentId: p.transactionId || p.id,
+                                      createdAt: p.createdAt,
+                                      customerName: p.customerName,
+                                      customerEmail: p.customerEmail,
+                                      businessName: p.businessName,
+                                      amount: p.amount,
+                                      currency: p.currency,
+                                      gateway: p.gateway,
+                                      status: p.status
+                                    }
+                                  )
+                                )
+                              }
                               title="Download Verified Tax PDF Invoice"
                               className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors cursor-pointer shadow-2xs"
                             >
                               <Download className="w-3.5 h-3.5" />
                               <span>Invoice PDF</span>
-                            </a>
+                            </button>
                           ) : (
                             <span
                               title="Invoice PDF strictly available for verified PAID transactions"

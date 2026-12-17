@@ -27,6 +27,7 @@ import {
   downloadUltraHdPng,
   downloadVectorSvg
 } from '../../lib/qr-generator.ts';
+import { getAuthHeaders } from '../../lib/fresh-test-api.ts';
 
 interface DynamicQrCode {
   qrId: string;
@@ -88,10 +89,7 @@ export const SuperAdminDynamicQrPage: React.FC = () => {
       if (search.trim()) url.searchParams.set('search', search.trim());
 
       const res = await fetch(url.toString(), {
-        headers: {
-          'x-admin-auth': 'superadmin',
-          'Authorization': `Bearer ${localStorage.getItem('token') || ''}`
-        }
+        headers: await getAuthHeaders()
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to load QR codes');
@@ -107,8 +105,13 @@ export const SuperAdminDynamicQrPage: React.FC = () => {
 
   const credentialsOrigin = () => window.location.origin;
 
+  const canonicalOrigin = () =>
+    typeof window !== 'undefined' && !window.location.origin.includes('localhost')
+      ? window.location.origin
+      : 'https://qorbiqai.com';
+
   const handleCopyUrl = (qr: DynamicQrCode) => {
-    const fullUrl = `https://reviewflow.ai${qr.routePath}`;
+    const fullUrl = `${canonicalOrigin()}${qr.routePath}`;
     navigator.clipboard.writeText(fullUrl);
     setCopiedId(qr.qrId);
     setTimeout(() => setCopiedId(null), 2500);
@@ -116,19 +119,19 @@ export const SuperAdminDynamicQrPage: React.FC = () => {
 
   const handleOpenPreview = async (qr: DynamicQrCode) => {
     setPreviewQr(qr);
-    const fullUrl = `https://reviewflow.ai${qr.routePath}`;
+    const fullUrl = `${canonicalOrigin()}${qr.routePath}`;
     const dataUrl = await generateUltraHdQrPngDataUrl(fullUrl, { width: 1024 });
     setPreviewDataUrl(dataUrl);
   };
 
   const handleDownload4kPng = async (qr: DynamicQrCode) => {
-    const fullUrl = `https://reviewflow.ai${qr.routePath}`;
-    await downloadUltraHdPng(fullUrl, `ReviewFlow-DynamicQR-${qr.businessId}-${qr.shopSlug}-4000px`);
+    const fullUrl = `${canonicalOrigin()}${qr.routePath}`;
+    await downloadUltraHdPng(fullUrl, `QorbiqAI-DynamicQR-${qr.businessId}-${qr.shopSlug}-4000px`);
   };
 
   const handleDownloadSvg = async (qr: DynamicQrCode) => {
-    const fullUrl = `https://reviewflow.ai${qr.routePath}`;
-    await downloadVectorSvg(fullUrl, `ReviewFlow-DynamicQR-${qr.businessId}-${qr.shopSlug}-vector`);
+    const fullUrl = `${canonicalOrigin()}${qr.routePath}`;
+    await downloadVectorSvg(fullUrl, `QorbiqAI-DynamicQR-${qr.businessId}-${qr.shopSlug}-vector`);
   };
 
   const handleOpenEdit = (qr: DynamicQrCode) => {
@@ -147,11 +150,7 @@ export const SuperAdminDynamicQrPage: React.FC = () => {
 
       const res = await fetch(`/api/admin/dynamic-qr/${editingQr.qrId}`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-auth': 'superadmin',
-          'Authorization': `Bearer ${localStorage.getItem('token') || ''}`
-        },
+        headers: await getAuthHeaders(),
         body: JSON.stringify({
           destinationUrl: newDestination,
           description: newDescription
@@ -174,11 +173,7 @@ export const SuperAdminDynamicQrPage: React.FC = () => {
     try {
       const res = await fetch(`/api/admin/dynamic-qr/${qr.qrId}`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-auth': 'superadmin',
-          'Authorization': `Bearer ${localStorage.getItem('token') || ''}`
-        },
+        headers: await getAuthHeaders(),
         body: JSON.stringify({ status: newStatus })
       });
       if (res.ok) {
@@ -194,10 +189,7 @@ export const SuperAdminDynamicQrPage: React.FC = () => {
     try {
       const res = await fetch(`/api/admin/dynamic-qr/${qrId}`, {
         method: 'DELETE',
-        headers: {
-          'x-admin-auth': 'superadmin',
-          'Authorization': `Bearer ${localStorage.getItem('token') || ''}`
-        }
+        headers: await getAuthHeaders()
       });
       if (res.ok) {
         await loadQrCodes();
@@ -212,10 +204,7 @@ export const SuperAdminDynamicQrPage: React.FC = () => {
     setLoadingAnalytics(true);
     try {
       const res = await fetch(`/api/admin/dynamic-qr/${qr.qrId}/analytics`, {
-        headers: {
-          'x-admin-auth': 'superadmin',
-          'Authorization': `Bearer ${localStorage.getItem('token') || ''}`
-        }
+        headers: await getAuthHeaders()
       });
       const data = await res.json();
       setQrAnalyticsData(data.analytics || null);
@@ -234,11 +223,7 @@ export const SuperAdminDynamicQrPage: React.FC = () => {
 
       const res = await fetch('/api/admin/dynamic-qr', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-auth': 'superadmin',
-          'Authorization': `Bearer ${localStorage.getItem('token') || ''}`
-        },
+        headers: await getAuthHeaders(),
         body: JSON.stringify({
           businessId: createBusinessId.trim(),
           shopSlug: createShopSlug.trim() || undefined,
@@ -285,7 +270,7 @@ export const SuperAdminDynamicQrPage: React.FC = () => {
             </span>
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Section 15-26: Truly dynamic QR codes resolving permanent redirect routes (`https://reviewflow.ai/r/biz_ID/slug/qr`). Changing destination or shop name never breaks physical stands.
+            Truly dynamic QR codes resolving permanent redirect routes (`https://qorbiqai.com/r/&#123;code&#125;`). Changing destination or shop name never breaks physical stands.
           </p>
         </div>
 
@@ -385,7 +370,7 @@ export const SuperAdminDynamicQrPage: React.FC = () => {
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium">
                 {filteredQrs.map(qr => {
-                  const dynamicUrl = `https://reviewflow.ai${qr.routePath}`;
+                  const dynamicUrl = `${canonicalOrigin()}${qr.routePath}`;
                   return (
                     <tr key={qr.qrId} className="hover:bg-slate-50/60 transition-colors">
                       <td className="py-3 px-4">
@@ -558,7 +543,7 @@ export const SuperAdminDynamicQrPage: React.FC = () => {
                 <input
                   type="text"
                   disabled
-                  value={`https://reviewflow.ai${editingQr.routePath}`}
+                  value={`${canonicalOrigin()}${editingQr.routePath}`}
                   className="w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-xs font-mono text-slate-500"
                 />
               </div>
@@ -570,7 +555,7 @@ export const SuperAdminDynamicQrPage: React.FC = () => {
                 <input
                   type="text"
                   required
-                  placeholder="https://reviewflow.ai/review/c/biz_... or custom URL"
+                  placeholder="https://g.page/r/... or custom URL"
                   value={newDestination}
                   onChange={e => setNewDestination(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-900 focus:outline-hidden focus:border-blue-600 font-mono"
@@ -668,7 +653,7 @@ export const SuperAdminDynamicQrPage: React.FC = () => {
                 </label>
                 <input
                   type="text"
-                  placeholder="https://reviewflow.ai/review/c/..."
+                  placeholder="https://g.page/r/..."
                   value={createDestination}
                   onChange={e => setCreateDestination(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-900 focus:outline-hidden focus:border-blue-600 font-mono"
@@ -734,7 +719,7 @@ export const SuperAdminDynamicQrPage: React.FC = () => {
             </div>
 
             <div className="text-[11px] text-slate-500 font-mono break-all px-2">
-              https://reviewflow.ai{previewQr.routePath}
+              {canonicalOrigin()}{previewQr.routePath}
             </div>
 
             <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">

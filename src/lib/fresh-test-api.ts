@@ -424,7 +424,7 @@ export const BUSINESS_CATEGORIES: BusinessCategoryInfo[] = [
   }
 ];
 
-async function getAuthHeaders(): Promise<Record<string, string>> {
+export async function getAuthHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json'
   };
@@ -909,7 +909,7 @@ export const freshTestApi = {
     const res = await fetch('/api/business/test-google-url', {
       method: 'POST',
       headers: await getAuthHeaders(),
-      body: JSON.stringify({ url, confirmVerified })
+      body: JSON.stringify({ url, googleReviewUrl: url, confirmVerified })
     });
     return await parseJsonResponse(res, 'Validation failed');
   },
@@ -1276,12 +1276,12 @@ export const freshTestApi = {
   },
 
   async updateBusinessStatus(id: string, status: 'active' | 'suspended') {
-    if (status === 'suspended') return this.suspendClient(id);
-    return this.reactivateClient(id);
+    if (status === 'suspended') return this.suspendBusiness(id);
+    return this.reactivateBusiness(id);
   },
 
-  async updateClientPlan(id: string, _planId: string) {
-    return this.checkoutReviewFlowPro('Admin Update');
+  async updateClientPlan(id: string, planId: string) {
+    return this.updateClientLimits(id, { status: planId ? 'ACTIVE' : undefined });
   },
 
   async updateUserStatus(uid: string, status: 'active' | 'suspended') {

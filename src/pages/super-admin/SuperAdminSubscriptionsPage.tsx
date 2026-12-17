@@ -50,12 +50,12 @@ export const SuperAdminSubscriptionsPage: React.FC = () => {
             <span className="text-[10px] font-bold uppercase tracking-widest text-blue-700 bg-blue-50 px-3 py-1 rounded-full border border-blue-200">
               Single Main Product Plan
             </span>
-            <h2 className="text-2xl font-black text-slate-900 pt-2">{data?.plan?.name || 'ReviewFlow Pro'}</h2>
-            <p className="text-xs text-slate-500 max-w-xl">{data?.plan?.tagline || 'Turn every genuine customer experience into a better-written review draft — and make your Google Review journey simple.'}</p>
+            <h2 className="text-2xl font-black text-slate-900 pt-2">{data?.plan?.name || 'Qorbiq AI'}</h2>
+            <p className="text-xs text-slate-500 max-w-xl">{data?.plan?.tagline || 'One-Time Payment plans (₹1,800 / 180 Days & ₹2,999 / 365 Days) with Permanent Dynamic QR.'}</p>
           </div>
           <div className="text-left sm:text-right">
-            <div className="text-3xl font-black text-slate-900">${data?.plan?.priceMonthly || 49} <span className="text-xs text-slate-400 font-normal">/ month</span></div>
-            <span className="text-[11px] text-emerald-600 font-semibold">Active & Purchasable</span>
+            <div className="text-3xl font-black text-slate-900">₹{data?.plan?.priceMonthly || 1800} <span className="text-xs text-slate-400 font-normal">/ 180 days</span></div>
+            <span className="text-[11px] text-emerald-600 font-semibold">Active & Purchasable (One-Time)</span>
           </div>
         </div>
 

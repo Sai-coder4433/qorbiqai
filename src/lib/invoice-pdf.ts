@@ -218,3 +218,53 @@ export function downloadInvoicePdf(inv: InvoiceData) {
   doc.save(`${inv.invoiceNumber || 'Invoice'}_QorbiqAI.pdf`);
 }
 
+export function openInvoicePdfForPrint(inv: InvoiceData) {
+  const doc = generateInvoicePdf(inv);
+  doc.autoPrint();
+  const blobUrl = doc.output('bloburl');
+  window.open(blobUrl, '_blank', 'noopener,noreferrer');
+}
+
+export function buildInvoicePdfData(
+  inv: Record<string, unknown>,
+  fallbackOwner?: { name?: string; email?: string; phone?: string }
+): InvoiceData {
+  const items = Array.isArray(inv.items) ? (inv.items as Array<Record<string, unknown>>) : [];
+  const firstDesc = typeof items[0]?.description === 'string' ? items[0].description : '';
+  const amount = Number(inv.grandTotal ?? inv.totalAmount ?? inv.amount ?? inv.amountPaid ?? 0);
+  const rawDate = String(inv.invoiceDate || inv.issuedAt || inv.createdAt || new Date().toISOString());
+  const dateStr = rawDate.includes('T') ? rawDate.split('T')[0] : rawDate;
+  const planName = String(
+    inv.planName ||
+      firstDesc.split('(')[0]?.trim() ||
+      (amount >= 2500 ? 'Qorbiq AI – 12 Months' : 'Qorbiq AI – 6 Months')
+  );
+  const durationDays = Number(inv.durationDays || (amount >= 2500 ? 365 : 180));
+  const validFrom = String(inv.validFrom || new Date(rawDate).toLocaleDateString('en-GB'));
+  const validUntil = String(
+    inv.validUntil || new Date(new Date(rawDate).getTime() + durationDays * 86400000).toLocaleDateString('en-GB')
+  );
+
+  return {
+    id: String(inv.id || `inv_${Date.now()}`),
+    invoiceNumber: String(inv.invoiceNumber || inv.number || 'QOR-2026-INV'),
+    orderId: String(inv.orderId || inv.cashfreeOrderId || 'ORD-CASHFREE'),
+    paymentId: typeof inv.paymentId === 'string' ? inv.paymentId : typeof inv.cfPaymentId === 'string' ? inv.cfPaymentId : undefined,
+    date: dateStr,
+    customerName: String(inv.customerName || fallbackOwner?.name || 'Business Owner'),
+    customerEmail: String(inv.customerEmail || fallbackOwner?.email || ''),
+    customerPhone: typeof inv.customerPhone === 'string' ? inv.customerPhone : fallbackOwner?.phone,
+    shopName: String(inv.shopName || inv.businessName || 'Registered Shop'),
+    shopCategory: typeof inv.shopCategory === 'string' ? inv.shopCategory : undefined,
+    shopAddress: typeof inv.shopAddress === 'string' ? inv.shopAddress : undefined,
+    planName,
+    durationDays,
+    amount,
+    currency: String(inv.currency || 'INR'),
+    paymentMethod: String(inv.paymentMethod || inv.gateway || 'Cashfree PG'),
+    paymentStatus: String(inv.paymentStatus || inv.status || 'PAID'),
+    validFrom,
+    validUntil
+  };
+}
+
