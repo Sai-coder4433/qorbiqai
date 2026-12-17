@@ -108,6 +108,10 @@ export const CustomerReviewFlowPage: React.FC = () => {
 
   const generateDraft = async () => {
     if (generatingDraft) return;
+    if (customerNote.trim().length < 3) {
+      setGenerationError('Please describe your own experience (at least 3 characters) to generate an AI draft.');
+      return;
+    }
     try {
       setGeneratingDraft(true);
       setGenerationError(null);
@@ -124,6 +128,7 @@ export const CustomerReviewFlowPage: React.FC = () => {
           customerFeedback: customerNote.trim(),
           selectedTopics: selectedChips,
           topics: selectedChips,
+          rating: rating ?? undefined,
           language: selectedLang,
           businessName,
           generationNumber: nextIter
@@ -132,7 +137,7 @@ export const CustomerReviewFlowPage: React.FC = () => {
 
       const data = await res.json();
       if (!res.ok || !data.draft) {
-        throw new Error(data.error || 'Unable to generate a new review right now Please try again');
+        throw new Error(data.error || 'Unable to generate a unique AI draft right now. Please open Google Review directly.');
       }
 
       setDraftReview(data.draft);
@@ -148,8 +153,8 @@ export const CustomerReviewFlowPage: React.FC = () => {
           language
         })
       }).catch(() => {});
-    } catch (err: any) {
-      setGenerationError(err.message || 'Unable to generate a new review right now Please try again');
+    } catch (err: unknown) {
+      setGenerationError(err instanceof Error ? err.message : 'Unable to generate a unique review right now.');
     } finally {
       setGeneratingDraft(false);
     }
@@ -290,86 +295,8 @@ export const CustomerReviewFlowPage: React.FC = () => {
           )}
         </div>
 
-        {/* After Rating is Selected */}
-        {rating !== null && rating <= 3 && (
-          <div className="space-y-4 pt-2 animate-in fade-in duration-200">
-            <div className="p-4 bg-[#FEF7E0] border border-[#F9AB00]/40 rounded-xl space-y-1.5 text-center">
-              <h4 className="text-sm font-bold text-[#B06000]">We want to make this right</h4>
-              <p className="text-xs text-[#5F6368]">
-                We are genuinely sorry your experience was not 5 stars. Please share your feedback directly with our management team so we can resolve this immediately.
-              </p>
-            </div>
-
-            {privateSubmitted ? (
-              <div className="p-6 bg-[#E6F4EA] border border-[#CEEAD6] text-[#137333] rounded-xl text-center space-y-2">
-                <CheckCircle2 className="w-8 h-8 mx-auto" />
-                <p className="text-sm font-semibold">Thank you for your feedback.</p>
-                <p className="text-xs text-[#5F6368]">
-                  Your message has been dispatched to store management via WhatsApp and Email for immediate resolution.
-                </p>
-              </div>
-            ) : (
-              <form onSubmit={handlePrivateSubmit} className="space-y-3 text-xs">
-                <div>
-                  <label className="block font-medium text-[#202124] mb-1">What went wrong? *</label>
-                  <textarea
-                    rows={3}
-                    required
-                    value={privateFeedback}
-                    onChange={e => setPrivateFeedback(e.target.value)}
-                    placeholder="Tell us what happened and how we can improve..."
-                    className="w-full p-2.5 border border-[#E0E3E7] rounded-lg focus:outline-none focus:border-[#1A73E8]"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block font-medium text-[#202124] mb-1">Your Name</label>
-                    <input
-                      type="text"
-                      value={privateName}
-                      onChange={e => setPrivateName(e.target.value)}
-                      placeholder="e.g. Rahul Patil"
-                      className="w-full p-2 border border-[#E0E3E7] rounded-lg focus:outline-none focus:border-[#1A73E8]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-medium text-[#202124] mb-1">Phone / WhatsApp</label>
-                    <input
-                      type="text"
-                      value={privateContact}
-                      onChange={e => setPrivateContact(e.target.value)}
-                      placeholder="+91 98..."
-                      className="w-full p-2 border border-[#E0E3E7] rounded-lg focus:outline-none focus:border-[#1A73E8]"
-                    />
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={privateSubmitting || !privateFeedback.trim()}
-                  className="w-full py-2.5 bg-[#1A73E8] hover:bg-[#1557B0] text-white font-semibold rounded-lg shadow-2xs transition-colors flex items-center justify-center gap-1.5"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>{privateSubmitting ? 'Sending to Manager...' : 'Send Direct to Manager'}</span>
-                </button>
-
-                <div className="pt-2 text-center">
-                  <button
-                    type="button"
-                    onClick={handleContinueToGoogle}
-                    className="text-[11px] text-[#5F6368] hover:text-[#202124] underline"
-                  >
-                    I still wish to post a public review on Google Maps
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        )}
-
-        {/* Positive 4-5 Stars Experience */}
-        {rating !== null && rating >= 4 && (
+        {/* Unified Review Flow for ALL Star Ratings (1–5, zero review gating) */}
+        {rating !== null && (
           <div className="space-y-5 pt-2 animate-in fade-in duration-200">
             {/* Feedback Chips */}
             <div className="space-y-2">
@@ -397,16 +324,16 @@ export const CustomerReviewFlowPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Optional Customer Note */}
+            {/* Required Customer Experience Note for AI drafting */}
             <div className="space-y-1">
               <label className="block text-xs font-medium text-[#202124]">
-                Specific comments or details (Optional)
+                Describe your visit in your own words *
               </label>
               <input
                 type="text"
                 value={customerNote}
                 onChange={e => setCustomerNote(e.target.value)}
-                placeholder="e.g. wire sizing help, quick billing, specific staff..."
+                placeholder="e.g. quick billing, helpful wire sizing guidance, or what could improve..."
                 className="w-full text-xs px-3 py-2 border border-[#E0E3E7] rounded-lg focus:outline-none focus:border-[#1A73E8]"
               />
             </div>

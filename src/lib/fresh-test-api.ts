@@ -446,13 +446,14 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
 }
 
 /**
- * Final punctuation-free sanitizer requested by user
- * Strips [.,!?;:'"()[\]{}\-_/\\—–:;] and Devanagari dandas, normalizes whitespace.
+ * Cleans stray markdown/wrapping quotes and zero-width characters while
+ * strictly preserving natural punctuation (., !, ?) and Devanagari danda (।).
  */
 export function sanitizeReviewText(generatedText: string): string {
   if (!generatedText) return '';
   return generatedText
-    .replace(/[.,!?;:'"()[\]{}\-_/\\—–:;\u0964\u0965]/g, '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/^["'“”`]+|["'“”`]+$/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -1014,6 +1015,7 @@ export const freshTestApi = {
     generationNumber?: number;
     requestId?: string;
     ownerId?: string;
+    rating?: number;
     recentReviews?: string[];
     reviewLength?: 'short' | 'medium' | 'long';
   }): Promise<{

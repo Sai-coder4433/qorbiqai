@@ -27,6 +27,9 @@ export const AiReviewGeneratorPage: React.FC = () => {
 
   const [generating, setGenerating] = useState(false);
   const [generatedDraft, setGeneratedDraft] = useState('');
+  const [sessionId] = useState(() =>
+    typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'studio_' + Date.now()
+  );
   const [iteration, setIteration] = useState(1);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,8 +90,8 @@ export const AiReviewGeneratorPage: React.FC = () => {
   };
 
   const handleGenerate = async (isRegen = false) => {
-    if (!customerText.trim() && selectedTopics.length === 0) {
-      setError('Please provide some customer experience notes or select at least one topic.');
+    if (customerText.trim().length < 3) {
+      setError('Please enter the customer’s real experience notes (at least 3 characters). AI drafts strictly from real customer words.');
       return;
     }
 
@@ -97,19 +100,18 @@ export const AiReviewGeneratorPage: React.FC = () => {
       setError(null);
 
       const nextIteration = isRegen ? iteration + 1 : 1;
-      const pastDrafts = persistentHistory.map(h => h.text).filter(Boolean);
 
       const res = await freshTestApi.generateAiDraft({
         businessName: activeBusiness?.businessName || 'Our Business',
         businessId: activeBusiness?.id,
         ownerId: activeBusiness?.ownerUid || '',
-        customerFeedback: customerText.trim() || selectedTopics.join(', '),
+        customerFeedback: customerText.trim(),
         customerText: customerText.trim(),
         selectedTopics,
         language,
         reviewLength,
         tone,
-        recentReviews: pastDrafts,
+        sessionId,
         iteration: nextIteration
       });
 

@@ -31,6 +31,7 @@ export const CustomerReviewPage: React.FC = () => {
 
   // Experience Card selection & customer input (Section 3)
   const [selectedCardIds, setSelectedCardIds] = useState<string[]>([]);
+  const [customerRating, setCustomerRating] = useState<number | null>(null);
   const [customerText, setCustomerText] = useState('');
   const [selectedLanguage, setSelectedLanguage] = useState('English');
   const [reviewLength, setReviewLength] = useState<'short' | 'medium' | 'long'>('medium');
@@ -107,14 +108,13 @@ export const CustomerReviewPage: React.FC = () => {
     return text.trim().split(/\s+/).filter(Boolean).length;
   };
 
-  // Core Generation & Regeneration Handler (Sections 3, 10, 13, 30, 33)
+  // Core Generation & Regeneration Handler (Fail-closed Uniqueness Gate)
   const handleGenerateDraft = async (isRegen = false) => {
     const trimmedInput = customerText.trim();
 
-    // If no topics selected AND no text, block
-    if (selectedCardIds.length === 0 && (!trimmedInput || trimmedInput.length < 2)) {
+    if (!trimmedInput || trimmedInput.length < 3) {
       setGenerationError(
-        'Please select at least one topic or tell us about your experience.'
+        'Please write at least a short note about your genuine visit (3+ characters) before drafting with AI, or open Google Review directly below.'
       );
       return;
     }
@@ -129,8 +129,16 @@ export const CustomerReviewPage: React.FC = () => {
         setGenerating(true);
       }
 
+      const activeSessionId =
+        sessionId ||
+        (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'sess_' + Date.now());
+      if (!sessionId) {
+        setSessionId(activeSessionId);
+      }
+
       const nextGenNumber = isRegen ? generationNumber + 1 : 1;
-      const newRequestId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'req_' + Date.now();
+      const newRequestId =
+        typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'req_' + Date.now();
 
       const selectedTitles = experienceCards
         .filter(c => selectedCardIds.includes(c.id))
@@ -144,37 +152,37 @@ export const CustomerReviewPage: React.FC = () => {
         selectedExperienceCards: selectedTitles,
         language: selectedLanguage,
         reviewLength,
+        rating: customerRating ?? undefined,
         businessName: businessInfo?.businessName || '',
         businessId: businessInfo?.id,
         uniqueCode: activeCode,
-        sessionId: sessionId || undefined,
+        sessionId: activeSessionId,
         generationNumber: nextGenNumber,
-        iteration: nextGenNumber,
-        recentReviews: sessionReviews
+        iteration: nextGenNumber
       });
 
       const cleanDraft = sanitizeReviewText(result.draft || '');
       if (!cleanDraft || cleanDraft.length === 0) {
-        throw new Error('Unable to generate a new review right now Please try again');
+        throw new Error('Unable to reserve a unique AI draft right now. You can use your own words directly on Google.');
       }
 
       setGeneratedDraft(cleanDraft);
       setSessionReviews(prev => [cleanDraft, ...prev]);
       setGenerationNumber(nextGenNumber);
-      if (result.sessionId) {
-        setSessionId(result.sessionId);
-      }
       setWordCount(calculateWords(cleanDraft));
       setHasGenerated(true);
       setCopied(false);
       setCopyFeedback(null);
 
-      // Scroll to review display
       setTimeout(() => {
         reviewResultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }, 100);
-    } catch (err: any) {
-      setGenerationError(err.message || 'AI review generation is temporarily unavailable. Please try again.');
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'AI review drafting is unavailable right now. Your own words are ready to copy directly to Google.';
+      setGenerationError(msg);
     } finally {
       setGenerating(false);
       setIsRegenerating(false);
@@ -228,6 +236,7 @@ export const CustomerReviewPage: React.FC = () => {
 
   const handleResetSession = () => {
     setCustomerText('');
+    setCustomerRating(null);
     setSelectedCardIds([]);
     setGeneratedDraft('');
     setHasGenerated(false);
@@ -271,7 +280,7 @@ export const CustomerReviewPage: React.FC = () => {
   }
 
   const selectedCards = experienceCards.filter(c => selectedCardIds.includes(c.id));
-  const canGenerate = (selectedCardIds.length > 0 || customerText.trim().length >= 3) && !generating && !isRegenerating;
+  const canGenerate = customerText.trim().length >= 3 && !generating && !isRegenerating;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col items-center justify-start p-4 sm:p-6 font-sans antialiased">
@@ -369,25 +378,47 @@ export const CustomerReviewPage: React.FC = () => {
                 </div>
               )}
 
-              {/* Customer Experience Input (Section 3 & 30: MANDATORY INPUT) */}
+              {/* Customer Experience Input (Mandatory for AI drafting; never invented from chips) */}
               <div className="space-y-3 pt-3 border-t border-slate-100">
+                <div>
+                  <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                    Your Rating <span className="text-slate-400 font-normal">(optional — choose freely)</span>
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setCustomerRating(customerRating === star ? null : star)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                          customerRating !== null && star <= customerRating
+                            ? 'bg-amber-50 border-amber-400 text-amber-800'
+                            : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        {star} ★
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <div>
                   <label
                     htmlFor="customerExperienceInput"
                     className="block text-xs font-bold text-slate-800 mb-1"
                   >
-                    Add more details <span className="text-slate-400 font-normal">(optional — improves your review)</span>
+                    Tell us about your visit <span className="text-rose-600 font-normal">*</span>
                   </label>
                   <textarea
                     id="customerExperienceInput"
                     rows={4}
                     value={customerText}
                     onChange={(e) => setCustomerText(e.target.value)}
-                    placeholder="Tell us what you personally experienced — what you liked, what stood out, or anything you would like to mention."
+                    placeholder="Write in your own words what happened during your visit — what went well or what could improve."
                     className="w-full p-4 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all resize-none leading-relaxed"
                   />
                   <p className="text-[11px] text-slate-400 mt-1">
-                    AI crafts your review strictly around your personal experience.
+                    AI drafts solely from your real words and never adds unverified facts.
                   </p>
                 </div>
 
@@ -456,15 +487,31 @@ export const CustomerReviewPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Error Alert */}
+                {/* Error Alert + Fail-Closed Google Redirect */}
                 {generationError && (
-                  <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2.5">
-                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                    <span>{generationError}</span>
+                  <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs space-y-2.5">
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                      <span>{generationError}</span>
+                    </div>
+                    {customerText.trim() && (
+                      <div className="p-2.5 rounded-lg bg-white border border-rose-200 text-slate-800 text-xs">
+                        <div className="text-[10px] font-semibold uppercase text-slate-500 mb-1">Your own words</div>
+                        <p className="leading-relaxed">{customerText.trim()}</p>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleOpenGoogle}
+                      className="w-full py-2.5 px-4 rounded-lg font-semibold text-xs bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <span>Open Google Review Directly</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 )}
 
-                {/* Generate Review Button (Section 30) */}
+                {/* Generate Review Button */}
                 <button
                   type="button"
                   id="generateReviewDraftButton"
@@ -487,6 +534,15 @@ export const CustomerReviewPage: React.FC = () => {
                       <span>Generate Review</span>
                     </>
                   )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenGoogle}
+                  className="w-full py-2.5 px-4 rounded-xl font-medium text-xs text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <span>Skip AI &amp; Open Google Review Directly</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
