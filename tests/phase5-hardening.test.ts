@@ -56,23 +56,163 @@ async function runPhase5Tests() {
   const { resetRateLimitsForTests } = await import('../functions/api/_lib/rate-limit.ts');
   const { resetFirebaseAdminTokenCacheForTests } = await import('../functions/api/_lib/firebase-admin.ts');
   const { onRequest } = await import('../functions/api/[[catchall]].ts');
+  const { onRequest: qrOnRequest } = await import('../functions/r/[[catchall]].ts');
 
-  const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
   const testPem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  const testJwk = { ...publicKey.export({ format: 'jwk' }), kid: 'phase5_kid_1', use: 'sig', alg: 'RS256' };
+
+  const b64Url = (buf: Buffer | string) =>
+    Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const signJwt = (sub: string, email: string) => {
+    const now = Math.floor(Date.now() / 1000);
+    const h = b64Url(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: 'phase5_kid_1' }));
+    const p = b64Url(
+      JSON.stringify({
+        iss: 'https://securetoken.google.com/localos-ai-prod-saas',
+        aud: 'localos-ai-prod-saas',
+        sub,
+        email,
+        iat: now - 10,
+        exp: now + 3600,
+        email_verified: true
+      })
+    );
+    const sig = crypto.sign('RSA-SHA256', Buffer.from(`${h}.${p}`), privateKey);
+    return `${h}.${p}.${b64Url(sig)}`;
+  };
+
+  const fsDocs = new Map<string, Record<string, unknown>>([
+    [
+      'businesses/shop_blk_1',
+      {
+        id: 'shop_blk_1',
+        shopId: 'shop_blk_1',
+        ownerUid: 'owner_blk_uid',
+        ownerId: 'owner_blk_uid',
+        businessName: 'Blk Test Shop',
+        validUntil: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString()
+      }
+    ],
+    [
+      'payment_intents/order_wh_1',
+      {
+        orderId: 'order_wh_1',
+        ownerUid: 'owner_blk_uid',
+        shopId: 'shop_blk_1',
+        planId: 'qorbiq_6_months',
+        amount: 1800,
+        status: 'PENDING'
+      }
+    ],
+    [
+      'public_qr_configs/code_evil',
+      {
+        businessId: 'shop_evil',
+        businessName: 'Phishing Shop',
+        googleReviewUrl: 'https://evil-phishing.example/redirect',
+        status: 'ACTIVE'
+      }
+    ],
+    [
+      'public_qr_configs/code_good_g',
+      {
+        businessId: 'shop_blk_1',
+        businessName: 'Blk Test Shop',
+        googleReviewUrl: 'https://g.page/r/testGood/review',
+        status: 'ACTIVE'
+      }
+    ]
+  ]);
+
+  const telemetryHolder: { payload: Record<string, unknown> | null } = { payload: null };
+
+  const toFsFields = (obj: Record<string, unknown>) => {
+    const fields: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (typeof v === 'string') fields[k] = { stringValue: v };
+      else if (typeof v === 'number') fields[k] = Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+      else if (typeof v === 'boolean') fields[k] = { booleanValue: v };
+    }
+    return fields;
+  };
+  const fromFsFields = (fields: Record<string, any>) => {
+    const out: Record<string, unknown> = {};
+    for (const [k, val] of Object.entries(fields || {})) {
+      if (!val || typeof val !== 'object') continue;
+      if ('stringValue' in val) out[k] = val.stringValue;
+      else if ('integerValue' in val) out[k] = parseInt(String(val.integerValue), 10);
+      else if ('doubleValue' in val) out[k] = Number(val.doubleValue);
+      else if ('booleanValue' in val) out[k] = val.booleanValue;
+    }
+    return out;
+  };
 
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (urlStr.startsWith('https://www.googleapis.com/service_accounts/v1/jwk/')) {
+      return new Response(JSON.stringify({ keys: [testJwk] }), {
+        status: 200,
+        headers: { 'Cache-Control': 'public, max-age=3600' }
+      });
+    }
     if (urlStr === 'https://oauth2.googleapis.com/token') {
       return new Response(JSON.stringify({ access_token: 'mock_sa_token', expires_in: 3600 }), { status: 200 });
     }
+    if (urlStr.startsWith('https://sandbox.cashfree.com/pg/orders/')) {
+      return new Response(
+        JSON.stringify({
+          order_id: urlStr.split('/').pop(),
+          order_status: 'PAID',
+          order_amount: 1800,
+          order_currency: 'INR'
+        }),
+        { status: 200 }
+      );
+    }
     if (urlStr.includes('firestore.googleapis.com')) {
-      return new Response(JSON.stringify([{ readTime: new Date().toISOString() }]), { status: 200 });
+      if (urlStr.includes('/documents/qr_scan_events') && init?.method === 'POST') {
+        telemetryHolder.payload = JSON.parse(String(init.body || '{}')) as Record<string, unknown>;
+        return new Response(JSON.stringify({ name: 'ev_1' }), { status: 200 });
+      }
+      if (urlStr.includes(':commit')) {
+        const auth = init?.headers && (init.headers as Record<string, string>).Authorization;
+        assert.equal(auth, 'Bearer mock_sa_token', 'Billing commit must use Service Account token');
+        const writes = (JSON.parse(String(init?.body || '{}')).writes || []) as Array<any>;
+        for (const w of writes) {
+          const relPath = String(w.update?.name || '').split('/documents/')[1];
+          if (w.currentDocument?.exists === false && fsDocs.has(relPath)) {
+            return new Response(JSON.stringify({ error: { code: 409, status: 'ALREADY_EXISTS' } }), { status: 409 });
+          }
+        }
+        for (const w of writes) {
+          const relPath = String(w.update?.name || '').split('/documents/')[1];
+          fsDocs.set(relPath, fromFsFields(w.update?.fields || {}));
+        }
+        return new Response(JSON.stringify({ commitTime: new Date().toISOString() }), { status: 200 });
+      }
+      if (urlStr.includes(':runQuery')) {
+        return new Response(JSON.stringify([{ readTime: new Date().toISOString() }]), { status: 200 });
+      }
+      const docMatch = urlStr.match(/\/documents\/([^?]+)/);
+      if (docMatch && (!init?.method || init.method === 'GET')) {
+        const relPath = decodeURIComponent(docMatch[1]);
+        const found = fsDocs.get(relPath);
+        if (!found) return new Response(JSON.stringify({ error: 'NOT_FOUND' }), { status: 404 });
+        return new Response(
+          JSON.stringify({
+            name: `projects/localos-ai-prod-saas/databases/(default)/documents/${relPath}`,
+            fields: toFsFields(found)
+          }),
+          { status: 200 }
+        );
+      }
     }
     if (urlStr.includes('generativelanguage.googleapis.com')) {
       return new Response(JSON.stringify({ error: 'Mocked unavailable' }), { status: 503 });
     }
-    return originalFetch(input);
+    return originalFetch(input, init);
   }) as typeof fetch;
 
   const baseEnv = {
@@ -80,7 +220,10 @@ async function runPhase5Tests() {
     FIREBASE_API_KEY: 'test_firebase_key',
     FIREBASE_CLIENT_EMAIL: 'sa@test.iam.gserviceaccount.com',
     FIREBASE_PRIVATE_KEY: testPem,
-    GEMINI_API_KEY: 'test_gemini_key'
+    GEMINI_API_KEY: 'test_gemini_key',
+    CASHFREE_APP_ID: 'cf_test_id',
+    CASHFREE_SECRET_KEY: 'cf_test_secret_hmac',
+    CASHFREE_ENV: 'sandbox'
   };
 
   try {
@@ -189,6 +332,142 @@ async function runPhase5Tests() {
       assert.equal(res.status, 403);
       const j = (await res.json()) as Record<string, unknown>;
       assert.equal(j.error, 'TURNSTILE_FAILED');
+    });
+
+    await test('BLK-01: verify-payment fails closed without Service Account, otherwise atomically commits payments/sub/invoice & extends renewal', async () => {
+      const ownerToken = signJwt('owner_blk_uid', 'owner@qorbiq.test');
+      const otherToken = signJwt('attacker_uid', 'attacker@qorbiq.test');
+
+      // 1. Missing Service Account fails closed (503)
+      const failRes = await onRequest({
+        request: new Request('https://qorbiqai.com/api/subscriptions/verify-payment', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+          body: JSON.stringify({ order_id: 'order_pay_1', businessId: 'shop_blk_1' })
+        }),
+        env: { ...baseEnv, FIREBASE_CLIENT_EMAIL: '', FIREBASE_PRIVATE_KEY: '' },
+        params: {}
+      });
+      assert.equal(failRes.status, 503);
+
+      // 2. Atomic activation persists payment, subscription, sequential invoice, and extends 10-day existing expiry -> ~190 days
+      const okRes = await onRequest({
+        request: new Request('https://qorbiqai.com/api/subscriptions/verify-payment', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+          body: JSON.stringify({ order_id: 'order_pay_1', businessId: 'shop_blk_1' })
+        }),
+        env: baseEnv,
+        params: {}
+      });
+      assert.equal(okRes.status, 200);
+      const okJson = (await okRes.json()) as Record<string, unknown>;
+      assert.equal(okJson.alreadyProcessed, false);
+      assert.ok(String(okJson.invoiceNumber).startsWith('QOR-'), `Expected QOR-YYYY-XXXX invoice, got ${okJson.invoiceNumber}`);
+      const remainingDays = (Date.parse(String(okJson.validUntil)) - Date.now()) / (24 * 60 * 60 * 1000);
+      assert.ok(remainingDays > 188, `Expected renewal to add 180d onto existing 10d (~190d), got ${remainingDays.toFixed(1)}d`);
+
+      assert.equal(fsDocs.get('payments/order_pay_1')?.status, 'PAID');
+      assert.equal(fsDocs.get('subscriptions/sub_order_pay_1')?.status, 'ACTIVE');
+      assert.equal(fsDocs.get('invoices/inv_order_pay_1')?.invoiceNumber, okJson.invoiceNumber);
+
+      // 3. Replaying verify-payment is idempotent (no duplicate invoice, same expiry)
+      const replayRes = await onRequest({
+        request: new Request('https://qorbiqai.com/api/subscriptions/verify-payment', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+          body: JSON.stringify({ order_id: 'order_pay_1', businessId: 'shop_blk_1' })
+        }),
+        env: baseEnv,
+        params: {}
+      });
+      assert.equal(replayRes.status, 200);
+      const replayJson = (await replayRes.json()) as Record<string, unknown>;
+      assert.equal(replayJson.alreadyProcessed, true);
+      assert.equal(replayJson.invoiceNumber, okJson.invoiceNumber);
+
+      // 4. Another owner trying to verify someone else's order gets 403
+      const hijackRes = await onRequest({
+        request: new Request('https://qorbiqai.com/api/subscriptions/verify-payment', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${otherToken}` },
+          body: JSON.stringify({ order_id: 'order_pay_1', businessId: 'shop_blk_1' })
+        }),
+        env: baseEnv,
+        params: {}
+      });
+      assert.equal(hijackRes.status, 403);
+    });
+
+    await test('BLK-01 Webhook: Valid HMAC Cashfree webhook atomically activates payment_intents order & sequential invoice QOR-YYYY-0002', async () => {
+      const ts = String(Date.now());
+      const rawBody = JSON.stringify({
+        type: 'PAYMENT_SUCCESS_WEBHOOK',
+        data: {
+          order: {
+            order_id: 'order_wh_1',
+            order_status: 'PAID',
+            order_amount: 1800,
+            order_currency: 'INR'
+          },
+          payment: {
+            cf_payment_id: 'cf_pay_wh_999',
+            payment_status: 'SUCCESS'
+          }
+        }
+      });
+      const sig = crypto.createHmac('sha256', 'cf_test_secret_hmac').update(`${ts}${rawBody}`).digest('base64');
+
+      const whRes = await onRequest({
+        request: new Request('https://qorbiqai.com/api/webhooks/cashfree', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-webhook-timestamp': ts,
+            'x-webhook-signature': sig
+          },
+          body: rawBody
+        }),
+        env: baseEnv,
+        params: {}
+      });
+      assert.equal(whRes.status, 200);
+      const whJson = (await whRes.json()) as Record<string, unknown>;
+      assert.equal(whJson.activated, true);
+      assert.ok(String(whJson.invoiceNumber).endsWith('0002'), `Expected sequential 0002 invoice, got ${whJson.invoiceNumber}`);
+      assert.equal(fsDocs.get('invoices/inv_order_wh_1')?.paymentId, 'cf_pay_wh_999');
+    });
+
+    await test('BLK-02: /r/:code blocks non-Google open redirects and hashes visitor IP (never logs raw IP)', async () => {
+      const evilRes = await qrOnRequest({
+        request: new Request('https://qorbiqai.com/r/code_evil?direct=1'),
+        env: baseEnv,
+        params: {},
+        waitUntil: () => {}
+      });
+      assert.equal(evilRes.status, 400);
+      assert.equal(evilRes.headers.get('Location'), null, 'Non-Google destination must NEVER emit 302 Location');
+
+      telemetryHolder.payload = null;
+      const pendingPromises: Promise<unknown>[] = [];
+      const goodRes = await qrOnRequest({
+        request: new Request('https://qorbiqai.com/r/code_good_g?direct=1', {
+          headers: { 'cf-connecting-ip': '203.0.113.88' }
+        }),
+        env: baseEnv,
+        params: {},
+        waitUntil: (p) => {
+          pendingPromises.push(p);
+        }
+      });
+      assert.equal(goodRes.status, 302);
+      assert.equal(goodRes.headers.get('Location'), 'https://g.page/r/testGood/review');
+      await Promise.all(pendingPromises);
+      const captured = telemetryHolder.payload as { fields?: Record<string, { stringValue?: string }> } | null;
+      const fields = captured?.fields || {};
+      assert.equal(fields.ip, undefined, 'Raw ip field must NEVER be logged in qr_scan_events');
+      assert.ok(fields.ipHash?.stringValue && fields.ipHash.stringValue.length === 16, 'Expected 16-hex SHA-256 ipHash');
+      assert.notEqual(fields.ipHash?.stringValue, '203.0.113.88');
     });
   } finally {
     globalThis.fetch = originalFetch;
