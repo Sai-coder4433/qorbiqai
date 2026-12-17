@@ -970,8 +970,9 @@ export const freshTestApi = {
   },
 
   // Analytics
-  async getAnalytics(days: number = 30): Promise<AnalyticsData> {
-    const res = await fetch(`/api/analytics?days=${days}`, { headers: await getAuthHeaders() });
+  async getAnalytics(days: number = 30, businessId?: string): Promise<AnalyticsData> {
+    const bizQuery = businessId ? `&businessId=${encodeURIComponent(businessId)}` : '';
+    const res = await fetch(`/api/analytics?days=${days}${bizQuery}`, { headers: await getAuthHeaders() });
     return await parseJsonResponse(res, 'Failed to load analytics');
   },
 
