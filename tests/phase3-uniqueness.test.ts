@@ -280,8 +280,8 @@ async function runPhase3Tests() {
       FIREBASE_CLIENT_EMAIL: 'qorbiq-sa@localos-ai-prod-saas.iam.gserviceaccount.com',
       FIREBASE_PRIVATE_KEY: testPem,
       GEMINI_API_KEY: 'test_gemini_key',
-      GEMINI_MODEL: 'gemini-3.5-flash-lite',
-      GEMINI_FALLBACK_MODEL: 'gemini-3.6-flash'
+      GEMINI_MODEL: 'gemini-2.5-flash-lite',
+      GEMINI_FALLBACK_MODEL: 'gemini-2.5-flash'
     };
 
     const callReviewApi = async (body: unknown, envOverrides: Record<string, unknown> = {}) => {
@@ -512,6 +512,39 @@ async function runPhase3Tests() {
       const jA = (await rA.json()) as Record<string, unknown>;
       const jB = (await rB.json()) as Record<string, unknown>;
       assert.notEqual(jA.draft, jB.draft, 'Concurrent requests must NEVER receive identical drafts');
+    });
+
+    await test('Stale gemini-3.5-flash-lite env var normalizes to gemini-2.5-flash-lite and HTTP 402 fails closed', async () => {
+      geminiQueue = [
+        {
+          status: 200,
+          text: 'Quiet seating and polite counter staff made picking up my prescription quick and stress free.'
+        }
+      ];
+      const okRes = await callReviewApi(
+        {
+          businessName: 'City Medico',
+          businessId: 'shop_model_norm',
+          reviewLength: 'short',
+          customerText: 'Quiet seating and polite counter staff.'
+        },
+        { GEMINI_MODEL: 'gemini-3.5-flash-lite' }
+      );
+      assert.equal(okRes.status, 200);
+      const okJson = (await okRes.json()) as Record<string, unknown>;
+      assert.equal(okJson.model, 'gemini-2.5-flash-lite');
+
+      geminiQueue = [{ status: 402, text: '' }];
+      const billingFailRes = await callReviewApi({
+        businessName: 'City Medico',
+        businessId: 'shop_model_402',
+        reviewLength: 'short',
+        customerText: 'Fast billing at counter and clean store.'
+      });
+      assert.equal(billingFailRes.status, 503);
+      const failJson = (await billingFailRes.json()) as Record<string, unknown>;
+      assert.equal(failJson.draft, undefined);
+      assert.equal((failJson.details as Record<string, unknown>)?.lastRejectionReason, 'attempt_1:GEMINI_HTTP_402');
     });
   } finally {
     globalThis.fetch = originalFetch;

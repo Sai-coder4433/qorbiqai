@@ -35,6 +35,19 @@ const STYLE_AXES: ReadonlyArray<string> = [
   'Opening style: practical takeaway-first framing. Rhythm: smooth natural connectors, grounded plain-spoken register.'
 ];
 
+const DEFAULT_PRIMARY_GEMINI_MODEL = 'gemini-2.5-flash-lite';
+const DEFAULT_FALLBACK_GEMINI_MODEL = 'gemini-2.5-flash';
+
+function normalizeGeminiModel(raw: string | undefined, defaultModel: string): string {
+  const clean = (raw || '').trim();
+  if (!clean) return defaultModel;
+  // Guard against legacy non-existent model IDs that return 404 on Gemini v1beta
+  if (clean === 'gemini-3.5-flash-lite' || clean === 'gemini-3.6-flash' || clean === 'gemini-3.8-flash') {
+    return defaultModel;
+  }
+  return clean;
+}
+
 const MAX_GENERATION_ATTEMPTS = 3;
 
 function resolveLanguageKey(rawLanguage: string): SupportedReviewLang {
@@ -132,7 +145,7 @@ async function callGeminiModel(params: {
   apiKey: string;
   model: string;
   prompt: string;
-}): Promise<{ ok: true; text: string; tokensUsed: number } | { ok: false; reason: string }> {
+}): Promise<{ ok: true; text: string; tokensUsed: number } | { ok: false; reason: string; fatal?: boolean }> {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     params.model
   )}:generateContent?key=${encodeURIComponent(params.apiKey)}`;
@@ -150,7 +163,8 @@ async function callGeminiModel(params: {
   });
 
   if (!res.ok) {
-    return { ok: false, reason: `GEMINI_HTTP_${res.status}` };
+    const fatal = res.status === 401 || res.status === 402 || res.status === 403;
+    return { ok: false, reason: `GEMINI_HTTP_${res.status}`, fatal };
   }
 
   const data = (await res.json()) as GeminiCandidateResponse;
@@ -309,8 +323,8 @@ export async function handleReviewRoutes(ctx: ApiContext): Promise<Response | nu
       ? [rawTopics.trim()]
       : [];
 
-    const primaryModel = (env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
-    const fallbackModel = (env.GEMINI_FALLBACK_MODEL || 'gemini-3.6-flash').trim();
+    const primaryModel = normalizeGeminiModel(env.GEMINI_MODEL, DEFAULT_PRIMARY_GEMINI_MODEL);
+    const fallbackModel = normalizeGeminiModel(env.GEMINI_FALLBACK_MODEL, DEFAULT_FALLBACK_GEMINI_MODEL);
 
     try {
       return await withShopLock(businessId, async () => {
@@ -366,7 +380,7 @@ export async function handleReviewRoutes(ctx: ApiContext): Promise<Response | nu
             previousRejectionReason: rejectionReasons[rejectionReasons.length - 1]
           });
 
-          let aiResult: { ok: true; text: string; tokensUsed: number } | { ok: false; reason: string };
+          let aiResult: { ok: true; text: string; tokensUsed: number } | { ok: false; reason: string; fatal?: boolean };
           try {
             aiResult = await callGeminiModel({
               apiKey: geminiKey,
@@ -381,6 +395,7 @@ export async function handleReviewRoutes(ctx: ApiContext): Promise<Response | nu
 
           if (!aiResult.ok) {
             rejectionReasons.push(`attempt_${attempt}:${aiResult.reason}`);
+            if (aiResult.fatal) break;
             continue;
           }
 

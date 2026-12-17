@@ -924,7 +924,11 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
     request.method === 'GET'
   ) {
     const configured = Boolean(env.GEMINI_API_KEY);
-    const model = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+    const rawModel = (env.GEMINI_MODEL || '').trim();
+    const model =
+      !rawModel || rawModel === 'gemini-3.5-flash-lite' || rawModel === 'gemini-3.6-flash' || rawModel === 'gemini-3.8-flash'
+        ? 'gemini-2.5-flash-lite'
+        : rawModel;
     const generations = await safeQueryCollection(ctx, 'review_generations', 200);
     const totalGenerations = generations.length;
     const regenerations = generations.filter((g) => Number(g.iteration || 1) > 1).length;
@@ -987,9 +991,13 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
     });
   }
 
-  // POST /api/admin/test-gemini
+  // POST /api/admin/test-gemini (runs a minimal generateContent call to catch 402 billing/quota errors too)
   if (url.pathname === '/api/admin/test-gemini' && request.method === 'POST') {
-    const model = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+    const rawModel = (env.GEMINI_MODEL || '').trim();
+    const model =
+      !rawModel || rawModel === 'gemini-3.5-flash-lite' || rawModel === 'gemini-3.6-flash' || rawModel === 'gemini-3.8-flash'
+        ? 'gemini-2.5-flash-lite'
+        : rawModel;
     const timestamp = new Date().toISOString();
     if (!env.GEMINI_API_KEY) {
       return jsonResponse({
@@ -1005,17 +1013,27 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
     const start = Date.now();
     try {
       const probeRes = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
-        { method: 'GET', signal: AbortSignal.timeout(5000) }
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: 'Reply with OK.' }] }],
+            generationConfig: { maxOutputTokens: 8 }
+          }),
+          signal: AbortSignal.timeout(6000)
+        }
       );
       const latencyMs = Date.now() - start;
       if (!probeRes.ok) {
+        const errPayload = (await probeRes.json().catch(() => null)) as { error?: { message?: string } } | null;
+        const googleMsg = errPayload?.error?.message || `Gemini API returned HTTP ${probeRes.status}.`;
         return jsonResponse({
           success: false,
           status: `HTTP_${probeRes.status}`,
           model,
           latencyMs,
-          error: `Gemini API returned HTTP ${probeRes.status}.`,
+          error: googleMsg,
           timestamp
         });
       }
@@ -1063,7 +1081,7 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
 
       return jsonResponse({
         settings: {
-          aiModel: String(stored?.aiModel || env.GEMINI_MODEL || 'gemini-3.5-flash-lite'),
+          aiModel: String(stored?.aiModel || env.GEMINI_MODEL || 'gemini-2.5-flash-lite'),
           hasApiKey: Boolean(env.GEMINI_API_KEY),
           activeGateway: 'CASHFREE',
           monthlyPrice: Number(stored?.monthlyPrice ?? 1800),
@@ -1075,7 +1093,7 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
       const parsed = await parseValidatedBody(request, AdminSystemUpdateSchema);
       if (!parsed.ok) return parsed.response;
 
-      const aiModel = parsed.data.aiModel || env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+      const aiModel = parsed.data.aiModel || env.GEMINI_MODEL || 'gemini-2.5-flash-lite';
       const monthlyPrice = parsed.data.monthlyPrice ?? 1800;
       const yearlyPrice = parsed.data.yearlyPrice ?? 2999;
 
