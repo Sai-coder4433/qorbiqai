@@ -1,0 +1,344 @@
+import { requireAuthenticated } from '../../_lib/auth.ts';
+import {
+  createFirestoreDoc,
+  getFirestoreDoc,
+  patchFirestoreDoc,
+  runFirestoreQuery
+} from '../../_lib/firestore.repo.ts';
+import { errorResponse, jsonResponse, parseValidatedBody } from '../../_lib/http.ts';
+import { CreateQrSchema, UpdateQrSchema } from '../../_lib/schemas.ts';
+import type { ApiContext } from '../../_lib/types.ts';
+import { verifyShopOwnership } from '../shops/index.ts';
+
+async function safeGetDoc(
+  ctx: ApiContext,
+  collectionPath: string,
+  docId: string
+): Promise<Record<string, unknown> | null> {
+  try {
+    return await getFirestoreDoc({
+      projectId: ctx.projectId,
+      apiKey: ctx.apiKey,
+      collectionPath,
+      docId
+    });
+  } catch (err: unknown) {
+    console.warn(`[qr] ${collectionPath}/${docId} lookup skipped:`, err instanceof Error ? err.message : 'unknown');
+    return null;
+  }
+}
+
+async function safeQueryCollection(
+  ctx: ApiContext,
+  collectionId: string,
+  field: string,
+  value: string
+): Promise<Record<string, unknown>[]> {
+  try {
+    return await runFirestoreQuery({
+      projectId: ctx.projectId,
+      apiKey: ctx.apiKey,
+      collectionId,
+      field,
+      value,
+      limit: 1
+    });
+  } catch (err: unknown) {
+    console.warn(`[qr] ${collectionId} query skipped:`, err instanceof Error ? err.message : 'unknown');
+    return [];
+  }
+}
+
+async function resolvePublicShopByQrCode(
+  ctx: ApiContext,
+  cleanCode: string
+): Promise<{
+  businessId: string;
+  businessName: string;
+  category: string;
+  googleReviewUrl: string;
+  routingMode: string;
+} | null> {
+  // 1. Primary public QR config collection (allowed unauthenticated by firestore.rules)
+  const publicCfg = await safeGetDoc(ctx, 'public_qr_configs', cleanCode);
+  if (publicCfg && typeof publicCfg.googleReviewUrl === 'string' && publicCfg.googleReviewUrl) {
+    if (publicCfg.status === 'PAUSED' || publicCfg.status === 'DISABLED') {
+      return null;
+    }
+    return {
+      businessId: typeof publicCfg.businessId === 'string' && publicCfg.businessId ? publicCfg.businessId : cleanCode,
+      businessName: typeof publicCfg.businessName === 'string' && publicCfg.businessName ? publicCfg.businessName : 'Local Business',
+      category: typeof publicCfg.category === 'string' ? publicCfg.category : 'Business',
+      googleReviewUrl: publicCfg.googleReviewUrl,
+      routingMode: typeof publicCfg.routingMode === 'string' ? publicCfg.routingMode : 'AI_ASSISTANCE_PAGE'
+    };
+  }
+
+  // 2. Fallback to qr_codes document ID
+  const tryDoc = await safeGetDoc(ctx, 'qr_codes', cleanCode);
+  if (tryDoc && typeof tryDoc.businessId === 'string' && tryDoc.businessId) {
+    const biz = await safeGetDoc(ctx, 'businesses', tryDoc.businessId);
+    if (biz) {
+      return {
+        businessId: tryDoc.businessId,
+        businessName: typeof biz.businessName === 'string' && biz.businessName ? biz.businessName : 'Local Business',
+        category: typeof biz.category === 'string' ? biz.category : 'Business',
+        googleReviewUrl: typeof biz.googleReviewUrl === 'string' ? biz.googleReviewUrl : '',
+        routingMode: typeof biz.routingMode === 'string' ? biz.routingMode : 'AI_ASSISTANCE_PAGE'
+      };
+    }
+  }
+
+  // 3. Fallback to qr_codes query by uniqueCode
+  const qrMatches = await safeQueryCollection(ctx, 'qr_codes', 'uniqueCode', cleanCode);
+  if (qrMatches[0] && typeof qrMatches[0].businessId === 'string' && qrMatches[0].businessId) {
+    const biz = await safeGetDoc(ctx, 'businesses', qrMatches[0].businessId);
+    if (biz) {
+      return {
+        businessId: qrMatches[0].businessId,
+        businessName: typeof biz.businessName === 'string' && biz.businessName ? biz.businessName : 'Local Business',
+        category: typeof biz.category === 'string' ? biz.category : 'Business',
+        googleReviewUrl: typeof biz.googleReviewUrl === 'string' ? biz.googleReviewUrl : '',
+        routingMode: typeof biz.routingMode === 'string' ? biz.routingMode : 'AI_ASSISTANCE_PAGE'
+      };
+    }
+  }
+
+  // 4. Fallback to businesses query by uniqueQrCode
+  const bizByCode = await safeQueryCollection(ctx, 'businesses', 'uniqueQrCode', cleanCode);
+  if (bizByCode[0]) {
+    const b = bizByCode[0];
+    return {
+      businessId: typeof b.id === 'string' ? b.id : cleanCode,
+      businessName: typeof b.businessName === 'string' && b.businessName ? b.businessName : 'Local Business',
+      category: typeof b.category === 'string' ? b.category : 'Business',
+      googleReviewUrl: typeof b.googleReviewUrl === 'string' ? b.googleReviewUrl : '',
+      routingMode: typeof b.routingMode === 'string' ? b.routingMode : 'AI_ASSISTANCE_PAGE'
+    };
+  }
+
+  return null;
+}
+
+export async function handleQrRoutes(ctx: ApiContext): Promise<Response | null> {
+  const { url, request } = ctx;
+
+  // Public QR Lookup (GET /api/public/qr-lookup/:code)
+  const qrLookupMatch = url.pathname.match(/^\/api\/public\/qr-lookup\/([^/]+)$/);
+  if (qrLookupMatch && request.method === 'GET') {
+    const cleanCode = decodeURIComponent(qrLookupMatch[1]).trim();
+    if (!cleanCode) {
+      return errorResponse('INVALID_QR_CODE', 'QR code parameter is required.', 400);
+    }
+
+    try {
+      const found = await resolvePublicShopByQrCode(ctx, cleanCode);
+      if (!found || !found.googleReviewUrl) {
+        return errorResponse(
+          'QR_NOT_FOUND',
+          'This QR code is not linked to an active business destination.',
+          404
+        );
+      }
+
+      return jsonResponse({
+        valid: true,
+        uniqueCode: cleanCode,
+        businessId: found.businessId,
+        qrLabel: 'Official Table Stand',
+        businessName: found.businessName,
+        category: found.category,
+        googleReviewUrl: found.googleReviewUrl,
+        routingMode: found.routingMode,
+        supportedLanguages: ['English', 'मराठी', 'हिंदी'],
+        welcomeMessage: `Welcome to ${found.businessName}! Please take 15 seconds to share your review on Google.`,
+        experienceCards: [
+          { id: 'card_1', title: 'Customer Service & Hospitality', icon: 'Smile' },
+          { id: 'card_2', title: 'Product Quality & Taste', icon: 'Sparkles' },
+          { id: 'card_3', title: 'Cleanliness & Ambience', icon: 'Sparkles' },
+          { id: 'card_4', title: 'Value for Money', icon: 'BadgeCheck' },
+          { id: 'card_5', title: 'Quick Service & Billing', icon: 'Clock' },
+          { id: 'card_other', title: 'Something Else', icon: 'MessageSquare' }
+        ]
+      });
+    } catch (err: unknown) {
+      return errorResponse(
+        'QR_LOOKUP_FAILED',
+        err instanceof Error ? err.message : 'Unable to resolve QR code.',
+        502
+      );
+    }
+  }
+
+  // GET /api/qr-codes or /api/qr
+  if ((url.pathname === '/api/qr-codes' || url.pathname === '/api/qr') && request.method === 'GET') {
+    const authErr = await requireAuthenticated(ctx);
+    if (authErr) return authErr;
+    const ownerUid = ctx.authUser!.uid;
+    const bizId = (url.searchParams.get('businessId') || '').trim();
+
+    if (bizId) {
+      const ownership = await verifyShopOwnership(ctx, bizId, { allowPendingOwnPrefix: true });
+      if (!ownership.ok) return ownership.response;
+    }
+
+    let qrCodes: Record<string, unknown>[] = [];
+    try {
+      const allOwnerQrs = await runFirestoreQuery({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionId: 'qr_codes',
+        field: 'ownerUid',
+        value: ownerUid,
+        limit: 50,
+        authHeader: ctx.authHeader
+      });
+      qrCodes = bizId ? allOwnerQrs.filter((q) => q.businessId === bizId) : allOwnerQrs;
+    } catch (err: unknown) {
+      console.warn('[qr] list failed:', err instanceof Error ? err.message : 'unknown');
+    }
+
+    return jsonResponse({
+      qrCodes,
+      qrCode: qrCodes[0] || null
+    });
+  }
+
+  // POST /api/qr-codes or /api/qr
+  if ((url.pathname === '/api/qr-codes' || url.pathname === '/api/qr') && request.method === 'POST') {
+    const authErr = await requireAuthenticated(ctx);
+    if (authErr) return authErr;
+    const ownerUid = ctx.authUser!.uid;
+
+    const parsed = await parseValidatedBody(request, CreateQrSchema);
+    if (!parsed.ok) return parsed.response;
+
+    const bizId = (parsed.data.businessId || `biz_${ownerUid}`).trim();
+    const ownership = await verifyShopOwnership(ctx, bizId, { allowPendingOwnPrefix: true });
+    if (!ownership.ok) return ownership.response;
+
+    const qrId = `qr_${crypto.randomUUID().replace(/-/g, '').substring(0, 12)}`;
+    const code = `code_${crypto.randomUUID().replace(/-/g, '').substring(0, 10)}`;
+    const label = parsed.data.label || parsed.data.name || 'Primary Dynamic Stand';
+    const nowIso = new Date().toISOString();
+
+    const qrItem: Record<string, unknown> = {
+      id: qrId,
+      businessId: bizId,
+      ownerUid,
+      name: label,
+      label,
+      uniqueCode: code,
+      destinationUrl: parsed.data.destinationUrl || '',
+      routePath: `/r/${code}`,
+      status: 'ACTIVE',
+      scanCount: 0,
+      scansCount: 0,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+
+    try {
+      await createFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'qr_codes',
+        docId: qrId,
+        data: qrItem,
+        authHeader: ctx.authHeader
+      });
+    } catch (err: unknown) {
+      console.warn('[qr] create persistence skipped:', err instanceof Error ? err.message : 'unknown');
+    }
+
+    return jsonResponse({ qrCode: qrItem, message: 'QR code generated successfully.' }, 201);
+  }
+
+  // PATCH/PUT /api/qr-codes/:id
+  const qrUpdateMatch = url.pathname.match(/^\/api\/qr-codes\/([^/]+)$/);
+  if (qrUpdateMatch && (request.method === 'PATCH' || request.method === 'PUT')) {
+    const authErr = await requireAuthenticated(ctx);
+    if (authErr) return authErr;
+
+    const qrId = decodeURIComponent(qrUpdateMatch[1]).trim();
+    const parsed = await parseValidatedBody(request, UpdateQrSchema);
+    if (!parsed.ok) return parsed.response;
+
+    try {
+      const existingQr = await getFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'qr_codes',
+        docId: qrId,
+        authHeader: ctx.authHeader
+      });
+      if (!existingQr) {
+        return errorResponse('QR_NOT_FOUND', 'QR code not found.', 404);
+      }
+      if (ctx.authUser!.role !== 'SUPER_ADMIN' && existingQr.ownerUid !== ctx.authUser!.uid) {
+        return errorResponse('FORBIDDEN', 'You do not have permission to update this QR code.', 403);
+      }
+
+      const patchData: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+      if (parsed.data.label) {
+        patchData.label = parsed.data.label;
+        patchData.name = parsed.data.label;
+      }
+      if (parsed.data.status) {
+        patchData.status = parsed.data.status;
+      }
+
+      await patchFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'qr_codes',
+        docId: qrId,
+        data: patchData,
+        authHeader: ctx.authHeader
+      });
+
+      return jsonResponse({
+        success: true,
+        qrCode: { ...existingQr, ...patchData, id: qrId },
+        message: 'QR code updated successfully.'
+      });
+    } catch (err: unknown) {
+      return errorResponse(
+        'QR_UPDATE_FAILED',
+        err instanceof Error ? err.message : 'Unable to update QR code.',
+        502
+      );
+    }
+  }
+
+  // GET/POST /api/nfc-card
+  if (url.pathname === '/api/nfc-card' && (request.method === 'GET' || request.method === 'POST')) {
+    const authErr = await requireAuthenticated(ctx);
+    if (authErr) return authErr;
+
+    const ownerUid = ctx.authUser!.uid;
+    const bizId = (url.searchParams.get('businessId') || `biz_${ownerUid}`).trim();
+    const ownership = await verifyShopOwnership(ctx, bizId, { allowPendingOwnPrefix: true });
+    if (!ownership.ok) return ownership.response;
+
+    const existingCode = typeof ownership.shop.uniqueQrCode === 'string' && ownership.shop.uniqueQrCode
+      ? ownership.shop.uniqueQrCode
+      : `code_${ownerUid.replace(/[^a-zA-Z0-9]/g, '').substring(0, 8)}`;
+
+    const nfcItem = {
+      id: `nfc_${bizId}`,
+      businessId: bizId,
+      ownerUid,
+      uniqueCode: existingCode,
+      dynamicUrl: `${url.origin}/r/${existingCode}`,
+      status: 'ACTIVE',
+      totalTaps: 0,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+
+    return jsonResponse({ nfcCard: nfcItem });
+  }
+
+  return null;
+}
