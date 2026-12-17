@@ -16,7 +16,7 @@ import {
   MapPin,
   FileText
 } from 'lucide-react';
-import { freshTestApi, CustomerQrLookup, sanitizeReviewText } from '../../lib/fresh-test-api.ts';
+import { customerApi, CustomerQrLookup, sanitizeReviewText } from '../../lib/customer-api.ts';
 
 export const CustomerReviewPage: React.FC = () => {
   const { uniqueQrCodeId, code, qrCode } = useParams<{ uniqueQrCodeId?: string; code?: string; qrCode?: string }>();
@@ -67,12 +67,12 @@ export const CustomerReviewPage: React.FC = () => {
     try {
       setLoading(true);
       setError(null);
-      const data = await freshTestApi.lookupQr(codeStr);
+      const data = await customerApi.lookupQr(codeStr);
       setBusinessInfo(data);
       if (data.supportedLanguages && data.supportedLanguages.length > 0) {
         setSelectedLanguage(data.supportedLanguages[0]);
       }
-      freshTestApi.recordEvent(codeStr, 'PAGE_VIEW');
+      customerApi.recordEvent(codeStr, 'PAGE_VIEW');
     } catch (err: any) {
       setError(err.message || 'Unable to load business details for this QR code.');
     } finally {
@@ -98,7 +98,7 @@ export const CustomerReviewPage: React.FC = () => {
     } else {
       setSelectedCardIds(prev => [...prev, cardId]);
       if (activeCode) {
-        freshTestApi.recordEvent(activeCode, 'CARD_SELECTED', { cardId });
+        customerApi.recordEvent(activeCode, 'CARD_SELECTED', { cardId });
       }
     }
   };
@@ -144,7 +144,7 @@ export const CustomerReviewPage: React.FC = () => {
         .filter(c => selectedCardIds.includes(c.id))
         .map(c => c.title);
 
-      const result = await freshTestApi.generateAiDraft({
+      const result = await customerApi.generateAiDraft({
         requestId: newRequestId,
         customerText: trimmedInput,
         customerFeedback: trimmedInput,
@@ -200,7 +200,7 @@ export const CustomerReviewPage: React.FC = () => {
       setCopied(true);
       setCopyFeedback('Review copied.');
       if (activeCode) {
-        freshTestApi.recordEvent(activeCode, 'REVIEW_COPIED');
+        customerApi.recordEvent(activeCode, 'REVIEW_COPIED');
       }
       setTimeout(() => setCopied(false), 4000);
     } catch {
@@ -228,7 +228,7 @@ export const CustomerReviewPage: React.FC = () => {
     if (!businessInfo?.googleReviewUrl) return;
 
     if (activeCode) {
-      freshTestApi.recordEvent(activeCode, 'GOOGLE_REVIEW_CLICKED');
+      customerApi.recordEvent(activeCode, 'GOOGLE_REVIEW_CLICKED');
     }
 
     window.open(businessInfo.googleReviewUrl, '_blank', 'noopener,noreferrer');
