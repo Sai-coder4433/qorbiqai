@@ -2,6 +2,7 @@ import { requireAuthenticated } from '../../_lib/auth.ts';
 import { getFirebaseAdminAuthHeader } from '../../_lib/firebase-admin.ts';
 import { runFirestoreQuery } from '../../_lib/firestore.repo.ts';
 import { errorResponse, jsonResponse, parseValidatedBody } from '../../_lib/http.ts';
+import { checkAndIncrementDailyShopAiCap, checkSlidingRateLimit } from '../../_lib/rate-limit.ts';
 import { ReviewDraftSchema } from '../../_lib/schemas.ts';
 import type { ApiContext } from '../../_lib/types.ts';
 import { verifyShopOwnership } from '../shops/index.ts';
@@ -267,6 +268,32 @@ export async function handleReviewRoutes(ctx: ApiContext): Promise<Response | nu
     const langKey = resolveLanguageKey(languageLabel);
     const reviewLength: SupportedReviewLength = body.reviewLength ?? 'medium';
     const businessId = (body.businessId || body.shopId || body.uniqueCode || 'default_business').trim();
+
+    if (body.uniqueCode) {
+      const qrRl = checkSlidingRateLimit({ key: `ai_qr:${body.uniqueCode}`, limit: 40, windowMs: 60_000 });
+      if (!qrRl.allowed) {
+        return errorResponse(
+          'QR_RATE_LIMITED',
+          'Too many AI requests for this QR stand right now. Please try again in a minute or open Google Review directly.',
+          429,
+          { failClosed: true },
+          { 'Retry-After': String(qrRl.retryAfterSeconds) }
+        );
+      }
+    }
+
+    const dailyCap = checkAndIncrementDailyShopAiCap({
+      shopId: businessId,
+      configuredCap: env.DAILY_SHOP_AI_CAP
+    });
+    if (!dailyCap.allowed) {
+      return errorResponse(
+        'DAILY_SHOP_AI_CAP_REACHED',
+        'Daily AI assistance limit reached for this shop. Please post your own words directly on Google.',
+        429,
+        { failClosed: true, cap: dailyCap.cap }
+      );
+    }
     const ownerId = (body.ownerId || '').trim();
     const customerExperience = (
       body.customerText ||

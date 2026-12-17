@@ -13,6 +13,9 @@ export interface Env {
   FIREBASE_API_KEY?: string;
   FIREBASE_CLIENT_EMAIL?: string;
   FIREBASE_PRIVATE_KEY?: string;
+  ALLOWED_ORIGINS?: string;
+  TURNSTILE_SECRET_KEY?: string;
+  DAILY_SHOP_AI_CAP?: string;
 }
 
 export type PagesFunction<T = Env> = (context: {
