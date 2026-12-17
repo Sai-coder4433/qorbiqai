@@ -23,23 +23,36 @@ import {
   Bar
 } from 'recharts';
 import { freshTestApi, AnalyticsData } from '../../lib/fresh-test-api.ts';
+import { useBusiness } from '../../lib/business-context.tsx';
+import { AlertCircle } from 'lucide-react';
 
 export const AnalyticsPage: React.FC = () => {
+  const { activeBusiness } = useBusiness();
   const [daysRange, setDaysRange] = useState<number>(30);
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     loadAnalytics();
-  }, [daysRange]);
+  }, [daysRange, activeBusiness?.id]);
 
   const loadAnalytics = async () => {
+    if (!activeBusiness?.id) {
+      setLoading(false);
+      setData(null);
+      return;
+    }
     try {
       setLoading(true);
-      const res = await freshTestApi.getAnalytics(daysRange);
+      setError(null);
+      const res = await freshTestApi.getAnalytics(daysRange, activeBusiness.id);
       setData(res);
-    } catch (err: any) {
-      console.error('Failed to load analytics:', err);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to load analytics.';
+      console.error('Failed to load analytics:', msg);
+      setError(msg);
+      setData(null);
     } finally {
       setLoading(false);
     }
@@ -81,10 +94,31 @@ export const AnalyticsPage: React.FC = () => {
         </div>
       </div>
 
-      {loading || !data ? (
+      {loading ? (
         <div className="py-24 text-center space-y-3">
           <RefreshCw className="w-8 h-8 animate-spin text-blue-600 mx-auto" />
           <p className="text-xs text-slate-500">Aggregating review funnel analytics...</p>
+        </div>
+      ) : error ? (
+        <div className="py-16 text-center space-y-4 max-w-md mx-auto bg-white border border-rose-200 rounded-3xl p-8">
+          <AlertCircle className="w-8 h-8 text-rose-600 mx-auto" />
+          <div className="space-y-1">
+            <h3 className="text-sm font-bold text-slate-900">Unable to load analytics</h3>
+            <p className="text-xs text-slate-600">{error}</p>
+          </div>
+          <button
+            type="button"
+            onClick={loadAnalytics}
+            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      ) : !data ? (
+        <div className="py-16 text-center space-y-2 bg-white border border-slate-200 rounded-3xl p-8">
+          <BarChart3 className="w-8 h-8 text-slate-400 mx-auto" />
+          <h3 className="text-sm font-bold text-slate-900">No shop selected</h3>
+          <p className="text-xs text-slate-500">Select or create a shop to inspect QR scan and review funnel analytics.</p>
         </div>
       ) : (
         <div className="space-y-8">

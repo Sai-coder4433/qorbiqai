@@ -85,14 +85,17 @@ export const BillingPage: React.FC = () => {
   const loadBilling = async () => {
     try {
       setLoading(true);
+      setActionError(null);
       const [subRes, invRes] = await Promise.all([
-        freshTestApi.getSubscription().catch(() => ({ subscription: null })),
-        freshTestApi.getMyInvoices().catch(() => ({ invoices: [] }))
+        freshTestApi.getSubscription(),
+        freshTestApi.getMyInvoices()
       ]);
       setSubscription(subRes.subscription);
       setInvoices(invRes.invoices || []);
-    } catch (err: any) {
-      console.error('Failed to load billing:', err);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Unable to load billing details.';
+      console.error('Failed to load billing:', msg);
+      setActionError(msg);
     } finally {
       setLoading(false);
     }

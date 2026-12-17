@@ -58,14 +58,9 @@ export const DashboardPage: React.FC = () => {
     (location.state as any)?.successMessage || null
   );
 
-  // Helper to normalize IDs for comparison (handles letter l vs i vs 1, O vs 0)
-  const normalizeId = (s: string) =>
-    s.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/[li1]/g, '1').replace(/[o0]/g, '0');
-
-  // Find shop matching the route parameter among the owner's shops
+  // Exact shop match only (never use fuzzy character replacement on tenant IDs)
   const matchedShop = routeBusinessId
-    ? (businesses.find(b => b.id === routeBusinessId || b.shopId === routeBusinessId) ||
-       businesses.find(b => normalizeId(b.id) === normalizeId(routeBusinessId)))
+    ? businesses.find(b => b.id === routeBusinessId || b.shopId === routeBusinessId) || null
     : null;
 
   // Resolved business to display: matched shop, or active shop, or first owned shop
@@ -138,19 +133,19 @@ export const DashboardPage: React.FC = () => {
       }
 
       const [an, qrs] = await Promise.all([
-        freshTestApi.getAnalytics(30).catch(() => null),
+        freshTestApi.getAnalytics(30, bizId).catch(() => null),
         freshTestApi.getQrCodes().catch(() => [])
       ]);
 
       if (!isMounted) return;
 
-      const fallbackAnalytics: AnalyticsData = {
+      const emptyAnalytics: AnalyticsData = {
         totalScans: 0,
         scansToday: 0,
         scansThisWeek: 0,
         scansThisMonth: 0,
-        activeQrCodes: 1,
-        totalQrCodes: 1,
+        activeQrCodes: 0,
+        totalQrCodes: 0,
         eventsBreakdown: {
           qrScans: 0,
           assistancePageViews: 0,
@@ -165,7 +160,7 @@ export const DashboardPage: React.FC = () => {
         recentActivity: []
       };
 
-      setAnalytics(an || fallbackAnalytics);
+      setAnalytics(an || emptyAnalytics);
 
       const bizQrs = qrs.filter((q: any) => q.businessId === bizId || !q.businessId);
       if (bizQrs.length > 0) {

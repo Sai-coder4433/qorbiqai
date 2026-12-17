@@ -42,6 +42,9 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ children }) 
     navigate('/super-admin/login');
   };
 
+  // Release 2 feature flag (SPEC.md §7 & §8: hide unfinished Release 2 sections)
+  const ENABLE_RELEASE_2 = false;
+
   const navItems = [
     {
       label: 'Dashboard',
@@ -67,12 +70,16 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ children }) 
       icon: Receipt,
       active: location.pathname === '/super-admin/invoices'
     },
-    {
-      label: 'Standee Orders',
-      path: '/super-admin/orders',
-      icon: Package,
-      active: location.pathname === '/super-admin/orders'
-    },
+    ...(ENABLE_RELEASE_2
+      ? [
+          {
+            label: 'Standee Orders',
+            path: '/super-admin/orders',
+            icon: Package,
+            active: location.pathname === '/super-admin/orders'
+          }
+        ]
+      : []),
     {
       label: 'Payments',
       path: '/super-admin/payments',
@@ -97,15 +104,19 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ children }) 
       icon: Cpu,
       active: location.pathname === '/super-admin/ai-usage'
     },
+    ...(ENABLE_RELEASE_2
+      ? [
+          {
+            label: 'Employees',
+            path: '/super-admin/employees',
+            icon: UserCheck,
+            active: location.pathname === '/super-admin/employees'
+          }
+        ]
+      : []),
     {
-      label: 'Employees',
-      path: '/super-admin/employees',
-      icon: UserCheck,
-      active: location.pathname === '/super-admin/employees'
-    },
-    {
-      label: 'CRM',
-      path: '/super-admin/crm',
+      label: 'Contact Leads',
+      path: '/super-admin/leads',
       icon: Inbox,
       active: location.pathname === '/super-admin/crm' || location.pathname === '/super-admin/leads'
     },
@@ -137,7 +148,7 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ children }) 
           <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold shadow-xs">
             <Lock className="w-3.5 h-3.5" />
           </div>
-          <span className="font-bold text-sm tracking-tight text-slate-900">ReviewFlow Admin</span>
+          <span className="font-bold text-sm tracking-tight text-slate-900">Qorbiq AI Admin</span>
         </div>
         <button
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -162,7 +173,7 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ children }) 
               </div>
               <div>
                 <span className="font-extrabold text-sm tracking-tight text-slate-900 block leading-tight">
-                  ReviewFlow AI
+                  Qorbiq AI
                 </span>
                 <span className="text-[10px] text-blue-600 font-mono tracking-wider uppercase font-semibold">
                   Super Admin Master
@@ -215,9 +226,9 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ children }) 
               <span>Super Administrator</span>
             </div>
             <div className="font-semibold text-xs text-slate-900 truncate">
-              {user?.displayName || 'Sai Chakankar'}
+              {user?.displayName || 'Super Admin'}
             </div>
-            <div className="text-[11px] text-slate-500 truncate font-mono">{user?.email || 'chakankarsai@gmail.co'}</div>
+            <div className="text-[11px] text-slate-500 truncate font-mono">{user?.email || '—'}</div>
           </div>
 
           <button

@@ -11,7 +11,7 @@ interface AuthGateProps {
 
 export const AuthGate: React.FC<AuthGateProps> = ({ children, requireSuperAdmin = false }) => {
   const { user, loading: authLoading } = useAuth();
-  const { businesses, activeBusiness, loading: bizLoading } = useBusiness();
+  const { businesses, activeBusiness, loading: bizLoading, error: bizError, refreshBusinesses } = useBusiness();
   const location = useLocation();
   const params = useParams<{ shopId?: string; businessId?: string }>();
   const targetShopId = params.shopId || params.businessId;
@@ -113,7 +113,31 @@ export const AuthGate: React.FC<AuthGateProps> = ({ children, requireSuperAdmin 
     return <>{children}</>;
   }
 
-  // 5. User has ZERO businesses -> route to Pricing to purchase first plan
+  // 5. Surface workspace loading errors honestly instead of redirecting falsely to Pricing
+  if (bizError && businesses.length === 0) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans">
+        <div className="max-w-md w-full bg-white rounded-3xl border border-rose-200 p-8 text-center space-y-4 shadow-sm">
+          <div className="w-12 h-12 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-6 h-6" />
+          </div>
+          <h2 className="text-lg font-bold text-slate-900">Unable to Load Workspace</h2>
+          <p className="text-xs text-slate-600 leading-relaxed">{bizError}</p>
+          <div className="pt-2 flex items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => refreshBusinesses()}
+              className="inline-flex items-center justify-center px-5 py-2.5 bg-blue-600 text-white rounded-xl text-xs font-semibold hover:bg-blue-700 transition cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 6. User has ZERO businesses -> route to Pricing to purchase first plan
   if (businesses.length === 0) {
     return <Navigate to="/app/pricing" replace />;
   }
@@ -162,14 +186,12 @@ export const AuthGate: React.FC<AuthGateProps> = ({ children, requireSuperAdmin 
 
   // 7. If business onboarding is INCOMPLETE:
   if (!isOnboardingComplete) {
-    // If unpaid, intercept attempts to enter dashboard or onboarding
+    // Unpaid shops must complete payment before accessing onboarding or any shop dashboard/feature routes
     if (!isPaid) {
-      if (cleanPath.startsWith('/app/dashboard') || isOnboardingRoute) {
-        return <Navigate to={`/app/pricing?shopId=${targetBusiness.id}`} replace />;
-      }
+      return <Navigate to={`/app/pricing?shopId=${targetBusiness.id}`} replace />;
     }
 
-    // If paid but onboarding incomplete, ensure user stays on onboarding for dashboard feature requests
+    // Paid but onboarding incomplete: keep owner inside onboarding wizard
     if (!isOnboardingRoute) {
       return <Navigate to={`/app/onboarding/${targetBusiness.id}`} replace />;
     }
