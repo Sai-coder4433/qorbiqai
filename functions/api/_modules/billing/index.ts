@@ -1,9 +1,11 @@
 import { requireAuthenticated } from '../../_lib/auth.ts';
 import { verifyCashfreeWebhookSignature } from '../../_lib/cashfree.ts';
+import { getFirebaseAdminAuthHeader } from '../../_lib/firebase-admin.ts';
 import {
-  createFirestoreDoc,
+  AtomicWriteOperation,
+  FirestoreConflictError,
+  commitFirestoreWrites,
   getFirestoreDoc,
-  patchFirestoreDoc,
   runFirestoreQuery
 } from '../../_lib/firestore.repo.ts';
 import { errorResponse, jsonResponse, parseValidatedBody } from '../../_lib/http.ts';
@@ -62,6 +64,329 @@ interface CashfreeOrderStatusResponse {
   order_status?: string;
   order_amount?: number | string;
   order_currency?: string;
+}
+
+interface CashfreeWebhookPayload {
+  type?: string;
+  data?: {
+    order?: {
+      order_id?: string;
+      order_amount?: number | string;
+      order_currency?: string;
+      order_status?: string;
+    };
+    payment?: {
+      cf_payment_id?: string | number;
+      payment_status?: string;
+    };
+  };
+}
+
+async function activateVerifiedPaymentAtomically(params: {
+  ctx: ApiContext;
+  adminAuthHeader: string;
+  orderId: string;
+  paymentId: string;
+  userUid: string;
+  businessId: string;
+  matchedPlan: OfficialPlan;
+  verifiedAmount: number;
+  currency: string;
+}): Promise<
+  | {
+      ok: true;
+      alreadyProcessed: boolean;
+      business: Record<string, unknown>;
+      subscriptionId: string;
+      invoiceId: string;
+      invoiceNumber: string;
+      validUntil: string;
+      durationDays: number;
+    }
+  | { ok: false; status: number; code: string; message: string }
+> {
+  const { ctx, adminAuthHeader, orderId, paymentId, userUid, businessId, matchedPlan, verifiedAmount, currency } =
+    params;
+
+  // 1. Idempotency & ownership verification (process each order event once)
+  const existingPayment = await getFirestoreDoc({
+    projectId: ctx.projectId,
+    apiKey: ctx.apiKey,
+    collectionPath: 'payments',
+    docId: orderId,
+    authHeader: adminAuthHeader
+  });
+
+  if (existingPayment) {
+    const paymentOwner =
+      typeof existingPayment.userId === 'string' && existingPayment.userId
+        ? existingPayment.userId
+        : typeof existingPayment.ownerUid === 'string'
+        ? existingPayment.ownerUid
+        : '';
+
+    if (paymentOwner && paymentOwner !== userUid) {
+      return {
+        ok: false,
+        status: 403,
+        code: 'FORBIDDEN',
+        message: 'This payment order belongs to a different account.'
+      };
+    }
+
+    const [existingSub, existingInv, existingBiz] = await Promise.all([
+      getFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'subscriptions',
+        docId: `sub_${orderId}`,
+        authHeader: adminAuthHeader
+      }),
+      getFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'invoices',
+        docId: `inv_${orderId}`,
+        authHeader: adminAuthHeader
+      }),
+      getFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'businesses',
+        docId: businessId,
+        authHeader: adminAuthHeader
+      })
+    ]);
+
+    return {
+      ok: true,
+      alreadyProcessed: true,
+      business: existingBiz || { id: businessId, shopId: businessId, ownerUid: userUid },
+      subscriptionId: String(existingSub?.id || `sub_${orderId}`),
+      invoiceId: String(existingInv?.id || `inv_${orderId}`),
+      invoiceNumber: String(existingInv?.invoiceNumber || ''),
+      validUntil: String(existingSub?.validUntil || existingBiz?.validUntil || ''),
+      durationDays: Number(existingSub?.durationDays || matchedPlan.durationDays)
+    };
+  }
+
+  // 2. Renewal expiry rule: extend from later of now or existing active validUntil
+  const [existingBiz, counterDoc] = await Promise.all([
+    getFirestoreDoc({
+      projectId: ctx.projectId,
+      apiKey: ctx.apiKey,
+      collectionPath: 'businesses',
+      docId: businessId,
+      authHeader: adminAuthHeader
+    }),
+    getFirestoreDoc({
+      projectId: ctx.projectId,
+      apiKey: ctx.apiKey,
+      collectionPath: 'counters',
+      docId: 'invoices',
+      authHeader: adminAuthHeader
+    })
+  ]);
+
+  const nowMs = Date.now();
+  const existingValidMs =
+    existingBiz && typeof existingBiz.validUntil === 'string' ? Date.parse(existingBiz.validUntil) : 0;
+  const baseMs = Number.isFinite(existingValidMs) && existingValidMs > nowMs ? existingValidMs : nowMs;
+  const validUntil = new Date(baseMs + matchedPlan.durationDays * 24 * 60 * 60 * 1000).toISOString();
+  const nowIso = new Date(nowMs).toISOString();
+
+  // 3. Server-generated sequential invoice number (QOR-YYYY-XXXX)
+  const prevSeq = typeof counterDoc?.lastNumber === 'number' && Number.isFinite(counterDoc.lastNumber)
+    ? counterDoc.lastNumber
+    : 0;
+  const nextSeq = prevSeq + 1;
+  const year = new Date(nowMs).getUTCFullYear();
+  const invoiceNumber = `QOR-${year}-${String(nextSeq).padStart(4, '0')}`;
+  const subscriptionId = `sub_${orderId}`;
+  const invoiceId = `inv_${orderId}`;
+  const resolvedBizName =
+    typeof existingBiz?.businessName === 'string' && existingBiz.businessName
+      ? existingBiz.businessName
+      : matchedPlan.name;
+
+  const businessData: Record<string, unknown> = {
+    ...(existingBiz || {}),
+    id: businessId,
+    shopId: businessId,
+    ownerUid: userUid,
+    ownerId: userUid,
+    planId: matchedPlan.id,
+    subscriptionId,
+    amountPaid: verifiedAmount,
+    currency,
+    billingType: 'One-Time Payment',
+    durationDays: matchedPlan.durationDays,
+    validUntil,
+    status: 'ACTIVE',
+    subscriptionStatus: 'ACTIVE',
+    paymentStatus: 'paid',
+    onboardingStatus:
+      typeof existingBiz?.onboardingStatus === 'string' && existingBiz.onboardingStatus === 'COMPLETED'
+        ? 'COMPLETED'
+        : 'IN_PROGRESS',
+    onboardingCompleted: Boolean(existingBiz?.onboardingCompleted),
+    createdAt: typeof existingBiz?.createdAt === 'string' ? existingBiz.createdAt : nowIso,
+    updatedAt: nowIso
+  };
+
+  const writes: AtomicWriteOperation[] = [
+    {
+      collectionPath: 'payments',
+      docId: orderId,
+      mustNotExist: true,
+      data: {
+        id: orderId,
+        orderId,
+        paymentId,
+        userId: userUid,
+        ownerUid: userUid,
+        businessId,
+        shopId: businessId,
+        planId: matchedPlan.id,
+        planName: matchedPlan.name,
+        amount: verifiedAmount,
+        currency,
+        billingType: 'One-Time Payment',
+        gateway: 'CASHFREE',
+        status: 'PAID',
+        verifiedAt: nowIso,
+        createdAt: nowIso
+      }
+    },
+    {
+      collectionPath: 'subscriptions',
+      docId: subscriptionId,
+      mustNotExist: true,
+      data: {
+        id: subscriptionId,
+        subscriptionId,
+        orderId,
+        ownerUid: userUid,
+        userId: userUid,
+        businessId,
+        shopId: businessId,
+        planId: matchedPlan.id,
+        planName: matchedPlan.name,
+        amountPaid: verifiedAmount,
+        currency,
+        billingType: 'One-Time Payment',
+        autoRenew: false,
+        renewal: 'Manual',
+        durationDays: matchedPlan.durationDays,
+        status: 'ACTIVE',
+        startDate: nowIso,
+        validUntil,
+        createdAt: nowIso,
+        updatedAt: nowIso
+      }
+    },
+    {
+      collectionPath: 'invoices',
+      docId: invoiceId,
+      mustNotExist: true,
+      data: {
+        id: invoiceId,
+        invoiceNumber,
+        orderId,
+        paymentId,
+        subscriptionId,
+        userId: userUid,
+        ownerUid: userUid,
+        businessId,
+        shopId: businessId,
+        businessName: resolvedBizName,
+        planId: matchedPlan.id,
+        planName: matchedPlan.name,
+        amount: verifiedAmount,
+        taxAmount: 0,
+        taxApplicable: false,
+        currency,
+        status: 'PAID',
+        billingType: 'One-Time Payment',
+        durationDays: matchedPlan.durationDays,
+        validUntil,
+        description: `${matchedPlan.name} — ${matchedPlan.durationDays} Days Access`,
+        issuedAt: nowIso,
+        createdAt: nowIso
+      }
+    },
+    {
+      collectionPath: 'counters',
+      docId: 'invoices',
+      data: {
+        lastNumber: nextSeq,
+        updatedAt: nowIso
+      }
+    },
+    {
+      collectionPath: 'businesses',
+      docId: businessId,
+      data: businessData
+    }
+  ];
+
+  try {
+    await commitFirestoreWrites({
+      projectId: ctx.projectId,
+      apiKey: ctx.apiKey,
+      writes,
+      authHeader: adminAuthHeader
+    });
+
+    return {
+      ok: true,
+      alreadyProcessed: false,
+      business: businessData,
+      subscriptionId,
+      invoiceId,
+      invoiceNumber,
+      validUntil,
+      durationDays: matchedPlan.durationDays
+    };
+  } catch (err: unknown) {
+    if (err instanceof FirestoreConflictError) {
+      // Another concurrent verification or webhook won the lock; return the persisted state cleanly
+      const [existingSub, existingInv, reloadedBiz] = await Promise.all([
+        getFirestoreDoc({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionPath: 'subscriptions',
+          docId: subscriptionId,
+          authHeader: adminAuthHeader
+        }),
+        getFirestoreDoc({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionPath: 'invoices',
+          docId: invoiceId,
+          authHeader: adminAuthHeader
+        }),
+        getFirestoreDoc({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionPath: 'businesses',
+          docId: businessId,
+          authHeader: adminAuthHeader
+        })
+      ]);
+      return {
+        ok: true,
+        alreadyProcessed: true,
+        business: reloadedBiz || businessData,
+        subscriptionId,
+        invoiceId,
+        invoiceNumber: String(existingInv?.invoiceNumber || invoiceNumber),
+        validUntil: String(existingSub?.validUntil || validUntil),
+        durationDays: matchedPlan.durationDays
+      };
+    }
+    throw err;
+  }
 }
 
 export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | null> {
@@ -194,11 +519,49 @@ export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | n
         );
       }
 
+      const resolvedOrderId = cfData.order_id || orderId;
+      const resolvedShopId = targetShopId || `biz_${authUser.uid}`;
+
+      // Record server payment intent mapping for webhook/return correlation
+      try {
+        const adminAuthHeader = await getFirebaseAdminAuthHeader({
+          clientEmail: env.FIREBASE_CLIENT_EMAIL,
+          privateKey: env.FIREBASE_PRIVATE_KEY
+        });
+        if (adminAuthHeader) {
+          await commitFirestoreWrites({
+            projectId: ctx.projectId,
+            apiKey: ctx.apiKey,
+            authHeader: adminAuthHeader,
+            writes: [
+              {
+                collectionPath: 'payment_intents',
+                docId: resolvedOrderId,
+                mustNotExist: true,
+                data: {
+                  orderId: resolvedOrderId,
+                  paymentId,
+                  ownerUid: authUser.uid,
+                  shopId: resolvedShopId,
+                  planId: selectedPlan.id,
+                  amount: selectedPlan.price,
+                  currency: selectedPlan.currency,
+                  status: 'PENDING',
+                  createdAt: new Date().toISOString()
+                }
+              }
+            ]
+          });
+        }
+      } catch (intentSaveErr: unknown) {
+        console.warn('[billing] payment_intents save skipped:', intentSaveErr instanceof Error ? intentSaveErr.message : 'unknown');
+      }
+
       return jsonResponse({
         success: true,
         provider: 'CASHFREE',
         paymentId,
-        orderId: cfData.order_id || orderId,
+        orderId: resolvedOrderId,
         paymentSessionId: cfData.payment_session_id,
         environment: cfEnv,
         amount: selectedPlan.price,
@@ -246,6 +609,28 @@ export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | n
       );
     }
 
+    let adminAuthHeader: string | null = null;
+    try {
+      adminAuthHeader = await getFirebaseAdminAuthHeader({
+        clientEmail: env.FIREBASE_CLIENT_EMAIL,
+        privateKey: env.FIREBASE_PRIVATE_KEY
+      });
+    } catch (saErr: unknown) {
+      return errorResponse(
+        'SERVER_BILLING_AUTH_ERROR',
+        saErr instanceof Error ? saErr.message : 'Server billing credentials invalid.',
+        503
+      );
+    }
+
+    if (!adminAuthHeader) {
+      return errorResponse(
+        'SERVER_BILLING_NOT_CONFIGURED',
+        'Server Service Account credentials are required to atomically activate paid subscriptions and invoices.',
+        503
+      );
+    }
+
     const cfEnv = env.CASHFREE_ENV || 'production';
     const cfBaseUrl = cfEnv === 'production' ? 'https://api.cashfree.com' : 'https://sandbox.cashfree.com';
 
@@ -277,6 +662,11 @@ export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | n
         );
       }
 
+      const verifiedCurrency = (cfOrder.order_currency || 'INR').toUpperCase();
+      if (verifiedCurrency !== 'INR') {
+        return errorResponse('CURRENCY_MISMATCH', 'Order currency must be INR.', 400);
+      }
+
       const verifiedAmount = Number(cfOrder.order_amount);
       const matchedPlan = OFFICIAL_PLANS.find((p) => p.price === verifiedAmount);
       if (!matchedPlan) {
@@ -298,68 +688,34 @@ export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | n
       const ownership = await verifyShopOwnership(ctx, businessId, { allowPendingOwnPrefix: true });
       if (!ownership.ok) return ownership.response;
 
-      const validUntil = new Date(Date.now() + matchedPlan.durationDays * 24 * 60 * 60 * 1000).toISOString();
-      const nowIso = new Date().toISOString();
+      const paymentId = (parsed.data.paymentId || `pay_${orderId}`).trim();
+      const activation = await activateVerifiedPaymentAtomically({
+        ctx,
+        adminAuthHeader,
+        orderId,
+        paymentId,
+        userUid,
+        businessId,
+        matchedPlan,
+        verifiedAmount,
+        currency: verifiedCurrency
+      });
 
-      const businessData: Record<string, unknown> = {
-        id: businessId,
-        shopId: businessId,
-        ownerUid: userUid,
-        ownerId: userUid,
-        planId: matchedPlan.id,
-        amountPaid: verifiedAmount,
-        currency: cfOrder.order_currency || 'INR',
-        billingType: 'One-Time Payment',
-        durationDays: matchedPlan.durationDays,
-        validUntil,
-        status: 'ACTIVE',
-        subscriptionStatus: 'ACTIVE',
-        paymentStatus: 'paid',
-        onboardingStatus: 'IN_PROGRESS',
-        onboardingCompleted: false,
-        updatedAt: nowIso
-      };
-
-      const subscriptionId = `sub_${orderId}`;
-      try {
-        const existingBiz = await getFirestoreDoc({
-          projectId: ctx.projectId,
-          apiKey: ctx.apiKey,
-          collectionPath: 'businesses',
-          docId: businessId,
-          authHeader: ctx.authHeader
-        });
-        if (existingBiz) {
-          await patchFirestoreDoc({
-            projectId: ctx.projectId,
-            apiKey: ctx.apiKey,
-            collectionPath: 'businesses',
-            docId: businessId,
-            data: businessData,
-            authHeader: ctx.authHeader
-          });
-        } else {
-          await createFirestoreDoc({
-            projectId: ctx.projectId,
-            apiKey: ctx.apiKey,
-            collectionPath: 'businesses',
-            docId: businessId,
-            data: { ...businessData, createdAt: nowIso },
-            authHeader: ctx.authHeader
-          });
-        }
-      } catch (err: unknown) {
-        console.warn('[billing] non-fatal verify-payment persistence note:', err instanceof Error ? err.message : 'unknown');
+      if (!activation.ok) {
+        return errorResponse(activation.code, activation.message, activation.status);
       }
 
       return jsonResponse({
         success: true,
         verified: true,
+        alreadyProcessed: activation.alreadyProcessed,
         status: 'PAID',
-        business: businessData,
-        subscriptionId,
-        validUntil,
-        durationDays: matchedPlan.durationDays,
+        business: activation.business,
+        subscriptionId: activation.subscriptionId,
+        invoiceId: activation.invoiceId,
+        invoiceNumber: activation.invoiceNumber,
+        validUntil: activation.validUntil,
+        durationDays: activation.durationDays,
         message: 'Payment verified and workspace access activated successfully.'
       });
     } catch (err: unknown) {
@@ -462,7 +818,7 @@ export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | n
     });
   }
 
-  // POST /api/webhooks/cashfree — STRICT HMAC-SHA256 VERIFICATION
+  // POST /api/webhooks/cashfree — STRICT HMAC-SHA256 VERIFICATION + ATOMIC ACTIVATION
   if (url.pathname === '/api/webhooks/cashfree' && request.method === 'POST') {
     const rawBody = await request.text();
     const sigCheck = await verifyCashfreeWebhookSignature({
@@ -476,7 +832,92 @@ export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | n
       return errorResponse('INVALID_WEBHOOK_SIGNATURE', sigCheck.error || 'Invalid Cashfree webhook signature.', 401);
     }
 
-    return jsonResponse({ status: 'OK', verified: true });
+    let payload: CashfreeWebhookPayload = {};
+    try {
+      payload = rawBody ? (JSON.parse(rawBody) as CashfreeWebhookPayload) : {};
+    } catch {
+      return errorResponse('INVALID_WEBHOOK_JSON', 'Webhook body is not valid JSON.', 400);
+    }
+
+    const orderId = (payload.data?.order?.order_id || '').trim();
+    const orderStatus = (payload.data?.order?.order_status || '').toUpperCase();
+    const paymentStatus = (payload.data?.payment?.payment_status || '').toUpperCase();
+    const isPaidEvent =
+      orderStatus === 'PAID' ||
+      paymentStatus === 'SUCCESS' ||
+      (payload.type || '').toUpperCase() === 'PAYMENT_SUCCESS_WEBHOOK';
+
+    if (!orderId || !isPaidEvent) {
+      return jsonResponse({ status: 'OK', verified: true, activated: false });
+    }
+
+    const verifiedCurrency = (payload.data?.order?.order_currency || 'INR').toUpperCase();
+    const verifiedAmount = Number(payload.data?.order?.order_amount);
+    const matchedPlan = OFFICIAL_PLANS.find((p) => p.price === verifiedAmount);
+
+    if (!matchedPlan || verifiedCurrency !== 'INR') {
+      return jsonResponse({ status: 'OK', verified: true, activated: false });
+    }
+
+    try {
+      const adminAuthHeader = await getFirebaseAdminAuthHeader({
+        clientEmail: env.FIREBASE_CLIENT_EMAIL,
+        privateKey: env.FIREBASE_PRIVATE_KEY
+      });
+      if (!adminAuthHeader) {
+        return jsonResponse({ status: 'OK', verified: true, activated: false });
+      }
+
+      const intent = await getFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'payment_intents',
+        docId: orderId,
+        authHeader: adminAuthHeader
+      });
+
+      const ownerUid = typeof intent?.ownerUid === 'string' ? intent.ownerUid : '';
+      const shopId = typeof intent?.shopId === 'string' ? intent.shopId : '';
+      if (!ownerUid || !shopId) {
+        return jsonResponse({ status: 'OK', verified: true, activated: false });
+      }
+
+      const cfPaymentId = payload.data?.payment?.cf_payment_id
+        ? String(payload.data.payment.cf_payment_id)
+        : `pay_${orderId}`;
+
+      const result = await activateVerifiedPaymentAtomically({
+        ctx,
+        adminAuthHeader,
+        orderId,
+        paymentId: cfPaymentId,
+        userUid: ownerUid,
+        businessId: shopId,
+        matchedPlan,
+        verifiedAmount,
+        currency: verifiedCurrency
+      });
+
+      if (!result.ok) {
+        return errorResponse(result.code, result.message, result.status);
+      }
+
+      return jsonResponse({
+        status: 'OK',
+        verified: true,
+        activated: true,
+        alreadyProcessed: result.alreadyProcessed,
+        subscriptionId: result.subscriptionId,
+        invoiceId: result.invoiceId,
+        invoiceNumber: result.invoiceNumber
+      });
+    } catch (whErr: unknown) {
+      return errorResponse(
+        'WEBHOOK_PERSISTENCE_FAILED',
+        whErr instanceof Error ? whErr.message : 'Unable to persist verified webhook payment.',
+        503
+      );
+    }
   }
 
   return null;
