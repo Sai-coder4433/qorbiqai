@@ -1,6 +1,7 @@
 import { requireAuthenticated } from '../../_lib/auth.ts';
 import {
   createFirestoreDoc,
+  deleteFirestoreDoc,
   getFirestoreDoc,
   patchFirestoreDoc,
   runFirestoreQuery
@@ -306,6 +307,45 @@ export async function handleQrRoutes(ctx: ApiContext): Promise<Response | null> 
       return errorResponse(
         'QR_UPDATE_FAILED',
         err instanceof Error ? err.message : 'Unable to update QR code.',
+        502
+      );
+    }
+  }
+
+  // DELETE /api/qr-codes/:id
+  if (qrUpdateMatch && request.method === 'DELETE') {
+    const authErr = await requireAuthenticated(ctx);
+    if (authErr) return authErr;
+
+    const qrId = decodeURIComponent(qrUpdateMatch[1]).trim();
+    try {
+      const existingQr = await getFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'qr_codes',
+        docId: qrId,
+        authHeader: ctx.authHeader
+      });
+      if (!existingQr) {
+        return errorResponse('QR_NOT_FOUND', 'QR code not found.', 404);
+      }
+      if (ctx.authUser!.role !== 'SUPER_ADMIN' && existingQr.ownerUid !== ctx.authUser!.uid) {
+        return errorResponse('FORBIDDEN', 'You do not have permission to delete this QR code.', 403);
+      }
+
+      await deleteFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'qr_codes',
+        docId: qrId,
+        authHeader: ctx.authHeader
+      });
+
+      return jsonResponse({ success: true, id: qrId, message: 'QR stand removed successfully.' });
+    } catch (err: unknown) {
+      return errorResponse(
+        'QR_DELETE_FAILED',
+        err instanceof Error ? err.message : 'Unable to delete QR code.',
         502
       );
     }

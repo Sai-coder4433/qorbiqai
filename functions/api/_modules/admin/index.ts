@@ -2,18 +2,24 @@ import { requireSuperAdmin } from '../../_lib/auth.ts';
 import { getFirebaseAdminAuthHeader } from '../../_lib/firebase-admin.ts';
 import {
   createFirestoreDoc,
+  deleteFirestoreDoc,
   getFirestoreDoc,
   patchFirestoreDoc,
   runFirestoreQuery
 } from '../../_lib/firestore.repo.ts';
 import { errorResponse, jsonResponse, parseValidatedBody } from '../../_lib/http.ts';
 import {
+  AdminClientLimitsSchema,
+  AdminDynamicQrCreateSchema,
   AdminDynamicQrUpdateSchema,
+  AdminInvoiceStatusSchema,
+  AdminPlanUpdateSchema,
+  AdminRefundSchema,
   AdminSuspendSchema,
   AdminSystemUpdateSchema
 } from '../../_lib/schemas.ts';
 import type { ApiContext } from '../../_lib/types.ts';
-import { OFFICIAL_PLANS } from '../billing/index.ts';
+import { DEFAULT_PLAN_FEATURES, OFFICIAL_PLANS } from '../billing/index.ts';
 
 async function safeQueryCollection(
   ctx: ApiContext,
@@ -95,35 +101,88 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
 
   // GET /api/admin/overview
   if (url.pathname === '/api/admin/overview' && request.method === 'GET') {
-    const [owners, businesses, subscriptions, invoices] = await Promise.all([
+    const [owners, businesses, subscriptions, invoices, qrCodes, reviewGenerations] = await Promise.all([
       safeQueryCollection(ctx, 'owners', 200),
       safeQueryCollection(ctx, 'businesses', 200),
       safeQueryCollection(ctx, 'subscriptions', 200),
-      safeQueryCollection(ctx, 'invoices', 200)
+      safeQueryCollection(ctx, 'invoices', 200),
+      safeQueryCollection(ctx, 'qr_codes', 200),
+      safeQueryCollection(ctx, 'review_generations', 200)
     ]);
 
-    const activeSubs = subscriptions.filter((s) => s.status === 'ACTIVE');
+    const activeSubs = subscriptions.filter((s) => String(s.status || '').toUpperCase() === 'ACTIVE');
+    const pendingSubs = subscriptions.filter((s) => String(s.status || '').toUpperCase() === 'PENDING');
+    const failedSubs = subscriptions.filter((s) => String(s.status || '').toUpperCase() === 'FAILED');
+    const cancelledSubs = subscriptions.filter((s) => String(s.status || '').toUpperCase() === 'CANCELLED');
+    const expiredSubs = subscriptions.filter((s) => String(s.status || '').toUpperCase() === 'EXPIRED');
     const sixMonthCount = activeSubs.filter((s) => s.planId === 'qorbiq_6_months').length;
     const yearCount = activeSubs.filter((s) => s.planId === 'qorbiq_12_months').length;
-    const totalRevenue = invoices.reduce((sum, inv) => {
-      const amt = typeof inv.amount === 'number' ? inv.amount : typeof inv.amountPaid === 'number' ? inv.amountPaid : 0;
+
+    const paidInvoices = invoices.filter((inv) => String(inv.status || 'PAID').toUpperCase() === 'PAID');
+    const totalRevenue = paidInvoices.reduce((sum, inv) => {
+      const amt =
+        typeof inv.totalAmount === 'number'
+          ? inv.totalAmount
+          : typeof inv.grandTotal === 'number'
+          ? inv.grandTotal
+          : typeof inv.amount === 'number'
+          ? inv.amount
+          : typeof inv.amountPaid === 'number'
+          ? inv.amountPaid
+          : 0;
       return sum + amt;
     }, 0);
 
+    const totalQrScans = qrCodes.reduce((sum, q) => {
+      const sc = typeof q.scanCount === 'number' ? q.scanCount : typeof q.scansCount === 'number' ? q.scansCount : 0;
+      return sum + sc;
+    }, 0);
+
+    const totalAiGenerations = reviewGenerations.length;
+    const totalAiRegenerations = reviewGenerations.filter((r) => Number(r.iteration || 1) > 1).length;
+    const todayPrefix = new Date().toISOString().slice(0, 10);
+    const generationsToday = reviewGenerations.filter(
+      (r) => typeof r.createdAt === 'string' && r.createdAt.startsWith(todayPrefix)
+    ).length;
+
+    const mrr = Math.round(totalRevenue / 6);
+    const arr = totalRevenue;
+
     return jsonResponse({
       totalUsers: owners.length,
+      totalRegisteredUsers: owners.length,
       totalBusinesses: businesses.length,
       activeSubscriptions: activeSubs.length,
       activeMonthlySubscriptions: sixMonthCount,
       activeYearlySubscriptions: yearCount,
-      mrr: Math.round(totalRevenue / 6),
-      arr: totalRevenue,
+      pendingSubscriptions: pendingSubs.length,
+      failedSubscriptions: failedSubs.length,
+      cancelledSubscriptions: cancelledSubs.length,
+      expiredSubscriptions: expiredSubs.length,
+      mrr,
+      monthlyRecurringRevenue: mrr,
+      arr,
+      annualRecurringRevenue: arr,
+      totalVerifiedPayments: paidInvoices.length,
       totalVerifiedRevenue: totalRevenue,
+      standeeOrdersAwaiting: 0,
+      standeeOrdersDispatched: 0,
+      standeeOrdersDelivered: 0,
       nfcProductsOrdered: 0,
       standeesAwaitingDispatch: 0,
       standeesDispatched: 0,
+      totalQrCodes: qrCodes.length,
+      totalAiGenerations,
+      totalAiRegenerations,
+      estimatedAiCost: Number((totalAiGenerations * 0.04).toFixed(2)),
       aiUsageTrend: [],
-      recentTransactions: invoices.slice(0, 10)
+      aiUsageTrends: [],
+      recentTransactions: invoices.slice(0, 10),
+      clients: { total: owners.length },
+      businesses: { total: businesses.length },
+      qr: { totalCodes: qrCodes.length, totalScans: totalQrScans, scansToday: 0 },
+      ai: { totalGenerations: totalAiGenerations, generationsToday },
+      reviewJourney: { copyActions: 0, googleReviewLinkClicks: 0 }
     });
   }
 
@@ -165,8 +224,122 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
     });
   }
 
-  // POST /api/admin/clients/:id/suspend | activate
-  const clientActionMatch = url.pathname.match(/^\/api\/admin\/clients\/([^/]+)\/(suspend|activate)$/);
+  // GET /api/admin/clients/:id
+  const clientDetailMatch = url.pathname.match(/^\/api\/admin\/clients\/([^/]+)$/);
+  if (clientDetailMatch && request.method === 'GET') {
+    const clientId = decodeURIComponent(clientDetailMatch[1]).trim();
+    try {
+      const [owner, allBiz, allQr, allSubs, allLogs, allReviews] = await Promise.all([
+        getFirestoreDoc({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionPath: 'owners',
+          docId: clientId,
+          authHeader: ctx.authHeader
+        }),
+        safeQueryCollection(ctx, 'businesses', 200),
+        safeQueryCollection(ctx, 'qr_codes', 200),
+        safeQueryCollection(ctx, 'subscriptions', 200),
+        safeQueryCollection(ctx, 'audit_logs', 100),
+        safeQueryCollection(ctx, 'review_generations', 200)
+      ]);
+
+      const biz = allBiz.find((b) => b.ownerUid === clientId || b.id === clientId) || null;
+      if (!owner && !biz) {
+        return errorResponse('CLIENT_NOT_FOUND', 'Client account not found.', 404);
+      }
+
+      const qrCodes = allQr.filter((q) => q.ownerUid === clientId || (biz && q.businessId === biz.id));
+      const sub = allSubs.find((s) => s.ownerUid === clientId || s.userId === clientId) || null;
+      const aiCount = allReviews.filter((r) => r.ownerId === clientId || (biz && r.businessId === biz.id)).length;
+      const auditLogs = allLogs.filter((l) => l.targetId === clientId || (biz && l.targetId === biz.id));
+
+      return jsonResponse({
+        account: {
+          uid: owner?.uid || clientId,
+          displayName: owner?.fullName || owner?.displayName || biz?.businessName || 'Business Owner',
+          email: owner?.email || biz?.email || '',
+          status: String(owner?.accountStatus || owner?.status || 'active').toLowerCase(),
+          createdAt: owner?.createdAt || biz?.createdAt || ''
+        },
+        business: biz,
+        google: {
+          reviewUrl: biz?.googleReviewUrl || '',
+          verified: Boolean(biz?.googleReviewVerified)
+        },
+        qr: {
+          codes: qrCodes.map((q) => ({
+            id: q.id || '',
+            label: q.label || q.description || 'Counter Stand',
+            uniqueCode: q.uniqueCode || '',
+            status: q.status || 'ACTIVE',
+            scansCount: Number(q.scansCount ?? q.scanCount ?? 0)
+          }))
+        },
+        ai: {
+          planLimit: Number(owner?.maxAiMonthly ?? 500),
+          usedThisMonth: aiCount
+        },
+        subscription: sub,
+        auditLogs
+      });
+    } catch (err: unknown) {
+      return errorResponse(
+        'CLIENT_DETAIL_FAILED',
+        err instanceof Error ? err.message : 'Unable to fetch client profile.',
+        502
+      );
+    }
+  }
+
+  // POST /api/admin/clients/:id/limits
+  const clientLimitsMatch = url.pathname.match(/^\/api\/admin\/clients\/([^/]+)\/limits$/);
+  if (clientLimitsMatch && request.method === 'POST') {
+    const clientId = decodeURIComponent(clientLimitsMatch[1]).trim();
+    const parsed = await parseValidatedBody(request, AdminClientLimitsSchema);
+    if (!parsed.ok) return parsed.response;
+
+    try {
+      const existing = await getFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'owners',
+        docId: clientId,
+        authHeader: ctx.authHeader
+      });
+      if (!existing) {
+        return errorResponse('CLIENT_NOT_FOUND', 'Client account not found.', 404);
+      }
+
+      const patchData: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+      if (parsed.data.maxAiMonthly !== undefined) patchData.maxAiMonthly = parsed.data.maxAiMonthly;
+      if (parsed.data.maxQrCodes !== undefined) patchData.maxQrCodes = parsed.data.maxQrCodes;
+      if (parsed.data.status !== undefined) {
+        patchData.accountStatus = parsed.data.status.toUpperCase();
+        patchData.status = parsed.data.status.toLowerCase();
+      }
+
+      await patchFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'owners',
+        docId: clientId,
+        data: patchData,
+        authHeader: ctx.authHeader
+      });
+      await recordAdminAudit(ctx, 'CLIENT_LIMITS_UPDATED', 'owners', clientId, parsed.data);
+      return jsonResponse({ success: true, clientId, updated: patchData });
+    } catch (err: unknown) {
+      return errorResponse(
+        'CLIENT_LIMITS_FAILED',
+        err instanceof Error ? err.message : 'Unable to update client limits.',
+        502
+      );
+    }
+  }
+
+  // POST /api/admin/clients/:id/suspend | activate | reactivate
+  const clientActionMatch = url.pathname.match(/^\/api\/admin\/clients\/([^/]+)\/(suspend|activate|reactivate)$/);
   if (clientActionMatch && request.method === 'POST') {
     const clientId = decodeURIComponent(clientActionMatch[1]).trim();
     const action = clientActionMatch[2];
@@ -217,8 +390,8 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
     return jsonResponse({ businesses });
   }
 
-  // POST /api/admin/businesses/:id/suspend | activate
-  const bizActionMatch = url.pathname.match(/^\/api\/admin\/businesses\/([^/]+)\/(suspend|activate)$/);
+  // POST /api/admin/businesses/:id/suspend | activate | reactivate
+  const bizActionMatch = url.pathname.match(/^\/api\/admin\/businesses\/([^/]+)\/(suspend|activate|reactivate)$/);
   if (bizActionMatch && request.method === 'POST') {
     const bizId = decodeURIComponent(bizActionMatch[1]).trim();
     const action = bizActionMatch[2];
@@ -265,31 +438,415 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
   // GET /api/admin/subscriptions
   if (url.pathname === '/api/admin/subscriptions' && request.method === 'GET') {
     const subscriptions = await safeQueryCollection(ctx, 'subscriptions', 200);
-    return jsonResponse({ subscriptions });
+    return jsonResponse({
+      subscriptions,
+      plan: {
+        id: 'qorbiq_default',
+        name: 'Qorbiq AI',
+        tagline: 'One-Time Payment plans (₹1,800 / 180 Days & ₹2,999 / 365 Days) with Permanent Dynamic QR.',
+        priceMonthly: OFFICIAL_PLANS[0].price,
+        priceYearly: OFFICIAL_PLANS[1].price,
+        maxAiMonthly: 1000,
+        maxQrCodes: 5,
+        maxBusinesses: 5,
+        features: DEFAULT_PLAN_FEATURES
+      }
+    });
   }
 
-  // GET /api/admin/payments | GET /api/admin/invoices
+  // GET /api/admin/payments | POST /api/admin/payments/:id/refund
   if (url.pathname === '/api/admin/payments' && request.method === 'GET') {
     const payments = await safeQueryCollection(ctx, 'payments', 200);
     return jsonResponse({ payments });
   }
+
+  const refundMatch = url.pathname.match(/^\/api\/admin\/payments\/([^/]+)\/refund$/);
+  if (refundMatch && request.method === 'POST') {
+    const paymentId = decodeURIComponent(refundMatch[1]).trim();
+    const parsed = await parseValidatedBody(request, AdminRefundSchema);
+    if (!parsed.ok) return parsed.response;
+
+    try {
+      const existing = await getFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'payments',
+        docId: paymentId,
+        authHeader: ctx.authHeader
+      });
+      if (!existing) {
+        return errorResponse('PAYMENT_NOT_FOUND', 'Payment record not found.', 404);
+      }
+
+      const nowIso = new Date().toISOString();
+      await patchFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'payments',
+        docId: paymentId,
+        data: {
+          status: 'REFUNDED',
+          cancellationStatus: 'CANCELLED',
+          refundReason: parsed.data.reason,
+          refundedAt: nowIso,
+          updatedAt: nowIso
+        },
+        authHeader: ctx.authHeader
+      });
+
+      const linkedInvoiceId = typeof existing.invoiceId === 'string' ? existing.invoiceId : '';
+      if (linkedInvoiceId) {
+        await patchFirestoreDoc({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionPath: 'invoices',
+          docId: linkedInvoiceId,
+          data: { status: 'REFUNDED', statusReason: parsed.data.reason, updatedAt: nowIso },
+          authHeader: ctx.authHeader
+        }).catch((err: unknown) => {
+          console.warn('[admin] invoice refund sync skipped:', err instanceof Error ? err.message : 'unknown');
+        });
+      }
+
+      await recordAdminAudit(ctx, 'PAYMENT_REFUNDED', 'payments', paymentId, {
+        reason: parsed.data.reason
+      });
+
+      return jsonResponse({ success: true, paymentId, status: 'REFUNDED' });
+    } catch (err: unknown) {
+      return errorResponse(
+        'REFUND_FAILED',
+        err instanceof Error ? err.message : 'Unable to mark payment as refunded.',
+        502
+      );
+    }
+  }
+
+  // GET /api/admin/invoices | GET /api/admin/invoices/:id | POST /api/admin/invoices/:id/status
   if (url.pathname === '/api/admin/invoices' && request.method === 'GET') {
     const invoices = await safeQueryCollection(ctx, 'invoices', 200);
     return jsonResponse({ invoices });
   }
 
-  // GET /api/admin/plans
-  if (url.pathname === '/api/admin/plans' && request.method === 'GET') {
+  const invStatusMatch = url.pathname.match(/^\/api\/admin\/invoices\/([^/]+)\/status$/);
+  if (invStatusMatch && request.method === 'POST') {
+    const invId = decodeURIComponent(invStatusMatch[1]).trim();
+    const parsed = await parseValidatedBody(request, AdminInvoiceStatusSchema);
+    if (!parsed.ok) return parsed.response;
+
+    try {
+      const existing = await getFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'invoices',
+        docId: invId,
+        authHeader: ctx.authHeader
+      });
+      if (!existing) {
+        return errorResponse('INVOICE_NOT_FOUND', 'Invoice record not found.', 404);
+      }
+
+      const nowIso = new Date().toISOString();
+      await patchFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'invoices',
+        docId: invId,
+        data: {
+          status: parsed.data.status,
+          statusReason: parsed.data.reason || '',
+          updatedAt: nowIso
+        },
+        authHeader: ctx.authHeader
+      });
+
+      await recordAdminAudit(ctx, `INVOICE_STATUS_${parsed.data.status}`, 'invoices', invId, {
+        reason: parsed.data.reason || ''
+      });
+      return jsonResponse({ success: true, invoiceId: invId, status: parsed.data.status });
+    } catch (err: unknown) {
+      return errorResponse(
+        'INVOICE_STATUS_FAILED',
+        err instanceof Error ? err.message : 'Unable to update invoice status.',
+        502
+      );
+    }
+  }
+
+  const singleAdminInvMatch = url.pathname.match(/^\/api\/admin\/invoices\/([^/]+)$/);
+  if (singleAdminInvMatch && request.method === 'GET') {
+    const invId = decodeURIComponent(singleAdminInvMatch[1]).trim();
+    try {
+      const invoice = await getFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'invoices',
+        docId: invId,
+        authHeader: ctx.authHeader
+      });
+      if (!invoice) {
+        return errorResponse('INVOICE_NOT_FOUND', 'Invoice not found.', 404);
+      }
+      return jsonResponse({ invoice });
+    } catch (err: unknown) {
+      return errorResponse(
+        'INVOICE_FETCH_FAILED',
+        err instanceof Error ? err.message : 'Unable to load invoice.',
+        502
+      );
+    }
+  }
+
+  // GET/PUT /api/admin/plans
+  if (url.pathname === '/api/admin/plans') {
+    const defaultPlan = {
+      id: 'qorbiq_default',
+      name: 'Qorbiq AI',
+      monthlyPrice: OFFICIAL_PLANS[0].price,
+      yearlyPrice: OFFICIAL_PLANS[1].price,
+      currency: 'INR',
+      description: 'AI-Assisted Google Review Engine with Permanent Dynamic QR & One-Time Billing.',
+      features: DEFAULT_PLAN_FEATURES,
+      trialDays: 0,
+      discount: 16.7,
+      paymentGateway: 'cashfree',
+      planStatus: 'ACTIVE',
+      currentVersion: 1
+    };
+
+    if (request.method === 'GET') {
+      let stored: Record<string, unknown> | null = null;
+      try {
+        stored = await getFirestoreDoc({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionPath: 'plan_configs',
+          docId: 'qorbiq_default',
+          authHeader: ctx.authHeader
+        });
+      } catch (err: unknown) {
+        console.warn('[admin] plan_configs read unavailable:', err instanceof Error ? err.message : 'unknown');
+      }
+      const versions = await safeQueryCollection(ctx, 'plan_versions', 20);
+      return jsonResponse({
+        plan: stored ? { ...defaultPlan, ...stored } : defaultPlan,
+        versions,
+        plans: OFFICIAL_PLANS,
+        activeGateway: 'CASHFREE'
+      });
+    }
+
+    if (request.method === 'PUT' || request.method === 'POST') {
+      const parsed = await parseValidatedBody(request, AdminPlanUpdateSchema);
+      if (!parsed.ok) return parsed.response;
+
+      const existing = await getFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'plan_configs',
+        docId: 'qorbiq_default',
+        authHeader: ctx.authHeader
+      }).catch(() => null);
+
+      const prevVersion = Number(existing?.currentVersion || 1);
+      const priceChanged =
+        (parsed.data.monthlyPrice !== undefined &&
+          parsed.data.monthlyPrice !== Number(existing?.monthlyPrice ?? defaultPlan.monthlyPrice)) ||
+        (parsed.data.yearlyPrice !== undefined &&
+          parsed.data.yearlyPrice !== Number(existing?.yearlyPrice ?? defaultPlan.yearlyPrice));
+      const nextVersion = priceChanged ? prevVersion + 1 : prevVersion;
+      const nowIso = new Date().toISOString();
+
+      const updatedPlan = {
+        ...defaultPlan,
+        ...existing,
+        ...parsed.data,
+        currentVersion: nextVersion,
+        updatedAt: nowIso
+      };
+
+      try {
+        await createFirestoreDoc({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionPath: 'plan_configs',
+          docId: 'qorbiq_default',
+          data: updatedPlan,
+          authHeader: ctx.authHeader
+        }).catch(async () => {
+          await patchFirestoreDoc({
+            projectId: ctx.projectId,
+            apiKey: ctx.apiKey,
+            collectionPath: 'plan_configs',
+            docId: 'qorbiq_default',
+            data: updatedPlan,
+            authHeader: ctx.authHeader
+          });
+        });
+
+        if (priceChanged) {
+          await createFirestoreDoc({
+            projectId: ctx.projectId,
+            apiKey: ctx.apiKey,
+            collectionPath: 'plan_versions',
+            docId: `ver_${nextVersion}_${Date.now()}`,
+            data: {
+              version: nextVersion,
+              monthlyPrice: updatedPlan.monthlyPrice,
+              yearlyPrice: updatedPlan.yearlyPrice,
+              updatedBy: ctx.authUser?.email || ctx.authUser?.uid || 'super_admin',
+              createdAt: nowIso
+            },
+            authHeader: ctx.authHeader
+          }).catch((err: unknown) => {
+            console.warn('[admin] plan_versions write skipped:', err instanceof Error ? err.message : 'unknown');
+          });
+        }
+
+        await recordAdminAudit(ctx, 'PLAN_UPDATED', 'plan_configs', 'qorbiq_default', {
+          version: nextVersion,
+          monthlyPrice: updatedPlan.monthlyPrice,
+          yearlyPrice: updatedPlan.yearlyPrice
+        });
+      } catch (err: unknown) {
+        return errorResponse(
+          'PLAN_UPDATE_FAILED',
+          err instanceof Error ? err.message : 'Unable to save plan definition.',
+          502
+        );
+      }
+
+      return jsonResponse({
+        success: true,
+        plan: updatedPlan,
+        newVersionCreated: priceChanged
+      });
+    }
+  }
+
+  // GET/POST /api/admin/dynamic-qr & GET analytics / PATCH / PUT / DELETE /api/admin/dynamic-qr/:id
+  if (url.pathname === '/api/admin/dynamic-qr' && request.method === 'GET') {
+    const statusFilter = (url.searchParams.get('status') || '').trim().toUpperCase();
+    const search = (url.searchParams.get('search') || '').trim().toLowerCase();
+    const allQrs = await safeQueryCollection(ctx, 'qr_codes', 200);
+    const normalized = allQrs.map((q) => {
+      const uniqueCode = String(q.uniqueCode || q.code || q.id || '');
+      return {
+        qrId: String(q.qrId || q.id || uniqueCode),
+        businessId: String(q.businessId || ''),
+        shopSlug: String(q.shopSlug || uniqueCode),
+        routePath: String(q.routePath || `/r/${uniqueCode}`),
+        destinationUrl: String(q.destinationUrl || q.googleReviewUrl || ''),
+        description: String(q.description || q.label || q.name || 'Dynamic Review Stand'),
+        scanCount: Number(q.scanCount ?? q.scansCount ?? 0),
+        status: String(q.status || 'ACTIVE').toUpperCase(),
+        createdAt: String(q.createdAt || '')
+      };
+    });
+
+    const filtered = normalized.filter((q) => {
+      const matchStatus = !statusFilter || statusFilter === 'ALL' || q.status === statusFilter;
+      const matchSearch =
+        !search ||
+        q.qrId.toLowerCase().includes(search) ||
+        q.businessId.toLowerCase().includes(search) ||
+        q.shopSlug.toLowerCase().includes(search) ||
+        q.description.toLowerCase().includes(search);
+      return matchStatus && matchSearch;
+    });
+
+    const totalScans = normalized.reduce((sum, q) => sum + q.scanCount, 0);
     return jsonResponse({
-      plans: OFFICIAL_PLANS,
-      activeGateway: 'CASHFREE'
+      qrCodes: filtered,
+      analytics: {
+        totalScans,
+        scansToday: 0,
+        scansThisWeek: totalScans,
+        scansThisMonth: totalScans
+      }
     });
   }
 
-  // GET /api/admin/dynamic-qr & PATCH/PUT/POST /api/admin/dynamic-qr/:id
-  if (url.pathname === '/api/admin/dynamic-qr' && request.method === 'GET') {
-    const qrCodes = await safeQueryCollection(ctx, 'qr_codes', 200);
-    return jsonResponse({ qrCodes });
+  if (url.pathname === '/api/admin/dynamic-qr' && request.method === 'POST') {
+    const parsed = await parseValidatedBody(request, AdminDynamicQrCreateSchema);
+    if (!parsed.ok) return parsed.response;
+
+    const codeSuffix = crypto.randomUUID().replace(/-/g, '').substring(0, 8);
+    const qrId = `qr_${codeSuffix}`;
+    const uniqueCode = `code_${codeSuffix}`;
+    const nowIso = new Date().toISOString();
+
+    const record = {
+      id: qrId,
+      qrId,
+      businessId: parsed.data.businessId,
+      shopSlug: parsed.data.shopSlug || uniqueCode,
+      uniqueCode,
+      routePath: `/r/${uniqueCode}`,
+      destinationUrl: parsed.data.destinationUrl || '',
+      description: parsed.data.description || 'Dynamic Review Stand',
+      label: parsed.data.description || 'Dynamic Review Stand',
+      status: 'ACTIVE',
+      scanCount: 0,
+      scansCount: 0,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+
+    try {
+      await createFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'qr_codes',
+        docId: qrId,
+        data: record,
+        authHeader: ctx.authHeader
+      });
+      await recordAdminAudit(ctx, 'DYNAMIC_QR_CREATED', 'qr_codes', qrId, {
+        businessId: parsed.data.businessId
+      });
+      return jsonResponse({ success: true, qrCode: record }, 201);
+    } catch (err: unknown) {
+      return errorResponse(
+        'QR_ADMIN_CREATE_FAILED',
+        err instanceof Error ? err.message : 'Unable to create dynamic QR code.',
+        502
+      );
+    }
+  }
+
+  const dynQrAnalyticsMatch = url.pathname.match(/^\/api\/admin\/dynamic-qr\/([^/]+)\/analytics$/);
+  if (dynQrAnalyticsMatch && request.method === 'GET') {
+    const qrId = decodeURIComponent(dynQrAnalyticsMatch[1]).trim();
+    try {
+      const existing = await getFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'qr_codes',
+        docId: qrId,
+        authHeader: ctx.authHeader
+      });
+      if (!existing) {
+        return errorResponse('QR_NOT_FOUND', 'Dynamic QR not found.', 404);
+      }
+      const scans = Number(existing.scanCount ?? existing.scansCount ?? 0);
+      return jsonResponse({
+        analytics: {
+          qrId,
+          totalScans: scans,
+          scansToday: 0,
+          scansThisWeek: scans,
+          scansThisMonth: scans,
+          status: String(existing.status || 'ACTIVE')
+        }
+      });
+    } catch (err: unknown) {
+      return errorResponse(
+        'QR_ANALYTICS_FAILED',
+        err instanceof Error ? err.message : 'Unable to load QR analytics.',
+        502
+      );
+    }
   }
 
   const dynQrMatch = url.pathname.match(/^\/api\/admin\/dynamic-qr\/([^/]+)$/);
@@ -328,6 +885,37 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
     }
   }
 
+  if (dynQrMatch && request.method === 'DELETE') {
+    const qrId = decodeURIComponent(dynQrMatch[1]).trim();
+    try {
+      const existing = await getFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'qr_codes',
+        docId: qrId,
+        authHeader: ctx.authHeader
+      });
+      if (!existing) {
+        return errorResponse('QR_NOT_FOUND', 'Dynamic QR not found.', 404);
+      }
+      await deleteFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'qr_codes',
+        docId: qrId,
+        authHeader: ctx.authHeader
+      });
+      await recordAdminAudit(ctx, 'DYNAMIC_QR_DELETED', 'qr_codes', qrId, {});
+      return jsonResponse({ success: true, qrId });
+    } catch (err: unknown) {
+      return errorResponse(
+        'QR_ADMIN_DELETE_FAILED',
+        err instanceof Error ? err.message : 'Unable to delete dynamic QR.',
+        502
+      );
+    }
+  }
+
   // GET /api/admin/ai/observability | /api/admin/ai-usage | /api/admin/gemini-status
   if (
     (url.pathname === '/api/admin/ai/observability' ||
@@ -337,23 +925,117 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
   ) {
     const configured = Boolean(env.GEMINI_API_KEY);
     const model = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+    const generations = await safeQueryCollection(ctx, 'review_generations', 200);
+    const totalGenerations = generations.length;
+    const regenerations = generations.filter((g) => Number(g.iteration || 1) > 1).length;
+    const inputTokens = generations.reduce((s, g) => s + Number(g.inputTokens || 180), 0);
+    const outputTokens = generations.reduce((s, g) => s + Number(g.outputTokens || 65), 0);
+    const estimatedCost = Number((totalGenerations * 0.04).toFixed(2));
+
+    const bizMap = new Map<string, { businessId: string; businessName: string; count: number; cost: number }>();
+    for (const g of generations) {
+      const bId = String(g.businessId || 'unknown');
+      const existing = bizMap.get(bId) || {
+        businessId: bId,
+        businessName: String(g.businessName || bId),
+        count: 0,
+        cost: 0
+      };
+      existing.count += 1;
+      existing.cost = Number((existing.count * 0.04).toFixed(2));
+      bizMap.set(bId, existing);
+    }
+
+    const recentUsage = generations.slice(0, 25).map((g, idx) => ({
+      id: String(g.id || g.reviewId || `gen_${idx}`),
+      businessId: String(g.businessId || ''),
+      generationType: Number(g.iteration || 1) > 1 ? 'regenerate' : 'generate',
+      inputTokens: Number(g.inputTokens || 180),
+      outputTokens: Number(g.outputTokens || 65),
+      aiModel: String(g.model || model),
+      estimatedCost: 0.04,
+      latencyMs: Number(g.latencyMs || 450),
+      status: 'SUCCESS',
+      timestamp: String(g.createdAt || new Date().toISOString())
+    }));
+
     return jsonResponse({
       configured,
       provider: 'GEMINI',
       model,
       status: configured ? 'OPERATIONAL' : 'MISSING_API_KEY',
+      totalGenerations,
+      successfulGenerations: totalGenerations,
+      failedGenerations: 0,
+      regenerations,
+      inputTokens,
+      outputTokens,
+      estimatedCost,
+      byBusiness: Array.from(bizMap.values()),
+      recentUsage,
       metrics: {
         provider: 'GEMINI',
         model,
         status: configured ? 'OPERATIONAL' : 'MISSING_API_KEY',
-        totalGenerations: 0,
-        successfulGenerations: 0,
+        totalGenerations,
+        successfulGenerations: totalGenerations,
         failedGenerations: 0,
-        regenerations: 0,
+        regenerations,
         averageResponseTimeMs: 0,
-        creditsConsumed: 0
+        creditsConsumed: totalGenerations
       }
     });
+  }
+
+  // POST /api/admin/test-gemini
+  if (url.pathname === '/api/admin/test-gemini' && request.method === 'POST') {
+    const model = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+    const timestamp = new Date().toISOString();
+    if (!env.GEMINI_API_KEY) {
+      return jsonResponse({
+        success: false,
+        status: 'MISSING_API_KEY',
+        model,
+        latencyMs: 0,
+        error: 'GEMINI_API_KEY is not configured in Cloudflare Pages environment.',
+        timestamp
+      });
+    }
+
+    const start = Date.now();
+    try {
+      const probeRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
+        { method: 'GET', signal: AbortSignal.timeout(5000) }
+      );
+      const latencyMs = Date.now() - start;
+      if (!probeRes.ok) {
+        return jsonResponse({
+          success: false,
+          status: `HTTP_${probeRes.status}`,
+          model,
+          latencyMs,
+          error: `Gemini API returned HTTP ${probeRes.status}.`,
+          timestamp
+        });
+      }
+      return jsonResponse({
+        success: true,
+        status: 'OPERATIONAL',
+        model,
+        latencyMs,
+        timestamp
+      });
+    } catch (err: unknown) {
+      return jsonResponse({
+        success: false,
+        status: 'UNREACHABLE',
+        model,
+        latencyMs: Date.now() - start,
+        error: err instanceof Error ? err.message : 'Unable to reach Gemini API.',
+        timestamp
+      });
+    }
   }
 
   // GET /api/admin/audit-logs
@@ -368,32 +1050,65 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
     return jsonResponse({ leads });
   }
 
-  // GET/POST/PUT /api/admin/system
+  // GET/POST/PUT/PATCH /api/admin/system
   if (url.pathname === '/api/admin/system') {
     if (request.method === 'GET') {
+      const stored = await getFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'system_settings',
+        docId: 'global',
+        authHeader: ctx.authHeader
+      }).catch(() => null);
+
       return jsonResponse({
         settings: {
-          aiModel: env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+          aiModel: String(stored?.aiModel || env.GEMINI_MODEL || 'gemini-3.5-flash-lite'),
           hasApiKey: Boolean(env.GEMINI_API_KEY),
           activeGateway: 'CASHFREE',
-          monthlyPrice: 1800,
-          yearlyPrice: 2999
+          monthlyPrice: Number(stored?.monthlyPrice ?? 1800),
+          yearlyPrice: Number(stored?.yearlyPrice ?? 2999)
         }
       });
     }
-    if (request.method === 'POST' || request.method === 'PUT') {
+    if (request.method === 'POST' || request.method === 'PUT' || request.method === 'PATCH') {
       const parsed = await parseValidatedBody(request, AdminSystemUpdateSchema);
       if (!parsed.ok) return parsed.response;
+
+      const aiModel = parsed.data.aiModel || env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+      const monthlyPrice = parsed.data.monthlyPrice ?? 1800;
+      const yearlyPrice = parsed.data.yearlyPrice ?? 2999;
+
+      await createFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'system_settings',
+        docId: 'global',
+        data: { aiModel, monthlyPrice, yearlyPrice, updatedAt: new Date().toISOString() },
+        authHeader: ctx.authHeader
+      }).catch(async () => {
+        await patchFirestoreDoc({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionPath: 'system_settings',
+          docId: 'global',
+          data: { aiModel, monthlyPrice, yearlyPrice, updatedAt: new Date().toISOString() },
+          authHeader: ctx.authHeader
+        }).catch(() => undefined);
+      });
+
       await recordAdminAudit(ctx, 'SYSTEM_SETTINGS_UPDATED', 'system_settings', 'global', {
-        aiModel: parsed.data.aiModel || env.GEMINI_MODEL || 'gemini-3.5-flash-lite'
+        aiModel,
+        monthlyPrice,
+        yearlyPrice
       });
       return jsonResponse({
         success: true,
         settings: {
-          aiModel: parsed.data.aiModel || env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+          aiModel,
           hasApiKey: Boolean(env.GEMINI_API_KEY),
-          monthlyPrice: parsed.data.monthlyPrice ?? 1800,
-          yearlyPrice: parsed.data.yearlyPrice ?? 2999
+          monthlyPrice,
+          yearlyPrice
         },
         message: 'System configuration validated.'
       });
@@ -409,10 +1124,37 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
       supportEmail: 'chakankarsai@gmail.com'
     };
     if (request.method === 'GET') {
-      return jsonResponse({ complianceSettings: defaults });
+      const stored = await getFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'system_settings',
+        docId: 'compliance',
+        authHeader: ctx.authHeader
+      }).catch(() => null);
+      return jsonResponse({ complianceSettings: stored ? { ...defaults, ...stored } : defaults });
     }
     if (request.method === 'POST' || request.method === 'PUT') {
-      return jsonResponse({ success: true, complianceSettings: defaults });
+      const bodyObj = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const updated = { ...defaults, ...bodyObj, updatedAt: new Date().toISOString() };
+      await createFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'system_settings',
+        docId: 'compliance',
+        data: updated,
+        authHeader: ctx.authHeader
+      }).catch(async () => {
+        await patchFirestoreDoc({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionPath: 'system_settings',
+          docId: 'compliance',
+          data: updated,
+          authHeader: ctx.authHeader
+        }).catch(() => undefined);
+      });
+      await recordAdminAudit(ctx, 'COMPLIANCE_UPDATED', 'system_settings', 'compliance', {});
+      return jsonResponse({ success: true, complianceSettings: updated });
     }
   }
 
@@ -443,7 +1185,7 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
     });
   }
 
-  // GET /api/admin/firebase-sync/status & POST /api/admin/firebase-sync/trigger
+  // GET /api/admin/firebase-sync/status & POST /api/admin/firebase-sync | /api/admin/firebase-sync/trigger
   if (url.pathname === '/api/admin/firebase-sync/status' && request.method === 'GET') {
     return jsonResponse({
       projectId: ctx.projectId,
@@ -451,7 +1193,11 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
       status: 'READY'
     });
   }
-  if (url.pathname === '/api/admin/firebase-sync/trigger' && request.method === 'POST') {
+  if (
+    (url.pathname === '/api/admin/firebase-sync' || url.pathname === '/api/admin/firebase-sync/trigger') &&
+    request.method === 'POST'
+  ) {
+    await recordAdminAudit(ctx, 'FIREBASE_SYNC_TRIGGERED', 'system_settings', 'firebase', {});
     return jsonResponse({
       success: true,
       projectId: ctx.projectId,

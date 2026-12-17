@@ -68,9 +68,25 @@ export const AnalyzeBusinessSchema = z.object({
   website: safeOptionalString(300)
 });
 
-export const TestGoogleUrlSchema = z.object({
-  googleReviewUrl: z.string().trim().min(8, 'Google Review URL is required').max(500),
-  confirmVerified: z.boolean().optional()
+export const TestGoogleUrlSchema = z
+  .object({
+    googleReviewUrl: safeOptionalString(500),
+    url: safeOptionalString(500),
+    confirmVerified: z.boolean().optional()
+  })
+  .refine((d) => ((d.googleReviewUrl || d.url || '').trim().length >= 8), {
+    message: 'Google Review URL is required'
+  });
+
+export const DetectCategorySchema = z.object({
+  description: z.string().trim().min(3, 'Business description is required').max(2000)
+});
+
+export const SuggestCustomFieldsSchema = z.object({
+  businessName: z.string().trim().min(1).max(140),
+  category: z.string().trim().min(1).max(80),
+  description: z.string().trim().max(2000).optional(),
+  city: safeOptionalString(80)
 });
 
 export const CreateQrSchema = z.object({
@@ -155,7 +171,9 @@ export const PublicContactSchema = z.object({
   phone: safeOptionalString(24),
   businessName: safeOptionalString(140),
   category: safeOptionalString(80),
-  message: z.string().trim().min(3, 'Message is required').max(2000),
+  city: safeOptionalString(80),
+  googleBusinessUrl: safeOptionalString(500),
+  message: z.string().trim().max(2000).optional(),
   honeypot: z.string().max(100).optional()
 });
 
@@ -163,10 +181,57 @@ export const AdminSuspendSchema = z.object({
   reason: safeOptionalString(400)
 });
 
+export const AdminClientLimitsSchema = z.object({
+  maxAiMonthly: z.number().int().min(1).max(100000).optional(),
+  maxQrCodes: z.number().int().min(1).max(500).optional(),
+  status: safeOptionalString(40)
+});
+
+export const AdminDynamicQrCreateSchema = z.object({
+  businessId: z.string().trim().min(1, 'Business ID is required').max(120),
+  shopSlug: safeOptionalString(120),
+  destinationUrl: safeOptionalString(500),
+  description: safeOptionalString(200)
+});
+
 export const AdminDynamicQrUpdateSchema = z.object({
   status: z.enum(['ACTIVE', 'PAUSED', 'DISABLED']).optional(),
   destinationUrl: safeOptionalString(500),
+  description: safeOptionalString(200),
   label: safeOptionalString(80)
+});
+
+export const AdminPlanUpdateSchema = z.object({
+  name: safeOptionalString(120),
+  monthlyPrice: z.number().positive().max(1000000).optional(),
+  yearlyPrice: z.number().positive().max(1000000).optional(),
+  currency: safeOptionalString(10),
+  description: safeOptionalString(500),
+  features: z.array(z.string().trim().max(200)).max(30).optional(),
+  trialDays: z.number().int().min(0).max(365).optional(),
+  discount: z.number().min(0).max(99).optional(),
+  paymentGateway: safeOptionalString(40),
+  planStatus: z.enum(['ACTIVE', 'ARCHIVED']).optional()
+});
+
+export const AdminRefundSchema = z.object({
+  reason: z.string().trim().min(3, 'Refund reason is required').max(400)
+});
+
+export const AdminInvoiceStatusSchema = z.object({
+  status: z.enum(['PAID', 'ISSUED', 'REFUNDED', 'CANCELLED']),
+  reason: safeOptionalString(400)
+});
+
+export const CrmLeadUpdateSchema = z.object({
+  status: safeOptionalString(40),
+  assignedSalesId: safeOptionalString(100),
+  assignedSalesName: safeOptionalString(120)
+});
+
+export const CrmNoteCreateSchema = z.object({
+  leadId: z.string().trim().min(1).max(120),
+  text: z.string().trim().min(1).max(2000)
 });
 
 export const AdminSystemUpdateSchema = z.object({

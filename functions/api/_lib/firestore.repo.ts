@@ -246,6 +246,24 @@ export async function patchFirestoreDoc(params: {
   }
 }
 
+export async function deleteFirestoreDoc(params: {
+  projectId: string;
+  apiKey: string;
+  collectionPath: string;
+  docId: string;
+  authHeader?: string;
+}): Promise<void> {
+  const url = `https://firestore.googleapis.com/v1/projects/${params.projectId}/databases/(default)/documents/${params.collectionPath}/${encodeURIComponent(params.docId)}?key=${params.apiKey}`;
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (params.authHeader) headers.Authorization = params.authHeader;
+
+  const res = await fetchWithTimeoutRetry(url, { method: 'DELETE', headers });
+  if (res.status === 404) return;
+  if (!res.ok) {
+    throw new Error(`Firestore DELETE ${params.collectionPath}/${params.docId} failed (${res.status})`);
+  }
+}
+
 export function isValidGoogleReviewDestination(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl.trim());

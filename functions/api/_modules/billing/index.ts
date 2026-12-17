@@ -28,6 +28,13 @@ export interface OfficialPlan {
   renewal: 'Manual';
 }
 
+export const DEFAULT_PLAN_FEATURES: string[] = [
+  'Permanent Dynamic QR Code & NFC Link',
+  'Unlimited Unique AI Review Drafts (Marathi, Hindi, English)',
+  'Direct Google Review Funnel Analytics',
+  'One-Time Manual Renewal — Zero Auto-Debit'
+];
+
 export const OFFICIAL_PLANS: OfficialPlan[] = [
   {
     id: 'qorbiq_6_months',
@@ -400,6 +407,24 @@ export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | n
     request.method === 'GET'
   ) {
     return jsonResponse({ plans: OFFICIAL_PLANS });
+  }
+
+  // GET /api/plans/reviewflow_unlimited (legacy plan config alias used by BusinessesPage)
+  if (url.pathname === '/api/plans/reviewflow_unlimited' && request.method === 'GET') {
+    return jsonResponse({
+      success: true,
+      plan: {
+        id: 'qorbiq_default',
+        name: 'Qorbiq AI',
+        tagline: 'One-Time Payment plans with Permanent Dynamic QR & AI Review Drafts',
+        monthlyPrice: OFFICIAL_PLANS[0].price,
+        yearlyPrice: OFFICIAL_PLANS[1].price,
+        currency: 'INR',
+        features: DEFAULT_PLAN_FEATURES,
+        currentVersion: 1,
+        discount: 16.7
+      }
+    });
   }
 
   // GET /api/config/cashfree (public App ID + environment only)

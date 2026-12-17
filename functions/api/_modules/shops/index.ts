@@ -9,8 +9,10 @@ import {
 import { errorResponse, jsonResponse, parseValidatedBody } from '../../_lib/http.ts';
 import {
   AnalyzeBusinessSchema,
+  DetectCategorySchema,
   SaveBusinessSchema,
   SaveTopicsSchema,
+  SuggestCustomFieldsSchema,
   TestGoogleUrlSchema,
   UpdateBusinessSchema
 } from '../../_lib/schemas.ts';
@@ -171,7 +173,8 @@ export async function handleShopRoutes(ctx: ApiContext): Promise<Response | null
     const parsed = await parseValidatedBody(request, TestGoogleUrlSchema);
     if (!parsed.ok) return parsed.response;
 
-    const valid = isValidGoogleReviewDestination(parsed.data.googleReviewUrl);
+    const rawGoogleUrl = (parsed.data.googleReviewUrl || parsed.data.url || '').trim();
+    const valid = isValidGoogleReviewDestination(rawGoogleUrl);
     if (!valid) {
       return errorResponse(
         'INVALID_GOOGLE_URL',
@@ -183,10 +186,80 @@ export async function handleShopRoutes(ctx: ApiContext): Promise<Response | null
     return jsonResponse({
       success: true,
       valid: true,
-      normalizedUrl: parsed.data.googleReviewUrl.trim(),
+      normalizedUrl: rawGoogleUrl,
       verified: Boolean(parsed.data.confirmVerified),
+      verifiedAt: parsed.data.confirmVerified ? new Date().toISOString() : undefined,
       message: 'Google Review destination URL is valid.'
     });
+  }
+
+  // POST /api/ai/detect-category
+  if (url.pathname === '/api/ai/detect-category' && request.method === 'POST') {
+    const authErr = await requireAuthenticated(ctx);
+    if (authErr) return authErr;
+
+    const parsed = await parseValidatedBody(request, DetectCategorySchema);
+    if (!parsed.ok) return parsed.response;
+
+    const desc = parsed.data.description.toLowerCase();
+    let suggestedCategory = 'other';
+    let suggestedSubcategory = 'other';
+    let label = 'Local Business';
+    if (/(cafe|restaurant|food|hotel|dhaba|misal|biryani|bakery|sweet)/.test(desc)) {
+      suggestedCategory = 'restaurant';
+      suggestedSubcategory = 'casual_dining';
+      label = 'Restaurant & Cafe';
+    } else if (/(clinic|doctor|dental|hospital|pharma|medical)/.test(desc)) {
+      suggestedCategory = 'clinic_healthcare';
+      suggestedSubcategory = 'clinic';
+      label = 'Clinic & Healthcare';
+    } else if (/(salon|spa|beauty|parlour|hair)/.test(desc)) {
+      suggestedCategory = 'salon_spa';
+      suggestedSubcategory = 'hair_salon';
+      label = 'Salon & Spa';
+    } else if (/(photo|video|studio|wedding)/.test(desc)) {
+      suggestedCategory = 'photography_videography';
+      suggestedSubcategory = 'wedding_photographer';
+      label = 'Photography & Studio';
+    } else if (/(jewel|gold|diamond|silver)/.test(desc)) {
+      suggestedCategory = 'jewellery_gold';
+      suggestedSubcategory = 'jewellery_store';
+      label = 'Jewellery & Gold';
+    } else if (/(shop|store|mart|retail|electronics|cloth|boutique)/.test(desc)) {
+      suggestedCategory = 'retail_store';
+      suggestedSubcategory = 'retail_shop';
+      label = 'Retail Store';
+    }
+
+    return jsonResponse({
+      success: true,
+      suggestedCategory,
+      suggestedSubcategory,
+      label,
+      confidence: suggestedCategory === 'other' ? 'low' : 'high'
+    });
+  }
+
+  // POST /api/ai/suggest-custom-fields
+  if (url.pathname === '/api/ai/suggest-custom-fields' && request.method === 'POST') {
+    const authErr = await requireAuthenticated(ctx);
+    if (authErr) return authErr;
+
+    const parsed = await parseValidatedBody(request, SuggestCustomFieldsSchema);
+    if (!parsed.ok) return parsed.response;
+
+    const topics = buildDefaultTopicsForCategory(parsed.data.category);
+    const suggestions = topics.map((t, idx) => ({
+      id: t.id || `sug_${idx + 1}`,
+      title: t.title,
+      description: t.description,
+      category: 'service',
+      reason: 'Category Touchpoint Suggestion — Verify before saving',
+      verified: false,
+      source: 'ai'
+    }));
+
+    return jsonResponse({ success: true, suggestions });
   }
 
   // POST /api/ai/analyze-business

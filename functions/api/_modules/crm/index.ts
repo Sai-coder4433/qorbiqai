@@ -1,6 +1,12 @@
-import { createFirestoreDoc } from '../../_lib/firestore.repo.ts';
-import { jsonResponse, parseValidatedBody } from '../../_lib/http.ts';
-import { PublicContactSchema } from '../../_lib/schemas.ts';
+import { requireSuperAdmin } from '../../_lib/auth.ts';
+import {
+  createFirestoreDoc,
+  getFirestoreDoc,
+  patchFirestoreDoc,
+  runFirestoreQuery
+} from '../../_lib/firestore.repo.ts';
+import { errorResponse, jsonResponse, parseValidatedBody } from '../../_lib/http.ts';
+import { CrmLeadUpdateSchema, CrmNoteCreateSchema, PublicContactSchema } from '../../_lib/schemas.ts';
 import type { ApiContext } from '../../_lib/types.ts';
 
 export async function handleCrmRoutes(ctx: ApiContext): Promise<Response | null> {
@@ -50,10 +56,13 @@ export async function handleCrmRoutes(ctx: ApiContext): Promise<Response | null>
         phone: parsed.data.phone || '',
         businessName: parsed.data.businessName || '',
         category: parsed.data.category || 'General Inquiry',
-        message: parsed.data.message,
+        city: parsed.data.city || '',
+        googleBusinessUrl: parsed.data.googleBusinessUrl || '',
+        message: parsed.data.message || '',
         status: 'NEW',
         source: url.pathname,
-        createdAt: nowIso
+        createdAt: nowIso,
+        updatedAt: nowIso
       }
     }).catch((err: unknown) => {
       console.warn('[crm] non-fatal lead save error:', err instanceof Error ? err.message : 'unknown');
@@ -67,6 +76,163 @@ export async function handleCrmRoutes(ctx: ApiContext): Promise<Response | null>
       },
       201
     );
+  }
+
+  // Admin CRM Lead Management Routes (Super Admin protected)
+  if (url.pathname.startsWith('/api/crm/')) {
+    const adminErr = await requireSuperAdmin(ctx);
+    if (adminErr) return adminErr;
+
+    if (url.pathname === '/api/crm/leads' && request.method === 'GET') {
+      try {
+        const leads = await runFirestoreQuery({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionId: 'crm_leads',
+          limit: 200,
+          authHeader: ctx.authHeader
+        });
+        return jsonResponse({ leads });
+      } catch (err: unknown) {
+        console.warn('[crm] leads query unavailable:', err instanceof Error ? err.message : 'unknown');
+        return jsonResponse({ leads: [] });
+      }
+    }
+
+    const leadConvertMatch = url.pathname.match(/^\/api\/crm\/leads\/([^/]+)\/convert$/);
+    if (leadConvertMatch && request.method === 'POST') {
+      const leadId = decodeURIComponent(leadConvertMatch[1]).trim();
+      try {
+        const existing = await getFirestoreDoc({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionPath: 'crm_leads',
+          docId: leadId,
+          authHeader: ctx.authHeader
+        });
+        if (!existing) {
+          return errorResponse('LEAD_NOT_FOUND', 'Inquiry lead not found.', 404);
+        }
+        const nowIso = new Date().toISOString();
+        await patchFirestoreDoc({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionPath: 'crm_leads',
+          docId: leadId,
+          data: { status: 'CONVERTED', updatedAt: nowIso },
+          authHeader: ctx.authHeader
+        });
+        return jsonResponse({ success: true, leadId, status: 'CONVERTED' });
+      } catch (err: unknown) {
+        return errorResponse(
+          'CRM_CONVERT_FAILED',
+          err instanceof Error ? err.message : 'Unable to convert lead.',
+          502
+        );
+      }
+    }
+
+    const leadMatch = url.pathname.match(/^\/api\/crm\/leads\/([^/]+)$/);
+    if (leadMatch && request.method === 'GET') {
+      const leadId = decodeURIComponent(leadMatch[1]).trim();
+      try {
+        const [lead, notes] = await Promise.all([
+          getFirestoreDoc({
+            projectId: ctx.projectId,
+            apiKey: ctx.apiKey,
+            collectionPath: 'crm_leads',
+            docId: leadId,
+            authHeader: ctx.authHeader
+          }),
+          runFirestoreQuery({
+            projectId: ctx.projectId,
+            apiKey: ctx.apiKey,
+            collectionId: 'crm_notes',
+            field: 'leadId',
+            value: leadId,
+            limit: 50,
+            authHeader: ctx.authHeader
+          }).catch(() => [])
+        ]);
+        if (!lead) {
+          return errorResponse('LEAD_NOT_FOUND', 'Inquiry lead not found.', 404);
+        }
+        return jsonResponse({ lead, notes });
+      } catch (err: unknown) {
+        return errorResponse(
+          'CRM_FETCH_FAILED',
+          err instanceof Error ? err.message : 'Unable to load lead details.',
+          502
+        );
+      }
+    }
+
+    if (leadMatch && (request.method === 'PATCH' || request.method === 'PUT')) {
+      const leadId = decodeURIComponent(leadMatch[1]).trim();
+      const parsed = await parseValidatedBody(request, CrmLeadUpdateSchema);
+      if (!parsed.ok) return parsed.response;
+
+      try {
+        const existing = await getFirestoreDoc({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionPath: 'crm_leads',
+          docId: leadId,
+          authHeader: ctx.authHeader
+        });
+        if (!existing) {
+          return errorResponse('LEAD_NOT_FOUND', 'Inquiry lead not found.', 404);
+        }
+        const updateData = { ...parsed.data, updatedAt: new Date().toISOString() };
+        await patchFirestoreDoc({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionPath: 'crm_leads',
+          docId: leadId,
+          data: updateData,
+          authHeader: ctx.authHeader
+        });
+        return jsonResponse({ success: true, lead: { ...existing, ...updateData } });
+      } catch (err: unknown) {
+        return errorResponse(
+          'CRM_UPDATE_FAILED',
+          err instanceof Error ? err.message : 'Unable to update lead.',
+          502
+        );
+      }
+    }
+
+    if (url.pathname === '/api/crm/notes' && request.method === 'POST') {
+      const parsed = await parseValidatedBody(request, CrmNoteCreateSchema);
+      if (!parsed.ok) return parsed.response;
+
+      const noteId = `note_${crypto.randomUUID().replace(/-/g, '').substring(0, 12)}`;
+      const note = {
+        id: noteId,
+        leadId: parsed.data.leadId,
+        text: parsed.data.text,
+        authorUid: ctx.authUser!.uid,
+        authorEmail: ctx.authUser!.email || '',
+        createdAt: new Date().toISOString()
+      };
+      try {
+        await createFirestoreDoc({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionPath: 'crm_notes',
+          docId: noteId,
+          data: note,
+          authHeader: ctx.authHeader
+        });
+        return jsonResponse({ success: true, note }, 201);
+      } catch (err: unknown) {
+        return errorResponse(
+          'CRM_NOTE_FAILED',
+          err instanceof Error ? err.message : 'Unable to add note.',
+          502
+        );
+      }
+    }
   }
 
   return null;
