@@ -1,5 +1,7 @@
 import { requireSuperAdmin } from '../../_lib/auth.ts';
+import { getFirebaseAdminAuthHeader } from '../../_lib/firebase-admin.ts';
 import {
+  createFirestoreDoc,
   getFirestoreDoc,
   patchFirestoreDoc,
   runFirestoreQuery
@@ -29,6 +31,41 @@ async function safeQueryCollection(
   } catch (err: unknown) {
     console.warn(`[admin] collection query "${collectionId}" unavailable:`, err instanceof Error ? err.message : 'unknown');
     return [];
+  }
+}
+
+async function recordAdminAudit(
+  ctx: ApiContext,
+  action: string,
+  targetCollection: string,
+  targetId: string,
+  metadata: Record<string, unknown> = {}
+): Promise<void> {
+  try {
+    const adminHeader = await getFirebaseAdminAuthHeader({
+      clientEmail: ctx.env.FIREBASE_CLIENT_EMAIL,
+      privateKey: ctx.env.FIREBASE_PRIVATE_KEY
+    });
+    const logId = `audit_${Date.now()}_${crypto.randomUUID().replace(/-/g, '').substring(0, 8)}`;
+    await createFirestoreDoc({
+      projectId: ctx.projectId,
+      apiKey: ctx.apiKey,
+      collectionPath: 'audit_logs',
+      docId: logId,
+      data: {
+        id: logId,
+        action,
+        actorUid: ctx.authUser?.uid || '',
+        actorEmail: ctx.authUser?.email || '',
+        targetCollection,
+        targetId,
+        metadata: JSON.stringify(metadata),
+        createdAt: new Date().toISOString()
+      },
+      authHeader: adminHeader || ctx.authHeader
+    });
+  } catch (err: unknown) {
+    console.warn('[admin] audit_logs write skipped:', err instanceof Error ? err.message : 'unknown');
   }
 }
 
@@ -160,6 +197,9 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
         },
         authHeader: ctx.authHeader
       });
+      await recordAdminAudit(ctx, `CLIENT_${newStatus}`, 'owners', clientId, {
+        reason: parsed.data.reason || ''
+      });
       return jsonResponse({ success: true, clientId, status: newStatus });
     } catch (err: unknown) {
       return errorResponse(
@@ -207,6 +247,9 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
           updatedAt: new Date().toISOString()
         },
         authHeader: ctx.authHeader
+      });
+      await recordAdminAudit(ctx, `BUSINESS_${newStatus}`, 'businesses', bizId, {
+        reason: parsed.data.reason || ''
       });
       return jsonResponse({ success: true, businessId: bizId, status: newStatus });
     } catch (err: unknown) {
@@ -273,6 +316,7 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
         data: { ...parsed.data, updatedAt: new Date().toISOString() },
         authHeader: ctx.authHeader
       });
+      await recordAdminAudit(ctx, 'DYNAMIC_QR_UPDATED', 'qr_codes', qrId, parsed.data);
       return jsonResponse({ success: true, qrId, updated: parsed.data });
     } catch (err: unknown) {
       return errorResponse(
@@ -291,7 +335,7 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
     request.method === 'GET'
   ) {
     const configured = Boolean(env.GEMINI_API_KEY);
-    const model = env.GEMINI_MODEL || 'gemini-1.5-flash';
+    const model = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
     return jsonResponse({
       configured,
       provider: 'GEMINI',
@@ -328,7 +372,7 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
     if (request.method === 'GET') {
       return jsonResponse({
         settings: {
-          aiModel: env.GEMINI_MODEL || 'gemini-1.5-flash',
+          aiModel: env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
           hasApiKey: Boolean(env.GEMINI_API_KEY),
           activeGateway: 'CASHFREE',
           monthlyPrice: 1800,
@@ -339,10 +383,13 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
     if (request.method === 'POST' || request.method === 'PUT') {
       const parsed = await parseValidatedBody(request, AdminSystemUpdateSchema);
       if (!parsed.ok) return parsed.response;
+      await recordAdminAudit(ctx, 'SYSTEM_SETTINGS_UPDATED', 'system_settings', 'global', {
+        aiModel: parsed.data.aiModel || env.GEMINI_MODEL || 'gemini-3.5-flash-lite'
+      });
       return jsonResponse({
         success: true,
         settings: {
-          aiModel: parsed.data.aiModel || env.GEMINI_MODEL || 'gemini-1.5-flash',
+          aiModel: parsed.data.aiModel || env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
           hasApiKey: Boolean(env.GEMINI_API_KEY),
           monthlyPrice: parsed.data.monthlyPrice ?? 1800,
           yearlyPrice: parsed.data.yearlyPrice ?? 2999
