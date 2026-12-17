@@ -54,13 +54,13 @@ export const BusinessProfilePage: React.FC = () => {
 
   useEffect(() => {
     loadBusiness();
-  }, []);
+  }, [activeBusiness?.id]);
 
   const loadBusiness = async () => {
     try {
       setLoading(true);
       setError(null);
-      const b = await freshTestApi.getBusiness();
+      const b = await freshTestApi.getBusiness(activeBusiness?.id);
       if (b) {
         setBusinessName(b.businessName || '');
         let loadedCat = b.mainCategory || b.category || 'photography_videography';
@@ -142,6 +142,8 @@ export const BusinessProfilePage: React.FC = () => {
       setSaving(true);
       setError(null);
       await freshTestApi.saveBusiness({
+        id: activeBusiness?.id,
+        shopId: activeBusiness?.id,
         businessName: businessName.trim(),
         category,
         mainCategory: category,

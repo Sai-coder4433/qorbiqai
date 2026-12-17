@@ -17,6 +17,7 @@ import {
   CheckCircle2
 } from 'lucide-react';
 import { useBusiness } from '../../lib/business-context.tsx';
+import { freshTestApi, AnalyticsData } from '../../lib/fresh-test-api.ts';
 
 interface ActivityItem {
   id: string;
@@ -36,95 +37,58 @@ export const CustomerActivityPage: React.FC = () => {
   const { activeBusiness } = useBusiness();
   const [filter, setFilter] = useState<string>('ALL');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
   const [activities, setActivities] = useState<ActivityItem[]>([]);
 
-  // Load activities or seed initial high-conversion interaction stream
   useEffect(() => {
     loadActivities();
-  }, [activeBusiness]);
+  }, [activeBusiness?.id]);
 
-  const loadActivities = () => {
-    setLoading(true);
-    const now = Date.now();
-    const bizName = activeBusiness?.businessName || 'spiral katta';
-
-    const sampleItems: ActivityItem[] = [
-      {
-        id: 'act_1',
-        type: 'GOOGLE_VISIT',
-        businessName: bizName,
-        device: 'Mobile',
-        os: 'Android',
-        browser: 'Chrome Mobile',
-        language: 'Marathi (मराठी)',
-        rating: 5,
-        topics: ['Service & Hospitality', 'Product Quality & Taste'],
-        timestamp: new Date(now - 1000 * 60 * 3).toISOString(),
-        location: 'Pune, Maharashtra'
-      },
-      {
-        id: 'act_2',
-        type: 'REVIEW_COPIED',
-        businessName: bizName,
-        device: 'Mobile',
-        os: 'Android',
-        browser: 'Chrome Mobile',
-        language: 'Marathi (मराठी)',
-        rating: 5,
-        topics: ['Product Quality & Taste', 'Cleanliness & Ambience'],
-        timestamp: new Date(now - 1000 * 60 * 4).toISOString(),
-        location: 'Pune, Maharashtra'
-      },
-      {
-        id: 'act_3',
-        type: 'AI_DRAFT',
-        businessName: bizName,
-        device: 'Mobile',
-        os: 'iOS',
-        browser: 'Mobile Safari',
-        language: 'English',
-        rating: 5,
-        topics: ['Customer Service', 'Value for Money'],
-        timestamp: new Date(now - 1000 * 60 * 18).toISOString(),
-        location: 'Pune, Maharashtra'
-      },
-      {
-        id: 'act_4',
-        type: 'NFC_TAP',
-        businessName: bizName,
-        device: 'Mobile',
-        os: 'iOS',
-        browser: 'Mobile Safari',
-        timestamp: new Date(now - 1000 * 60 * 20).toISOString(),
-        location: 'Pune, Maharashtra'
-      },
-      {
-        id: 'act_5',
-        type: 'QR_SCAN',
-        businessName: bizName,
-        device: 'Mobile',
-        os: 'Android',
-        browser: 'Chrome Mobile',
-        timestamp: new Date(now - 1000 * 60 * 45).toISOString(),
-        location: 'Pune, Maharashtra'
-      },
-      {
-        id: 'act_6',
-        type: 'GOOGLE_VISIT',
-        businessName: bizName,
-        device: 'Mobile',
-        os: 'Android',
-        browser: 'Chrome Mobile',
-        language: 'Hindi (हिंदी)',
-        rating: 5,
-        topics: ['Customer Service & Hospitality'],
-        timestamp: new Date(now - 1000 * 60 * 95).toISOString(),
-        location: 'Pune, Maharashtra'
-      }
-    ];
-
-    setActivities(sampleItems);
-    setLoading(false);
+  const loadActivities = async () => {
+    if (!activeBusiness?.id) {
+      setActivities([]);
+      setAnalytics(null);
+      return;
+    }
+    try {
+      setLoading(true);
+      setError(null);
+      const data = await freshTestApi.getAnalytics(30, activeBusiness.id);
+      setAnalytics(data);
+      const bizName = activeBusiness.businessName || 'Your Shop';
+      const mapped: ActivityItem[] = (data.recentActivity || []).map((ev: Record<string, unknown>, idx: number) => {
+        const rawType = String(ev.eventType || ev.type || 'QR_SCAN').toUpperCase();
+        const type: ActivityItem['type'] =
+          rawType.includes('GOOGLE')
+            ? 'GOOGLE_VISIT'
+            : rawType.includes('COPY')
+            ? 'REVIEW_COPIED'
+            : rawType.includes('AI') || rawType.includes('DRAFT')
+            ? 'AI_DRAFT'
+            : rawType.includes('NFC')
+            ? 'NFC_TAP'
+            : 'QR_SCAN';
+        return {
+          id: String(ev.id || `act_${idx}`),
+          type,
+          businessName: bizName,
+          device: String(ev.device || 'Mobile'),
+          os: String(ev.os || 'Browser'),
+          browser: String(ev.browser || 'Web'),
+          language: typeof ev.language === 'string' ? ev.language : undefined,
+          rating: typeof ev.rating === 'number' ? ev.rating : undefined,
+          topics: Array.isArray(ev.topics) ? (ev.topics as string[]) : undefined,
+          timestamp: String(ev.createdAt || ev.timestamp || new Date().toISOString()),
+          location: activeBusiness.city ? `${activeBusiness.city}, ${activeBusiness.state || ''}`.replace(/,\s*$/, '') : undefined
+        };
+      });
+      setActivities(mapped);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Unable to load customer activity stream.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const filteredItems = activities.filter(item => {
@@ -231,35 +195,51 @@ export const CustomerActivityPage: React.FC = () => {
         </div>
       </div>
 
+      {error && (
+        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center justify-between gap-3">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={loadActivities}
+            className="px-3 py-1 bg-rose-600 text-white rounded-lg cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* Metric Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-1">
-          <div className="text-xs font-bold uppercase tracking-wider text-slate-500">Total Interactions</div>
-          <div className="text-2xl font-black text-slate-900">128</div>
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-500">Total QR Scans</div>
+          <div className="text-2xl font-black text-slate-900">{analytics?.totalScans ?? 0}</div>
           <div className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1">
-            <span>+18% this week</span>
+            <span>Last 30 days ({analytics?.scansToday ?? 0} today)</span>
           </div>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-1">
           <div className="text-xs font-bold uppercase tracking-wider text-slate-500">AI Drafts Created</div>
-          <div className="text-2xl font-black text-purple-600">94</div>
-          <div className="text-[11px] text-slate-500">73.4% conversion rate</div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-1">
-          <div className="text-xs font-bold uppercase tracking-wider text-slate-500">Top Language</div>
-          <div className="text-2xl font-black text-blue-600">Marathi</div>
-          <div className="text-[11px] text-slate-500">मराठी 62% · English 28%</div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-1">
-          <div className="text-xs font-bold uppercase tracking-wider text-slate-500">Customer Intent</div>
-          <div className="text-2xl font-black text-amber-500 flex items-center gap-1">
-            <span>5.0</span>
-            <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
+          <div className="text-2xl font-black text-purple-600">{analytics?.eventsBreakdown?.aiDraftsGenerated ?? 0}</div>
+          <div className="text-[11px] text-slate-500">
+            {analytics?.totalScans
+              ? `${Math.round(((analytics.eventsBreakdown?.aiDraftsGenerated ?? 0) / analytics.totalScans) * 100)}% of scans`
+              : '0% of scans'}
           </div>
-          <div className="text-[11px] text-slate-500">100% 5-Star satisfaction</div>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-1">
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-500">Review Link Clicks</div>
+          <div className="text-2xl font-black text-blue-600">{analytics?.eventsBreakdown?.googleReviewClicks ?? 0}</div>
+          <div className="text-[11px] text-slate-500">
+            {analytics?.eventsBreakdown?.reviewsCopied ?? 0} copied to clipboard
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-1">
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-500">Stream Events</div>
+          <div className="text-2xl font-black text-amber-600">{activities.length}</div>
+          <div className="text-[11px] text-slate-500">Verified Firestore telemetry</div>
         </div>
       </div>
 
@@ -300,7 +280,12 @@ export const CustomerActivityPage: React.FC = () => {
         </div>
 
         <div className="divide-y divide-slate-100">
-          {filteredItems.map(item => (
+          {filteredItems.length === 0 ? (
+            <div className="py-12 px-6 text-center text-xs text-slate-500">
+              No recorded interactions yet for this filter. Real customer scans and link clicks will appear here.
+            </div>
+          ) : (
+            filteredItems.map(item => (
             <div key={item.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors">
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2">
@@ -349,7 +334,8 @@ export const CustomerActivityPage: React.FC = () => {
                 </div>
               </div>
             </div>
-          ))}
+            ))
+          )}
         </div>
       </div>
     </div>

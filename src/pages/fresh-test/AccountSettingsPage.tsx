@@ -13,11 +13,15 @@ import {
   AlertCircle,
   ArrowRight
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../lib/auth-context.tsx';
+import { useBusiness } from '../../lib/business-context.tsx';
 import { freshTestApi, SubscriptionData, PlanDefinition } from '../../lib/fresh-test-api.ts';
 
 export const AccountSettingsPage: React.FC = () => {
+  const navigate = useNavigate();
   const { user } = useAuth();
+  const { activeBusiness } = useBusiness();
   const [subData, setSubData] = useState<{ subscription: SubscriptionData; plan: PlanDefinition } | null>(null);
   const [allPlans, setAllPlans] = useState<PlanDefinition[]>([]);
   const [loadingSub, setLoadingSub] = useState(true);
@@ -34,31 +38,39 @@ export const AccountSettingsPage: React.FC = () => {
       setLoadingSub(true);
       const [sub, plansRes] = await Promise.all([
         freshTestApi.getSubscription().catch(() => null),
-        freshTestApi.getPlans().catch(() => null)
+        freshTestApi.getOfficialPlans().catch(() => null)
       ]);
       if (sub) setSubData(sub);
-      if (plansRes && plansRes.mainPlan) setAllPlans([plansRes.mainPlan]);
-    } catch (e: any) {
-      console.warn('Subscription fetch:', e.message);
+      if (plansRes && Array.isArray(plansRes.plans)) {
+        setAllPlans(
+          plansRes.plans.map((p) => ({
+            id: p.id,
+            name: p.name,
+            tagline: p.tagline,
+            description: p.description,
+            currency: p.currency || 'INR',
+            priceMonthly: p.price,
+            maxQrCodes: 5,
+            maxAiMonthly: 1000,
+            maxBusinesses: 1,
+            features: p.features,
+            badge: p.durationDays === 365 ? 'Save ₹601' : undefined
+          }))
+        );
+      }
+    } catch (e: unknown) {
+      console.warn('Subscription fetch:', e instanceof Error ? e.message : 'unknown');
     } finally {
       setLoadingSub(false);
     }
   };
 
-  const handleUpgrade = async (planId: string) => {
+  const handleUpgrade = (planId: string) => {
     setUpgradeError(null);
     setUpgradeSuccess(null);
     setUpgradingPlan(planId);
-    try {
-      const res = await freshTestApi.upgradeSubscription(planId);
-      setSubData(res);
-      setUpgradeSuccess(`🎉 Successfully switched to ${res.plan.name} plan (Testing Mode)!`);
-      setTimeout(() => setUpgradeSuccess(null), 4000);
-    } catch (e: any) {
-      setUpgradeError(e.message || 'Upgrade failed');
-    } finally {
-      setUpgradingPlan(null);
-    }
+    const shopParam = activeBusiness?.id ? `shopId=${encodeURIComponent(activeBusiness.id)}&` : '';
+    navigate(`/app/pricing?${shopParam}planId=${encodeURIComponent(planId)}`);
   };
 
   const currentPlan = subData?.plan;
@@ -183,8 +195,8 @@ export const AccountSettingsPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-800 leading-tight">
-            <strong>Testing Mode Active:</strong> Online payments are in simulated mode. Upgrades are verified server-side without real credit card charges.
+          <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-[11px] text-blue-800 leading-tight">
+            <strong>One-Time Cashfree Protection:</strong> All Qorbiq AI plans are strictly one-time manual renewals verified server-side.
           </div>
         </div>
       </div>
@@ -263,7 +275,7 @@ export const AccountSettingsPage: React.FC = () => {
                       disabled={upgradingPlan === plan.id}
                       className="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl cursor-pointer disabled:opacity-50 transition-colors shadow-xs"
                     >
-                      {upgradingPlan === plan.id ? 'Switching...' : 'Switch Plan (Test Mode)'}
+                      {upgradingPlan === plan.id ? 'Opening Checkout...' : 'Proceed to Cashfree Checkout'}
                     </button>
                   )}
                 </div>

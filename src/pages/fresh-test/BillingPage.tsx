@@ -19,6 +19,7 @@ import { useAuth } from '../../lib/auth-context.tsx';
 import { useBusiness } from '../../lib/business-context.tsx';
 import { freshTestApi, SubscriptionData, QorbiqPlanItem } from '../../lib/fresh-test-api.ts';
 import { openCashfreeCheckout } from '../../lib/cashfree.ts';
+import { buildInvoicePdfData, downloadInvoicePdf, openInvoicePdfForPrint } from '../../lib/invoice-pdf.ts';
 
 // Official Plans Configuration
 const OFFICIAL_RENEWAL_PLANS: Record<'qorbiq_6_months' | 'qorbiq_12_months', QorbiqPlanItem> = {
@@ -118,6 +119,8 @@ export const BillingPage: React.FC = () => {
         planId: confirmingPlan.id,
         amount: confirmingPlan.price,
         durationDays: confirmingPlan.durationDays,
+        shopId: activeBusiness?.id,
+        businessId: activeBusiness?.id,
         gateway: 'CASHFREE',
         billingModel: 'ONE_TIME',
         autoRenew: false
@@ -475,26 +478,38 @@ export const BillingPage: React.FC = () => {
                     </td>
                     <td className="py-3 px-3 text-right">
                       <div className="flex items-center justify-end gap-1.5">
-                        <a
-                          href={`/api/invoices/${inv.id}/pdf`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openInvoicePdfForPrint(
+                              buildInvoicePdfData(inv as Record<string, unknown>, {
+                                name: user?.displayName || undefined,
+                                email: user?.email || undefined
+                              })
+                            )
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
                           title="Print / View Invoice"
                         >
                           <Printer className="w-3.5 h-3.5" />
                           <span>Print</span>
-                        </a>
-                        <a
-                          href={`/api/invoices/${inv.id}/pdf?download=1`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition-colors"
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadInvoicePdf(
+                              buildInvoicePdfData(inv as Record<string, unknown>, {
+                                name: user?.displayName || undefined,
+                                email: user?.email || undefined
+                              })
+                            )
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition-colors cursor-pointer"
                           title="Download Verified Tax PDF"
                         >
                           <Download className="w-3.5 h-3.5" />
                           <span>Download PDF</span>
-                        </a>
+                        </button>
                       </div>
                     </td>
                   </tr>

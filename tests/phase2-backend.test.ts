@@ -140,6 +140,86 @@ async function runPhase2Tests() {
         return new Response(JSON.stringify({ error: 'Simulated CRM outage' }), { status: 503 });
       }
 
+      if (urlStr.includes('/documents/owners/owner_a_uid') && (!init?.method || init.method === 'GET')) {
+        return new Response(
+          JSON.stringify({
+            name: 'projects/localos-ai-prod-saas/databases/(default)/documents/owners/owner_a_uid',
+            fields: {
+              uid: { stringValue: 'owner_a_uid' },
+              fullName: { stringValue: 'Owner A' },
+              email: { stringValue: 'ownerA@qorbiqai.com' },
+              accountStatus: { stringValue: 'ACTIVE' }
+            }
+          }),
+          { status: 200 }
+        );
+      }
+
+      if (urlStr.includes('/documents/qr_codes/code_test_a') && (!init?.method || init.method === 'GET')) {
+        return new Response(
+          JSON.stringify({
+            name: 'projects/localos-ai-prod-saas/databases/(default)/documents/qr_codes/code_test_a',
+            fields: {
+              id: { stringValue: 'code_test_a' },
+              ownerUid: { stringValue: 'owner_a_uid' },
+              businessId: { stringValue: 'shop_owned_by_a' },
+              uniqueCode: { stringValue: 'code_test_a' },
+              status: { stringValue: 'ACTIVE' }
+            }
+          }),
+          { status: 200 }
+        );
+      }
+
+      if (urlStr.includes('/documents/payments/pay_1') && (!init?.method || init.method === 'GET')) {
+        return new Response(
+          JSON.stringify({
+            name: 'projects/localos-ai-prod-saas/databases/(default)/documents/payments/pay_1',
+            fields: {
+              id: { stringValue: 'pay_1' },
+              status: { stringValue: 'PAID' },
+              amount: { integerValue: '1800' },
+              invoiceId: { stringValue: 'inv_1' }
+            }
+          }),
+          { status: 200 }
+        );
+      }
+
+      if (urlStr.includes('/documents/invoices/inv_1') && (!init?.method || init.method === 'GET')) {
+        return new Response(
+          JSON.stringify({
+            name: 'projects/localos-ai-prod-saas/databases/(default)/documents/invoices/inv_1',
+            fields: {
+              id: { stringValue: 'inv_1' },
+              invoiceNumber: { stringValue: 'QOR-2026-001' },
+              status: { stringValue: 'PAID' },
+              amount: { integerValue: '1800' }
+            }
+          }),
+          { status: 200 }
+        );
+      }
+
+      if (urlStr.includes('/documents/crm_leads/lead_1') && (!init?.method || init.method === 'GET')) {
+        return new Response(
+          JSON.stringify({
+            name: 'projects/localos-ai-prod-saas/databases/(default)/documents/crm_leads/lead_1',
+            fields: {
+              id: { stringValue: 'lead_1' },
+              name: { stringValue: 'Test Lead' },
+              email: { stringValue: 'lead@qorbiqai.com' },
+              status: { stringValue: 'NEW' }
+            }
+          }),
+          { status: 200 }
+        );
+      }
+
+      if (init?.method === 'DELETE') {
+        return new Response(JSON.stringify({}), { status: 200 });
+      }
+
       if (urlStr.includes('/documents/public_qr_configs/code_test_a')) {
         return new Response(
           JSON.stringify({
@@ -228,18 +308,42 @@ async function runPhase2Tests() {
       { method: 'GET', path: '/api/subscriptions', token: ownerAToken },
       { method: 'GET', path: '/api/invoices', token: ownerAToken },
       { method: 'GET', path: '/api/ai/review-history?businessId=shop_owned_by_a', token: ownerAToken },
+      { method: 'GET', path: '/api/plans/reviewflow_unlimited' },
+      { method: 'POST', path: '/api/ai/detect-category', token: ownerAToken, body: { description: 'Popular vegetarian restaurant and cafe in Pune' } },
+      { method: 'POST', path: '/api/ai/suggest-custom-fields', token: ownerAToken, body: { businessName: 'Owner A Cafe', category: 'restaurant', description: 'Fresh coffee' } },
+      { method: 'POST', path: '/api/business/test-google-url', token: ownerAToken, body: { url: 'https://g.page/r/testA/review' } },
+      { method: 'DELETE', path: '/api/qr-codes/code_test_a', token: ownerAToken },
       { method: 'GET', path: '/api/admin/overview', token: superAdminToken },
       { method: 'GET', path: '/api/admin/clients', token: superAdminToken },
+      { method: 'GET', path: '/api/admin/clients/owner_a_uid', token: superAdminToken },
+      { method: 'POST', path: '/api/admin/clients/owner_a_uid/limits', token: superAdminToken, body: { maxAiMonthly: 1000, maxQrCodes: 5 } },
+      { method: 'POST', path: '/api/admin/clients/owner_a_uid/reactivate', token: superAdminToken, body: { reason: 'Verified owner' } },
       { method: 'GET', path: '/api/admin/businesses', token: superAdminToken },
+      { method: 'POST', path: '/api/admin/businesses/shop_owned_by_a/reactivate', token: superAdminToken, body: { reason: 'Verified shop' } },
       { method: 'GET', path: '/api/admin/subscriptions', token: superAdminToken },
       { method: 'GET', path: '/api/admin/payments', token: superAdminToken },
+      { method: 'POST', path: '/api/admin/payments/pay_1/refund', token: superAdminToken, body: { reason: 'Duplicate charge' } },
       { method: 'GET', path: '/api/admin/invoices', token: superAdminToken },
+      { method: 'GET', path: '/api/admin/invoices/inv_1', token: superAdminToken },
+      { method: 'POST', path: '/api/admin/invoices/inv_1/status', token: superAdminToken, body: { status: 'PAID', reason: 'Confirmed' } },
       { method: 'GET', path: '/api/admin/plans', token: superAdminToken },
+      { method: 'PUT', path: '/api/admin/plans', token: superAdminToken, body: { name: 'Qorbiq AI', monthlyPrice: 1800, yearlyPrice: 2999 } },
       { method: 'GET', path: '/api/admin/dynamic-qr', token: superAdminToken },
+      { method: 'POST', path: '/api/admin/dynamic-qr', token: superAdminToken, body: { businessId: 'shop_owned_by_a', description: 'Billing Desk' } },
+      { method: 'GET', path: '/api/admin/dynamic-qr/code_test_a/analytics', token: superAdminToken },
+      { method: 'DELETE', path: '/api/admin/dynamic-qr/code_test_a', token: superAdminToken },
       { method: 'GET', path: '/api/admin/ai/observability', token: superAdminToken },
+      { method: 'POST', path: '/api/admin/test-gemini', token: superAdminToken, body: {} },
       { method: 'GET', path: '/api/admin/audit-logs', token: superAdminToken },
       { method: 'GET', path: '/api/admin/system', token: superAdminToken },
+      { method: 'PATCH', path: '/api/admin/system', token: superAdminToken, body: { monthlyPrice: 1800, yearlyPrice: 2999 } },
+      { method: 'POST', path: '/api/admin/firebase-sync', token: superAdminToken, body: { mode: 'push' } },
       { method: 'GET', path: '/api/admin/leads', token: superAdminToken },
+      { method: 'GET', path: '/api/crm/leads', token: superAdminToken },
+      { method: 'GET', path: '/api/crm/leads/lead_1', token: superAdminToken },
+      { method: 'PATCH', path: '/api/crm/leads/lead_1', token: superAdminToken, body: { status: 'CONTACTED' } },
+      { method: 'POST', path: '/api/crm/leads/lead_1/convert', token: superAdminToken, body: {} },
+      { method: 'POST', path: '/api/crm/notes', token: superAdminToken, body: { leadId: 'lead_1', text: 'Called merchant' } },
       { method: 'GET', path: '/api/admin/compliance-settings', token: superAdminToken },
       { method: 'GET', path: '/api/admin/cashfree-readiness-checklist', token: superAdminToken }
     ];
@@ -386,6 +490,36 @@ async function runPhase2Tests() {
     await test('Fault Isolation 4: functions/r/[[catchall]].ts has ZERO imports from functions/api/ (standalone deployable path)', () => {
       const qrWorker = fs.readFileSync(path.join(ROOT, 'functions/r/[[catchall]].ts'), 'utf8');
       assert.equal(qrWorker.includes('../api/'), false, 'Customer QR worker must not depend on /api modules');
+    });
+
+    await test('Button & Auth Wiring Hygiene: zero legacy token/x-admin-auth headers or broken PDF href links in mounted UI', () => {
+      const checkFiles = [
+        'src/pages/super-admin/SuperAdminAiUsagePage.tsx',
+        'src/pages/super-admin/SuperAdminPlansPage.tsx',
+        'src/pages/super-admin/SuperAdminDynamicQrPage.tsx',
+        'src/pages/super-admin/SuperAdminPaymentsPage.tsx',
+        'src/pages/super-admin/SuperAdminInvoicesPage.tsx',
+        'src/pages/fresh-test/BillingPage.tsx',
+        'src/pages/fresh-test/HelpSupportPage.tsx',
+        'src/pages/fresh-test/AccountSettingsPage.tsx',
+        'src/pages/fresh-test/CustomerActivityPage.tsx',
+        'src/pages/fresh-test/ReviewPageManagePage.tsx'
+      ];
+      for (const rel of checkFiles) {
+        const content = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+        assert.equal(content.includes("localStorage.getItem('token')"), false, `${rel} still reads legacy token!`);
+        assert.equal(content.includes('x-admin-auth'), false, `${rel} still sends spoofed x-admin-auth!`);
+        assert.equal(content.includes('href={`/api/'), false, `${rel} still uses broken unauthenticated /api PDF href!`);
+      }
+      const qrPage = fs.readFileSync(path.join(ROOT, 'src/pages/super-admin/SuperAdminDynamicQrPage.tsx'), 'utf8');
+      assert.equal(qrPage.includes('reviewflow.ai'), false, 'SuperAdminDynamicQrPage must use qorbiqai.com, not reviewflow.ai');
+      const crmDeny = callApi('/api/crm/leads', {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${ownerAToken}` }
+      });
+      return crmDeny.then((r) => {
+        assert.equal(r.status, 403, 'Non-admin must get 403 on /api/crm/leads');
+      });
     });
   } finally {
     globalThis.fetch = originalFetch;

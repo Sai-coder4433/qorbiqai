@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../lib/auth-context.tsx';
 import { useBusiness } from '../../lib/business-context.tsx';
+import { freshTestApi } from '../../lib/fresh-test-api.ts';
 
 interface FaqItem {
   q: string;
@@ -54,17 +55,29 @@ export const HelpSupportPage: React.FC = () => {
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!subject.trim() || !message.trim()) return;
     setSubmitting(true);
-    // Submit support inquiry
-    setTimeout(() => {
-      setSubmitting(false);
+    setSubmitError(null);
+    try {
+      await freshTestApi.submitContactForm({
+        name: user?.displayName || 'Business Owner',
+        email: user?.email || 'owner@qorbiqai.com',
+        businessName: activeBusiness?.businessName || '',
+        category: subject.trim(),
+        message: message.trim()
+      });
       setSubmitted(true);
       setSubject('');
       setMessage('');
-    }, 800);
+    } catch (err: unknown) {
+      setSubmitError(err instanceof Error ? err.message : 'Unable to send support ticket. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -203,6 +216,11 @@ export const HelpSupportPage: React.FC = () => {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
+            {submitError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                {submitError}
+              </div>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Your Name</label>

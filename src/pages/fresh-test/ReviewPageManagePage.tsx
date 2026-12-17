@@ -19,8 +19,10 @@ export const ReviewPageManagePage: React.FC = () => {
   const { activeBusiness } = useBusiness();
 
   const [copiedLink, setCopiedLink] = useState(false);
-  const [directMode, setDirectMode] = useState(false);
   const [copiedDirect, setCopiedDirect] = useState(false);
+  const [copiedPreview, setCopiedPreview] = useState(false);
+
+  const previewDraftText = 'Delicious food and authentic flavors! Quick service, clean seating, and courteous staff.';
 
   const canonicalOrigin = typeof window !== 'undefined' && window.location.origin.includes('localhost')
     ? 'https://qorbiqai.com'
@@ -40,6 +42,12 @@ export const ReviewPageManagePage: React.FC = () => {
     await navigator.clipboard.writeText(directRedirectUrl);
     setCopiedDirect(true);
     setTimeout(() => setCopiedDirect(false), 2500);
+  };
+
+  const handleCopyPreview = async () => {
+    await navigator.clipboard.writeText(previewDraftText);
+    setCopiedPreview(true);
+    setTimeout(() => setCopiedPreview(false), 2000);
   };
 
   return (
@@ -186,7 +194,7 @@ export const ReviewPageManagePage: React.FC = () => {
                     <span>AI Review Draft Ready</span>
                   </span>
                   <p className="text-[10px] text-emerald-950 leading-relaxed font-medium">
-                    "Delicious misal pav and authentic flavors! Quick service, hygienic seating, and courteous staff. Highly recommended!"
+                    "{previewDraftText}"
                   </p>
                 </div>
               </div>
@@ -195,15 +203,16 @@ export const ReviewPageManagePage: React.FC = () => {
               <div className="space-y-2 pt-2">
                 <button
                   type="button"
-                  className="w-full py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold shadow-xs flex items-center justify-center gap-1.5"
+                  onClick={handleCopyPreview}
+                  className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                 >
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>Copy Review</span>
+                  {copiedPreview ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedPreview ? 'Copied Preview Draft!' : 'Copy Review'}</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => window.open(activeBusiness?.googleReviewUrl || publicReviewUrl, '_blank')}
-                  className="w-full py-2 bg-blue-600 text-white rounded-xl text-xs font-bold shadow-xs flex items-center justify-center gap-1.5"
+                  onClick={() => window.open(activeBusiness?.googleReviewUrl || publicReviewUrl, '_blank', 'noopener,noreferrer')}
+                  className="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   <span>Continue to Google Review</span>
