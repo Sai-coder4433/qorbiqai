@@ -12,13 +12,45 @@ interface Env {
   FIREBASE_API_KEY?: string;
 }
 
-type PagesFunction<T = any> = (context: {
+type PagesFunction<T = Env> = (context: {
   request: Request;
   env: T;
   params: Record<string, string | string[]>;
-  waitUntil: (promise: Promise<any>) => void;
+  waitUntil: (promise: Promise<unknown>) => void;
   next?: () => Promise<Response>;
 }) => Promise<Response>;
+
+function isValidGoogleReviewDestination(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === 'g.page' ||
+      host.endsWith('.g.page') ||
+      host === 'maps.app.goo.gl' ||
+      host === 'search.google.com' ||
+      host === 'www.google.com' ||
+      host === 'google.com' ||
+      host === 'maps.google.com' ||
+      host.endsWith('.google.com')
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function hashIpSha256(rawIp: string): Promise<string> {
+  const clean = rawIp.trim();
+  if (!clean) return '';
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(clean));
+  const bytes = new Uint8Array(digest);
+  let hex = '';
+  for (let i = 0; i < 8; i++) {
+    hex += bytes[i].toString(16).padStart(2, '0');
+  }
+  return hex;
+}
 
 const DEFAULT_FIREBASE_PROJECT = 'localos-ai-prod-saas';
 const DEFAULT_FIREBASE_API_KEY = 'AIzaSyAS99NZhb6Ia4fGZp-s5nrmxa7SHTLq7UQ';
@@ -44,19 +76,20 @@ function parseUserAgent(ua: string) {
   return { deviceType, browser, os };
 }
 
-function extractFieldValue(val: any): any {
+function extractFieldValue(val: unknown): unknown {
   if (!val || typeof val !== 'object') return val;
-  if ('stringValue' in val) return val.stringValue;
-  if ('integerValue' in val) return parseInt(val.integerValue, 10);
-  if ('booleanValue' in val) return val.booleanValue;
-  if ('timestampValue' in val) return val.timestampValue;
-  if ('nullValue' in val) return null;
+  const obj = val as Record<string, unknown>;
+  if ('stringValue' in obj) return obj.stringValue;
+  if ('integerValue' in obj) return parseInt(String(obj.integerValue), 10);
+  if ('booleanValue' in obj) return obj.booleanValue;
+  if ('timestampValue' in obj) return obj.timestampValue;
+  if ('nullValue' in obj) return null;
   return null;
 }
 
-function parseFirestoreDoc(doc: any): Record<string, any> {
+function parseFirestoreDoc(doc: { fields?: Record<string, unknown> } | null | undefined): Record<string, unknown> {
   const fields = doc?.fields || {};
-  const result: Record<string, any> = {};
+  const result: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(fields)) {
     result[key] = extractFieldValue(value);
   }
@@ -281,17 +314,39 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       });
 
       if (resp.ok) {
-        const docJson = await resp.json();
+        const docJson = (await resp.json()) as { fields?: Record<string, unknown> };
         const parsed = parseFirestoreDoc(docJson);
-        if (parsed.googleReviewUrl || parsed.destinationUrl) {
+        const rawDest =
+          typeof parsed.googleReviewUrl === 'string' && parsed.googleReviewUrl
+            ? parsed.googleReviewUrl
+            : typeof parsed.destinationUrl === 'string'
+            ? parsed.destinationUrl
+            : '';
+        if (rawDest) {
           record = {
-            businessId: parsed.businessId || parsed.id || candidate.id,
-            businessName: parsed.businessName || 'Business',
-            googleReviewUrl: parsed.googleReviewUrl || parsed.destinationUrl,
-            destinationUrl: parsed.googleReviewUrl || parsed.destinationUrl,
-            status: parsed.status || parsed.qrStatus || 'ACTIVE',
-            qrStatus: parsed.qrStatus || parsed.status || 'ACTIVE',
-            nfcStatus: parsed.nfcStatus || 'ACTIVE'
+            businessId:
+              typeof parsed.businessId === 'string' && parsed.businessId
+                ? parsed.businessId
+                : typeof parsed.id === 'string' && parsed.id
+                ? parsed.id
+                : candidate.id,
+            businessName:
+              typeof parsed.businessName === 'string' && parsed.businessName ? parsed.businessName : 'Business',
+            googleReviewUrl: rawDest,
+            destinationUrl: rawDest,
+            status:
+              typeof parsed.status === 'string' && parsed.status
+                ? parsed.status
+                : typeof parsed.qrStatus === 'string' && parsed.qrStatus
+                ? parsed.qrStatus
+                : 'ACTIVE',
+            qrStatus:
+              typeof parsed.qrStatus === 'string' && parsed.qrStatus
+                ? parsed.qrStatus
+                : typeof parsed.status === 'string' && parsed.status
+                ? parsed.status
+                : 'ACTIVE',
+            nfcStatus: typeof parsed.nfcStatus === 'string' && parsed.nfcStatus ? parsed.nfcStatus : 'ACTIVE'
           };
           break;
         }
@@ -349,11 +404,9 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     });
   }
 
-  // 6. Validate Destination URL
-  const destination = record.googleReviewUrl || record.destinationUrl || '';
-  const isValidDestination = destination && (destination.startsWith('https://') || destination.startsWith('http://'));
-
-  if (!isValidDestination) {
+  // 6. Validate Destination URL (Strict HTTPS Google Review domain allowlist — no open redirects)
+  const destination = (record.googleReviewUrl || record.destinationUrl || '').trim();
+  if (!destination) {
     return new Response(renderBrandedStatusPage({
       title: 'Stand Setup in Progress',
       badge: 'Setting Up',
@@ -364,20 +417,36 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       businessName: record.businessName
     }), {
       status: 200,
-      headers: { 'Content-Type': 'text/html; charset=utf-8' }
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY' }
     });
   }
 
-  // 7. Record Scan Telemetry Asynchronously
+  if (!isValidGoogleReviewDestination(destination)) {
+    return new Response(renderBrandedStatusPage({
+      title: 'Destination Blocked',
+      badge: 'Unverified URL',
+      badgeColor: 'rose',
+      iconSvg: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#f43f5e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+      heading: 'Invalid Review Destination',
+      subheading: 'For customer safety, QR redirects only allow verified HTTPS Google Review links.',
+      businessName: record.businessName
+    }), {
+      status: 400,
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY' }
+    });
+  }
+
+  // 7. Record Scan Telemetry Asynchronously (Privacy-preserving SHA-256 IP hash, never raw IP)
   const ua = request.headers.get('user-agent') || '';
   const { deviceType, browser, os } = parseUserAgent(ua);
-  const ip = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for') || '';
+  const rawIp = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for')?.split(',')[0] || '';
   const country = request.headers.get('cf-ipcountry') || '';
   const referer = request.headers.get('referer') || '';
 
   if (waitUntil) {
     waitUntil((async () => {
       try {
+        const ipHash = await hashIpSha256(rawIp);
         const logPayload = {
           fields: {
             qrCode: { stringValue: cleanCode },
@@ -387,7 +456,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
             deviceType: { stringValue: deviceType },
             browser: { stringValue: browser },
             os: { stringValue: os },
-            ip: { stringValue: ip },
+            ipHash: { stringValue: ipHash },
             country: { stringValue: country },
             referer: { stringValue: referer },
             userAgent: { stringValue: ua.substring(0, 500) },
@@ -400,8 +469,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(logPayload)
         });
-      } catch (err) {
-        // Analytics failures must never disrupt the visitor's redirect
+      } catch (err: unknown) {
+        console.warn('[qr-worker] telemetry skipped:', err instanceof Error ? err.message : 'unknown');
       }
     })());
   }
