@@ -491,23 +491,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   /**
-   * Super Admin Login
+   * Super Admin Login — authenticates via Firebase Auth & verifies SUPER_ADMIN custom claim on server
    */
   const loginSuperAdmin = async (adminEmail: string, pass: string): Promise<AuthUser> => {
     setError(null);
+    const cleanEmail = adminEmail.trim().toLowerCase();
+    if (!auth || !isFirebaseConfigured) {
+      const msg = 'Firebase Authentication is not configured.';
+      setError(msg);
+      throw new Error(msg);
+    }
+
     try {
-      const res = await freshTestApi.adminLogin(adminEmail.trim(), pass.trim());
-      if (res && res.success && res.user) {
+      const cred = await signInWithEmailAndPassword(auth, cleanEmail, pass);
+      const idToken = await cred.user.getIdToken(true);
+      const res = await freshTestApi.adminLogin(idToken);
+      if (res && res.success && res.user && res.user.role === 'SUPER_ADMIN') {
         const adminUser: AuthUser = {
           uid: res.user.uid,
-          email: res.user.email,
-          displayName: res.user.displayName || 'Super Admin',
+          email: res.user.email || cleanEmail,
+          displayName: res.user.displayName || cred.user.displayName || 'Super Admin',
           role: 'SUPER_ADMIN',
           organizationId: 'platform_master',
           status: 'active',
           language: 'en',
           timezone: 'UTC',
-          emailVerified: true,
+          emailVerified: cred.user.emailVerified,
           onboardingStatus: 'COMPLETED',
           onboardingCompletedAt: new Date().toISOString(),
           onboardingVersion: 1
@@ -520,11 +529,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
         return adminUser;
       }
-      throw new Error('Access Denied: Invalid administrator credentials or unauthorized account.');
-    } catch (err: any) {
-      const msg = err.message || 'Access Denied: Invalid administrator credentials.';
-      setError(msg);
-      throw new Error(msg);
+      await signOut(auth).catch((errOut: unknown) => {
+        console.warn('[auth] non-admin signOut note:', errOut instanceof Error ? errOut.message : 'unknown');
+      });
+      throw new Error('Access Denied: Your Firebase account does not have SUPER_ADMIN privileges.');
+    } catch (err: unknown) {
+      if (auth.currentUser && err instanceof Error && err.message.includes('Super Admin access is required')) {
+        await signOut(auth).catch((errOut: unknown) => {
+          console.warn('[auth] non-admin signOut note:', errOut instanceof Error ? errOut.message : 'unknown');
+        });
+      }
+      const formatted =
+        err && typeof err === 'object' && 'code' in err
+          ? formatFirebaseAuthError(err)
+          : err instanceof Error
+          ? err.message
+          : 'Access Denied: Invalid administrator credentials or missing SUPER_ADMIN role.';
+      setError(formatted);
+      throw new Error(formatted);
     }
   };
 

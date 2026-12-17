@@ -28,11 +28,12 @@ export const SuperAdminLoginPage: React.FC = () => {
 
       // Navigate to Super Admin overview
       navigate('/super-admin');
-    } catch (err: any) {
-      if (err.message?.includes('disabled') || err.message?.includes('suspended')) {
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Access Denied: Invalid administrator credentials.';
+      if (msg.includes('disabled') || msg.includes('suspended')) {
         setErrorMessage('Account disabled: This administrator account has been deactivated.');
       } else {
-        setErrorMessage('Access Denied: Invalid administrator credentials or incorrect password.');
+        setErrorMessage(msg);
       }
     } finally {
       setLoading(false);
@@ -48,7 +49,7 @@ export const SuperAdminLoginPage: React.FC = () => {
             <Lock className="w-7 h-7 text-blue-600" />
           </div>
           <div>
-            <h1 className="text-2xl font-black tracking-tight text-slate-900">ReviewFlow AI</h1>
+            <h1 className="text-2xl font-black tracking-tight text-slate-900">Qorbiq AI</h1>
             <p className="text-xs font-mono uppercase tracking-widest text-blue-600 mt-1 font-semibold">
               Super Admin Gateway
             </p>
@@ -124,7 +125,7 @@ export const SuperAdminLoginPage: React.FC = () => {
           {/* Security Notice */}
           <div className="pt-3 border-t border-slate-100 text-center">
             <span className="text-[11px] text-slate-400">
-              Protected by role-based server authorization.
+              Sign in with your Firebase Administrator email &amp; password (requires server <code>SUPER_ADMIN</code> custom claim).
             </span>
           </div>
         </div>

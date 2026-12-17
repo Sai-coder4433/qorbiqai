@@ -83,6 +83,7 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
   // POST /api/admin/login — verifies Firebase Super Admin token session
   if (url.pathname === '/api/admin/login' && request.method === 'POST') {
     return jsonResponse({
+      success: true,
       user: {
         uid: ctx.authUser!.uid,
         email: ctx.authUser!.email,
