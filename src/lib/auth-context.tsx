@@ -232,15 +232,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStorage.setItem('saas_auth_user', JSON.stringify(authUser));
     } catch {}
 
-    // Non-blocking sync to edge API
-    fetch('/api/auth/sync', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        uid: fbUser.uid,
-        email: cleanEmail,
-        displayName: authUser.displayName
-      })
+    // Non-blocking sync to edge API with verified Firebase ID token
+    fbUser.getIdToken().then(token => {
+      fetch('/api/auth/sync', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          uid: fbUser.uid,
+          email: cleanEmail,
+          displayName: authUser.displayName
+        })
+      }).catch(() => {});
     }).catch(() => {});
 
     return authUser;
@@ -509,7 +514,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
         setUser(adminUser);
         localStorage.setItem('saas_auth_user', JSON.stringify(adminUser));
-        syncUserProfileToFirestore(adminUser);
+        syncUserProfileToFirestore({
+          ...adminUser,
+          phone: adminUser.phone || undefined
+        });
         return adminUser;
       }
       throw new Error('Access Denied: Invalid administrator credentials or unauthorized account.');

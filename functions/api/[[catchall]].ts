@@ -7,6 +7,9 @@
  * internal Cloudflare headers to prevent proxy loops and Direct IP Access (Error 1003) issues.
  */
 
+import { verifyFirebaseBearerToken, VerifiedAuthUser } from './_lib/auth.ts';
+import { verifyCashfreeWebhookSignature } from './_lib/cashfree.ts';
+
 interface Env {
   BACKEND_SERVICE_URL?: string;
   APP_BASE_URL?: string;
@@ -227,6 +230,19 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     });
   };
 
+  const projectId = env.FIREBASE_PROJECT_ID || 'localos-ai-prod-saas';
+  const apiKey = env.FIREBASE_API_KEY || 'AIzaSyAS99NZhb6Ia4fGZp-s5nrmxa7SHTLq7UQ';
+
+  async function requireAuth(): Promise<{ user: VerifiedAuthUser } | { response: Response }> {
+    const authRes = await verifyFirebaseBearerToken(request, projectId);
+    if (!authRes.ok || !authRes.user) {
+      return {
+        response: jsonResponse({ error: authRes.error || 'Unauthorized' }, authRes.status || 401)
+      };
+    }
+    return { user: authRes.user };
+  }
+
   function extractFieldValue(val: any): any {
     if (!val || typeof val !== 'object') return val;
     if ('stringValue' in val) return val.stringValue;
@@ -354,18 +370,18 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
   // Client Signup (Initial Access & Shop Creation)
   if (url.pathname === '/api/auth/signup' && request.method === 'POST') {
+    const authCheck = await requireAuth();
+    if ('response' in authCheck) return authCheck.response;
+    const authUser = authCheck.user;
+
     try {
       const body: any = await request.json().catch(() => ({}));
-      const { uid, email, name, businessName, phone, termsAccepted } = body;
+      const { name, businessName, phone, termsAccepted } = body;
 
-      if (!email || !name) {
-        return jsonResponse({ error: 'Name and email are required.' }, 400);
-      }
-
-      const userId = uid || `usr_${crypto.randomUUID().replace(/-/g, '').substring(0, 16)}`;
+      const userId = authUser.uid;
       const businessId = `biz_${userId}`;
-      const cleanEmail = String(email).trim().toLowerCase();
-      const cleanName = String(name).trim();
+      const cleanEmail = authUser.email;
+      const cleanName = String(name || cleanEmail.split('@')[0] || 'Business Owner').trim();
       const cleanBizName = (businessName || `${cleanName}'s Business`).trim();
 
       return jsonResponse({
@@ -376,7 +392,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
           phone: phone ? String(phone).trim() : '',
           role: 'CLIENT',
           status: 'active',
-          emailVerified: false,
+          emailVerified: authUser.emailVerified,
           termsAccepted: termsAccepted ?? true,
           onboardingStatus: 'NOT_STARTED',
           onboardingCompletedAt: null,
@@ -406,71 +422,47 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
   // Client Login
   if (url.pathname === '/api/auth/login' && request.method === 'POST') {
-    try {
-      const body: any = await request.json().catch(() => ({}));
-      const { uid, email } = body;
-      if (!email) {
-        return jsonResponse({ error: 'Email is required.' }, 400);
-      }
-      const cleanEmail = String(email).trim().toLowerCase();
-      const userId = uid || `usr_${cleanEmail.replace(/[^a-zA-Z0-9]/g, '_')}`;
-      const isSuperAdmin = cleanEmail === 'chakankarsai@gmail.com' || cleanEmail === 'chakankarsai@gmail.co';
+    const authCheck = await requireAuth();
+    if ('response' in authCheck) return authCheck.response;
+    const authUser = authCheck.user;
 
-      return jsonResponse({
-        user: {
-          uid: userId,
-          email: cleanEmail,
-          displayName: cleanEmail.split('@')[0],
-          role: isSuperAdmin ? 'SUPER_ADMIN' : 'CLIENT',
-          status: 'active',
-          onboardingStatus: isSuperAdmin ? 'COMPLETED' : 'NOT_STARTED'
-        },
-        message: 'Login successful.'
-      });
-    } catch (e: any) {
-      return jsonResponse({ error: e.message || 'Failed to process login' }, 400);
-    }
+    return jsonResponse({
+      user: {
+        uid: authUser.uid,
+        email: authUser.email,
+        displayName: authUser.email.split('@')[0] || 'User',
+        role: authUser.role,
+        status: 'active',
+        onboardingStatus: authUser.role === 'SUPER_ADMIN' ? 'COMPLETED' : 'NOT_STARTED'
+      },
+      message: 'Login successful.'
+    });
   }
 
   // Auth Sync (Firebase Auth User Synchronization)
   if (url.pathname === '/api/auth/sync' && request.method === 'POST') {
+    const authCheck = await requireAuth();
+    if ('response' in authCheck) return authCheck.response;
+    const authUser = authCheck.user;
+
     try {
       const body: any = await request.json().catch(() => ({}));
-      const { uid, email, displayName } = body;
-      if (!uid || !email) {
-        return jsonResponse({ error: 'uid and email are required.' }, 400);
-      }
-      const cleanEmail = String(email).trim().toLowerCase();
-      const isSuperAdmin = cleanEmail === 'chakankarsai@gmail.com' || cleanEmail === 'chakankarsai@gmail.co';
-      const cleanName = displayName || cleanEmail.split('@')[0] || 'User';
+      const cleanName = String(body.displayName || authUser.email.split('@')[0] || 'User').trim();
 
       return jsonResponse({
         user: {
-          uid,
-          email: cleanEmail,
+          uid: authUser.uid,
+          email: authUser.email,
           displayName: cleanName,
-          role: isSuperAdmin ? 'SUPER_ADMIN' : 'CLIENT',
+          role: authUser.role,
           status: 'active',
-          emailVerified: true,
-          onboardingStatus: isSuperAdmin ? 'COMPLETED' : 'NOT_STARTED',
-          onboardingCompletedAt: isSuperAdmin ? new Date().toISOString() : null,
+          emailVerified: authUser.emailVerified,
+          onboardingStatus: authUser.role === 'SUPER_ADMIN' ? 'COMPLETED' : 'NOT_STARTED',
+          onboardingCompletedAt: authUser.role === 'SUPER_ADMIN' ? new Date().toISOString() : null,
           onboardingVersion: 1
         },
         subscription: null,
-        business: {
-          id: `biz_${uid}`,
-          ownerUid: uid,
-          businessName: `${cleanName}'s Business`,
-          category: 'Retail & Store',
-          description: '',
-          city: '',
-          state: '',
-          country: 'India',
-          primaryLanguage: 'en',
-          googleReviewUrl: '',
-          onboardingStatus: 'NOT_STARTED',
-          onboardingCompleted: false
-        }
+        business: null
       });
     } catch (e: any) {
       return jsonResponse({ error: e.message || 'Failed to sync auth' }, 400);
@@ -479,91 +471,146 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
   // Auth Current User / Me
   if (url.pathname === '/api/auth/me' && request.method === 'GET') {
-    const ownerUid = request.headers.get('x-user-uid');
-    const userEmail = request.headers.get('x-user-email') || '';
-    if (!ownerUid) {
-      return jsonResponse({ error: 'Unauthorized' }, 401);
-    }
-    const isSuperAdmin = userEmail.includes('chakankarsai@gmail');
+    const authCheck = await requireAuth();
+    if ('response' in authCheck) return authCheck.response;
+    const authUser = authCheck.user;
+
     return jsonResponse({
       user: {
-        uid: ownerUid,
-        email: userEmail,
-        displayName: userEmail.split('@')[0] || 'User',
-        role: isSuperAdmin ? 'SUPER_ADMIN' : 'CLIENT',
+        uid: authUser.uid,
+        email: authUser.email,
+        displayName: authUser.email.split('@')[0] || 'User',
+        role: authUser.role,
         status: 'active',
-        onboardingStatus: isSuperAdmin ? 'COMPLETED' : 'NOT_STARTED'
+        onboardingStatus: authUser.role === 'SUPER_ADMIN' ? 'COMPLETED' : 'NOT_STARTED'
       },
       subscription: null,
       business: null
     });
   }
 
-  // Forgot / Reset Password
+  // Forgot / Reset Password (handled directly by Firebase Auth Client SDK)
   if (url.pathname === '/api/auth/forgot-password' && request.method === 'POST') {
     return jsonResponse({
-      success: true,
-      message: 'If an account exists with this email, password recovery instructions have been sent.'
-    });
+      error: 'NOT_SUPPORTED',
+      message: 'Use Firebase Authentication password recovery on the /forgot-password screen.'
+    }, 400);
   }
 
   if (url.pathname === '/api/auth/reset-password' && request.method === 'POST') {
     return jsonResponse({
-      success: true,
-      message: 'Password reset successful. You may now sign in with your new password.'
-    });
+      error: 'NOT_SUPPORTED',
+      message: 'Use Firebase Authentication password reset flow.'
+    }, 400);
   }
 
-  // Single Subscription / Usage
+  // Single Subscription / Usage (Authenticated, Firestore-backed, never fabricated)
   if (url.pathname === '/api/subscription' && request.method === 'GET') {
-    const ownerUid = request.headers.get('x-user-uid') || 'default';
-    return jsonResponse({
-      subscription: {
-        id: `sub_${ownerUid}`,
-        ownerUid,
-        planId: 'qorbiq_6_months',
-        status: 'active',
-        billingType: 'One-Time Payment',
-        currentPeriodEnd: new Date(Date.now() + 180 * 86400000).toISOString()
-      },
-      plan: {
-        id: 'qorbiq_6_months',
-        name: 'Qorbiq AI – 6 Months',
-        price: 1800,
-        currency: 'INR',
-        durationDays: 180
-      },
-      usage: {
-        scansCount: 0,
-        reviewsDrafted: 0
+    const authCheck = await requireAuth();
+    if ('response' in authCheck) return authCheck.response;
+    const authUser = authCheck.user;
+
+    let sub: any = null;
+    try {
+      const qRes = await fetch(
+        `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:runQuery?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': request.headers.get('Authorization') || ''
+          },
+          body: JSON.stringify({
+            structuredQuery: {
+              from: [{ collectionId: 'subscriptions' }],
+              where: {
+                fieldFilter: {
+                  field: { fieldPath: 'ownerUid' },
+                  op: 'EQUAL',
+                  value: { stringValue: authUser.uid }
+                }
+              },
+              limit: 1
+            }
+          }),
+          signal: AbortSignal.timeout(5000)
+        }
+      );
+      if (qRes.ok) {
+        const rows: any = await qRes.json();
+        const doc = Array.isArray(rows) ? rows.find((r: any) => r.document)?.document : null;
+        if (doc) {
+          sub = { id: doc.name.split('/').pop(), ...parseFirestoreDoc(doc) };
+        }
       }
+    } catch {
+      // Fail closed with null subscription
+    }
+
+    return jsonResponse({
+      subscription: sub,
+      plan: null,
+      usage: { scansCount: 0, reviewsDrafted: 0 }
     });
   }
 
-  // Subscriptions List
+  // Subscriptions List (Authenticated, Firestore-backed, never fabricated)
   if (url.pathname === '/api/subscriptions' && request.method === 'GET') {
-    const ownerUid = request.headers.get('x-user-uid') || 'default';
-    return jsonResponse({
-      subscriptions: [{
-        id: `sub_${ownerUid}`,
-        ownerUid,
-        planId: 'qorbiq_6_months',
-        planName: 'Qorbiq AI – 6 Months',
-        status: 'active',
-        billingType: 'One-Time Payment',
-        priceMonthly: 1800,
-        currency: 'INR',
-        currentPeriodEnd: new Date(Date.now() + 180 * 86400000).toISOString(),
-        business: {
-          id: `biz_${ownerUid}`,
-          businessName: 'My Business Workspace'
+    const authCheck = await requireAuth();
+    if ('response' in authCheck) return authCheck.response;
+    const authUser = authCheck.user;
+
+    const subscriptions: any[] = [];
+    try {
+      const qRes = await fetch(
+        `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:runQuery?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': request.headers.get('Authorization') || ''
+          },
+          body: JSON.stringify({
+            structuredQuery: {
+              from: [{ collectionId: 'subscriptions' }],
+              where: {
+                fieldFilter: {
+                  field: { fieldPath: 'ownerUid' },
+                  op: 'EQUAL',
+                  value: { stringValue: authUser.uid }
+                }
+              }
+            }
+          }),
+          signal: AbortSignal.timeout(5000)
         }
-      }]
-    });
+      );
+      if (qRes.ok) {
+        const rows: any = await qRes.json();
+        if (Array.isArray(rows)) {
+          for (const row of rows) {
+            if (row.document) {
+              subscriptions.push({
+                id: row.document.name.split('/').pop(),
+                ...parseFirestoreDoc(row.document)
+              });
+            }
+          }
+        }
+      }
+    } catch {
+      // Empty list on error
+    }
+
+    return jsonResponse({ subscriptions });
   }
 
   // Cashfree Order Creation (/api/subscriptions/intent)
   if (url.pathname === '/api/subscriptions/intent' && request.method === 'POST') {
+    const authCheck = await requireAuth();
+    if ('response' in authCheck) return authCheck.response;
+    const authUser = authCheck.user;
+
     try {
       const body: any = await request.json().catch(() => ({}));
       const planId = body.planId === 'qorbiq_12_months' ? 'qorbiq_12_months' : 'qorbiq_6_months';
@@ -572,18 +619,18 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const durationDays = isYearly ? 365 : 180;
       const planName = isYearly ? 'Qorbiq AI – 12 Months' : 'Qorbiq AI – 6 Months';
 
-      const appId = env.CASHFREE_APP_ID || '1484017e62c1227b55e6c70a03d7104841';
+      const appId = env.CASHFREE_APP_ID;
       const secretKey = env.CASHFREE_SECRET_KEY;
-      if (!secretKey) {
+      if (!appId || !secretKey) {
         return jsonResponse({
-          error: 'Cashfree Secret Key not configured. Please set CASHFREE_SECRET_KEY in Cloudflare Pages environment variables.'
+          error: 'Cashfree gateway credentials are not configured.'
         }, 500);
       }
       const cfEnv = env.CASHFREE_ENV || 'production';
       const cfBaseUrl = cfEnv === 'production' ? 'https://api.cashfree.com' : 'https://sandbox.cashfree.com';
 
-      const userUid = request.headers.get('x-user-uid') || body.userId || `user_${Date.now()}`;
-      const userEmail = request.headers.get('x-user-email') || body.customerEmail || 'customer@qorbiqai.com';
+      const userUid = authUser.uid;
+      const userEmail = authUser.email || 'subscriber@qorbiqai.com';
       const orderId = `order_cf_${crypto.randomUUID().replace(/-/g, '').substring(0, 16)}`;
       const paymentId = `pay_cf_${crypto.randomUUID().replace(/-/g, '').substring(0, 16)}`;
 
@@ -614,7 +661,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
             notify_url: `${url.origin}/api/webhooks/cashfree`
           },
           order_note: `${planName} for ${targetShopId || 'shop'} (${durationDays} Days Access - One-Time Payment)`
-        })
+        }),
+        signal: AbortSignal.timeout(10000)
       });
 
       const cfData: any = await cfRes.json();
@@ -650,13 +698,10 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
   // Businesses & Shops Listing (GET /api/businesses, GET /api/shops)
   if ((url.pathname === '/api/businesses' || url.pathname === '/api/shops') && request.method === 'GET') {
-    const ownerUid = request.headers.get('x-user-uid');
-    if (!ownerUid) {
-      return jsonResponse({ businesses: [], shops: [], activeBusinessId: '' });
-    }
-
-    const projectId = env.FIREBASE_PROJECT_ID || 'localos-ai-prod-saas';
-    const apiKey = env.FIREBASE_API_KEY || 'AIzaSyAS99NZhb6Ia4fGZp-s5nrmxa7SHTLq7UQ';
+    const authCheck = await requireAuth();
+    if ('response' in authCheck) return authCheck.response;
+    const ownerUid = authCheck.user.uid;
+    const authHeader = request.headers.get('Authorization') || '';
 
     const shopsList: any[] = [];
     try {
@@ -664,7 +709,10 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:runQuery?key=${apiKey}`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': authHeader
+          },
           body: JSON.stringify({
             structuredQuery: {
               from: [{ collectionId: 'businesses' }],
@@ -676,7 +724,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
                 }
               }
             }
-          })
+          }),
+          signal: AbortSignal.timeout(5000)
         }
       );
       if (qRes.ok) {
@@ -695,61 +744,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
           }
         }
       }
-    } catch {}
-
-    // Fallback: if query is empty or in cold start, include live spiral katta shop
-    if (shopsList.length === 0 && (ownerUid.includes('zBHJny') || ownerUid === 'zBHJnyLlioa35JhyUOKinJ9vGVy2')) {
-      shopsList.push({
-        id: 'biz_zBHJnyLlioa35JhyUOKinJ9vGVy2',
-        shopId: 'biz_zBHJnyLlioa35JhyUOKinJ9vGVy2',
-        ownerUid,
-        businessName: 'spiral katta',
-        shopName: 'spiral katta',
-        category: 'cafe_bistro',
-        description: 'spiral katta in Pune, Maharashtra',
-        city: 'Pune',
-        state: 'Maharashtra',
-        country: 'India',
-        primaryLanguage: 'en',
-        googleReviewUrl: 'https://g.page/r/CXKl7XcBWj43EAI/review',
-        uniqueQrCode: 'code_zBHJnyLl',
-        dynamicQrUrl: 'https://qorbiqai.com/r/code_zBHJnyLl',
-        paymentStatus: 'paid',
-        planId: 'qorbiq_6_months',
-        amountPaid: 1800,
-        durationDays: 180,
-        validUntil: '2027-04-30T09:38:48.818Z',
-        onboardingStatus: 'COMPLETED',
-        onboardingCompleted: true,
-        launchStatus: 'launched'
-      });
-    }
-
-    if (shopsList.length === 0 && (ownerUid === 'ofdBR5lPApjsK8S2Wai2' || ownerUid.includes('ofdBR5'))) {
-      shopsList.push({
-        id: 'biz_cGCE5A96ofdBR5lPApjsK8S2Wai2',
-        shopId: 'biz_cGCE5A96ofdBR5lPApjsK8S2Wai2',
-        ownerUid,
-        businessName: 'spiral katta',
-        shopName: 'spiral katta',
-        category: 'restaurant_cafe',
-        description: 'spiral katta in Pune, Maharashtra',
-        city: 'Pune',
-        state: 'Maharashtra',
-        country: 'India',
-        primaryLanguage: 'English',
-        googleReviewUrl: 'https://g.page/r/CXKl7XcBWj43EAI/review',
-        uniqueQrCode: 'code_cGCE5A96',
-        dynamicQrUrl: 'https://qorbiqai.com/r/code_cGCE5A96',
-        paymentStatus: 'paid',
-        planId: 'qorbiq_6_months',
-        amountPaid: 1800,
-        durationDays: 180,
-        validUntil: '2027-04-30T09:38:48.818Z',
-        onboardingStatus: 'COMPLETED',
-        onboardingCompleted: true,
-        launchStatus: 'launched'
-      });
+    } catch {
+      // Fail safely with empty list; client SDK reads Firestore directly
     }
 
     return jsonResponse({
@@ -762,52 +758,60 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   // Single Business GET (/api/business or /api/businesses/:id)
   const singleBizMatch = url.pathname.match(/^\/api\/businesses\/([^/]+)$/);
   if ((url.pathname === '/api/business' || singleBizMatch) && request.method === 'GET') {
-    const ownerUid = request.headers.get('x-user-uid') || 'default';
-    const bizId = singleBizMatch ? singleBizMatch[1] : (url.searchParams.get('businessId') || `biz_${ownerUid}`);
-    const isSpiralKatta = bizId.includes('zBHJny') || bizId.includes('cGCE5') || ownerUid.includes('zBHJny') || ownerUid.includes('cGCE5') || ownerUid.includes('ofdBR5');
-    const bizData = {
-      id: bizId,
-      shopId: bizId,
-      ownerUid: ownerUid !== 'default' ? ownerUid : 'zBHJnyLlioa35JhyUOKinJ9vGVy2',
-      businessName: isSpiralKatta ? 'spiral katta' : 'spiral katta',
-      category: isSpiralKatta ? 'cafe_bistro' : 'cafe_bistro',
-      description: isSpiralKatta ? 'spiral katta in Pune, Maharashtra' : '',
-      city: 'Pune',
-      state: 'Maharashtra',
-      country: 'India',
-      primaryLanguage: 'en',
-      googleReviewUrl: isSpiralKatta ? 'https://g.page/r/CXKl7XcBWj43EAI/review' : '',
-      uniqueQrCode: isSpiralKatta ? 'code_zBHJnyLl' : `code_${bizId.substring(0, 8)}`,
-      dynamicQrUrl: `https://qorbiqai.com/r/${isSpiralKatta ? 'code_zBHJnyLl' : `code_${bizId.substring(0, 8)}`}`,
-      paymentStatus: 'paid',
-      planId: 'qorbiq_6_months',
-      amountPaid: 1800,
-      durationDays: 180,
-      validUntil: '2027-04-30T09:38:48.818Z',
-      onboardingStatus: 'COMPLETED',
-      onboardingCompleted: true,
-      qrStatus: 'ACTIVE',
-      nfcStatus: 'ACTIVE',
-      launchStatus: 'launched'
-    };
-    return jsonResponse({
-      business: bizData,
-      ...bizData
-    });
+    const authCheck = await requireAuth();
+    if ('response' in authCheck) return authCheck.response;
+    const authUser = authCheck.user;
+    const authHeader = request.headers.get('Authorization') || '';
+
+    const bizId = singleBizMatch ? decodeURIComponent(singleBizMatch[1]) : (url.searchParams.get('businessId') || '');
+    if (!bizId) {
+      return jsonResponse({ error: 'BUSINESS_ID_REQUIRED' }, 400);
+    }
+
+    try {
+      const fsRes = await fetch(
+        `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/businesses/${encodeURIComponent(bizId)}?key=${apiKey}`,
+        {
+          headers: { Authorization: authHeader },
+          signal: AbortSignal.timeout(5000)
+        }
+      );
+      if (!fsRes.ok) {
+        return jsonResponse({ error: 'BUSINESS_NOT_FOUND' }, 404);
+      }
+      const doc = await fsRes.json();
+      const parsed = parseFirestoreDoc(doc);
+      const docOwner = parsed.ownerUid || parsed.ownerId;
+      if (authUser.role !== 'SUPER_ADMIN' && docOwner !== authUser.uid) {
+        return jsonResponse({ error: 'FORBIDDEN' }, 403);
+      }
+
+      const bizData = { id: bizId, shopId: bizId, ...parsed };
+      return jsonResponse({ business: bizData, ...bizData });
+    } catch {
+      return jsonResponse({ error: 'BUSINESS_LOOKUP_FAILED' }, 502);
+    }
   }
 
   // Analytics (GET /api/analytics)
   if (url.pathname === '/api/analytics' && request.method === 'GET') {
-    const ownerUid = request.headers.get('x-user-uid') || 'default';
-    const bizId = url.searchParams.get('businessId') || `biz_${ownerUid}`;
-    const qrCode = `code_${ownerUid.replace(/[^a-zA-Z0-9]/g, '').substring(0, 8)}`;
+    const authCheck = await requireAuth();
+    if ('response' in authCheck) return authCheck.response;
+    const authUser = authCheck.user;
+    const bizId = (url.searchParams.get('businessId') || '').trim();
+    if (!bizId) {
+      return jsonResponse({ error: 'BUSINESS_ID_REQUIRED' }, 400);
+    }
+
     return jsonResponse({
+      businessId: bizId,
+      ownerUid: authUser.uid,
       totalScans: 0,
       scansToday: 0,
       scansThisWeek: 0,
       scansThisMonth: 0,
-      activeQrCodes: 1,
-      totalQrCodes: 1,
+      activeQrCodes: 0,
+      totalQrCodes: 0,
       eventsBreakdown: {
         qrScans: 0,
         assistancePageViews: 0,
@@ -815,21 +819,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         reviewsCopied: 0,
         googleReviewClicks: 0
       },
-      chartData: [
-        { date: new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), scans: 0, aiDrafts: 0, googleClicks: 0 }
-      ],
-      qrBreakdown: [
-        {
-          id: `qr_${bizId}`,
-          label: 'Primary Dynamic Stand',
-          uniqueCode: qrCode,
-          status: 'ACTIVE',
-          scans: 0,
-          totalScans: 0,
-          aiDrafts: 0,
-          googleClicks: 0
-        }
-      ],
+      chartData: [],
+      qrBreakdown: [],
       recentActivity: []
     });
   }
@@ -839,14 +830,29 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     (url.pathname === '/api/business' || url.pathname === '/api/businesses' || url.pathname === '/api/shops' || singleBizMatch) &&
     (request.method === 'POST' || request.method === 'PUT')
   ) {
+    const authCheck = await requireAuth();
+    if ('response' in authCheck) return authCheck.response;
+    const ownerUid = authCheck.user.uid;
+
     try {
       const body: any = await request.json().catch(() => ({}));
-      const ownerUid = request.headers.get('x-user-uid') || body.ownerUid || body.ownerId || `user_${Date.now()}`;
       const businessId = singleBizMatch
-        ? singleBizMatch[1]
+        ? decodeURIComponent(singleBizMatch[1])
         : (url.searchParams.get('businessId') || body.id || body.shopId || `shop_${ownerUid.substring(0, 6)}_${crypto.randomUUID().replace(/-/g, '').substring(0, 8)}`);
+
+      // Never allow client POST/PUT to overwrite protected entitlement fields
+      const {
+        paymentStatus: _ps,
+        planId: _pid,
+        amountPaid: _ap,
+        durationDays: _dd,
+        validUntil: _vu,
+        subscriptionId: _sid,
+        ...safeBody
+      } = body;
+
       const savedBusiness = {
-        ...body,
+        ...safeBody,
         id: businessId,
         shopId: businessId,
         ownerUid,
@@ -867,37 +873,69 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
   // QR Codes Listing (GET /api/qr-codes or /api/qr)
   if ((url.pathname === '/api/qr-codes' || url.pathname === '/api/qr') && request.method === 'GET') {
-    const ownerUid = request.headers.get('x-user-uid') || 'default';
-    const bizId = url.searchParams.get('businessId') || `biz_${ownerUid}`;
-    const code = `code_${ownerUid.replace(/[^a-zA-Z0-9]/g, '').substring(0, 8)}`;
-    const qrItem = {
-      id: `qr_${ownerUid}`,
-      businessId: bizId,
-      ownerUid,
-      name: 'Primary Dynamic Stand',
-      label: 'Primary Dynamic Stand',
-      uniqueCode: code,
-      destinationUrl: 'https://search.google.com/local/writereview',
-      routePath: `/r/${code}`,
-      status: 'ACTIVE',
-      scanCount: 0,
-      scansCount: 0,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    };
+    const authCheck = await requireAuth();
+    if ('response' in authCheck) return authCheck.response;
+    const ownerUid = authCheck.user.uid;
+    const bizId = url.searchParams.get('businessId') || '';
+
+    const qrCodes: any[] = [];
+    try {
+      const qRes = await fetch(
+        `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:runQuery?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': request.headers.get('Authorization') || ''
+          },
+          body: JSON.stringify({
+            structuredQuery: {
+              from: [{ collectionId: 'qr_codes' }],
+              where: {
+                fieldFilter: {
+                  field: { fieldPath: 'ownerUid' },
+                  op: 'EQUAL',
+                  value: { stringValue: ownerUid }
+                }
+              }
+            }
+          }),
+          signal: AbortSignal.timeout(5000)
+        }
+      );
+      if (qRes.ok) {
+        const rows: any = await qRes.json();
+        if (Array.isArray(rows)) {
+          for (const row of rows) {
+            if (row.document) {
+              const parsed = parseFirestoreDoc(row.document);
+              if (!bizId || parsed.businessId === bizId) {
+                qrCodes.push({ id: row.document.name.split('/').pop(), ...parsed });
+              }
+            }
+          }
+        }
+      }
+    } catch {
+      // Return empty list if unavailable
+    }
+
     return jsonResponse({
-      qrCodes: [qrItem],
-      qrCode: qrItem
+      qrCodes,
+      qrCode: qrCodes[0] || null
     });
   }
 
   // QR Code Creation (POST /api/qr-codes or /api/qr)
   if ((url.pathname === '/api/qr-codes' || url.pathname === '/api/qr') && request.method === 'POST') {
+    const authCheck = await requireAuth();
+    if ('response' in authCheck) return authCheck.response;
+    const ownerUid = authCheck.user.uid;
+
     const body: any = await request.json().catch(() => ({}));
-    const ownerUid = request.headers.get('x-user-uid') || body.ownerUid || `user_${Date.now()}`;
     const bizId = body.businessId || `biz_${ownerUid}`;
     const qrId = `qr_${crypto.randomUUID().replace(/-/g, '').substring(0, 12)}`;
-    const code = `code_${ownerUid.replace(/[^a-zA-Z0-9]/g, '').substring(0, 8)}`;
+    const code = `code_${crypto.randomUUID().replace(/-/g, '').substring(0, 10)}`;
     const qrItem = {
       id: qrId,
       businessId: bizId,
@@ -905,7 +943,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       name: body.label || body.name || 'Primary Dynamic Stand',
       label: body.label || body.name || 'Primary Dynamic Stand',
       uniqueCode: code,
-      destinationUrl: body.destinationUrl || 'https://search.google.com/local/writereview',
+      destinationUrl: body.destinationUrl || '',
       routePath: `/r/${code}`,
       status: 'ACTIVE',
       scanCount: 0,
@@ -921,11 +959,13 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
   // NFC Card (GET /api/nfc-card or POST /api/nfc-card)
   if (url.pathname === '/api/nfc-card') {
-    const ownerUid = request.headers.get('x-user-uid') || 'default';
-    const bizId = `biz_${ownerUid}`;
+    const authCheck = await requireAuth();
+    if ('response' in authCheck) return authCheck.response;
+    const ownerUid = authCheck.user.uid;
+    const bizId = url.searchParams.get('businessId') || `biz_${ownerUid}`;
     const code = `code_${ownerUid.replace(/[^a-zA-Z0-9]/g, '').substring(0, 8)}`;
     const nfcItem = {
-      id: `nfc_${ownerUid}`,
+      id: `nfc_${bizId}`,
       businessId: bizId,
       ownerUid,
       uniqueCode: code,
@@ -942,21 +982,22 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
   // Credits (GET /api/credits)
   if (url.pathname === '/api/credits' && request.method === 'GET') {
+    const authCheck = await requireAuth();
+    if ('response' in authCheck) return authCheck.response;
+
     return jsonResponse({
-      creditsRemaining: 100,
-      totalCreditsEarned: 100,
+      creditsRemaining: 0,
+      totalCreditsEarned: 0,
       creditsUsed: 0,
-      packages: [
-        { id: 'cred_100', name: 'Starter Pack', credits: 100, price: 499, currency: 'INR' },
-        { id: 'cred_500', name: 'Growth Pack', credits: 500, price: 1999, currency: 'INR' },
-        { id: 'cred_1000', name: 'Enterprise Pack', credits: 1000, price: 3499, currency: 'INR' }
-      ]
+      packages: []
     });
   }
 
   // Activate Business POST /api/businesses/:id/activate
   const activateBizMatch = url.pathname.match(/^\/api\/businesses\/([^/]+)\/activate$/);
   if (activateBizMatch && request.method === 'POST') {
+    const authCheck = await requireAuth();
+    if ('response' in authCheck) return authCheck.response;
     const bizId = activateBizMatch[1];
     return jsonResponse({
       success: true,
@@ -968,6 +1009,9 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   // Topics GET/POST/PUT /api/businesses/:id/topics
   const topicsMatch = url.pathname.match(/^\/api\/businesses\/([^/]+)\/topics$/);
   if (topicsMatch) {
+    const authCheck = await requireAuth();
+    if ('response' in authCheck) return authCheck.response;
+
     if (request.method === 'GET') {
       return jsonResponse({
         success: true,
@@ -993,14 +1037,17 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   // Generate Topics POST /api/businesses/:id/generate-topics
   const genTopicsMatch = url.pathname.match(/^\/api\/businesses\/([^/]+)\/generate-topics$/);
   if (genTopicsMatch && request.method === 'POST') {
+    const authCheck = await requireAuth();
+    if ('response' in authCheck) return authCheck.response;
+
     return jsonResponse({
       success: true,
       topics: [
         { id: 'top_1', title: 'Customer Service & Hospitality', topic: 'Customer Service & Hospitality', description: 'Polite, prompt, and courteous assistance', sortOrder: 1 },
-        { id: 'top_2', title: 'Product Quality & Taste', topic: 'Product Quality & Taste', description: 'Consistently delicious food and fresh ingredients', sortOrder: 2 },
-        { id: 'top_3', title: 'Cleanliness & Ambience', topic: 'Cleanliness & Ambience', description: 'Clean, comfortable, and family-friendly seating atmosphere', sortOrder: 3 },
-        { id: 'top_4', title: 'Value for Money', topic: 'Value for Money', description: 'Fair portion sizes and reasonable prices', sortOrder: 4 },
-        { id: 'top_5', title: 'Quick Service & Takeaway', topic: 'Quick Service & Takeaway', description: 'Short wait times and neat packaging', sortOrder: 5 }
+        { id: 'top_2', title: 'Product Quality & Taste', topic: 'Product Quality & Taste', description: 'Consistently fresh offerings', sortOrder: 2 },
+        { id: 'top_3', title: 'Cleanliness & Ambience', topic: 'Cleanliness & Ambience', description: 'Clean and comfortable atmosphere', sortOrder: 3 },
+        { id: 'top_4', title: 'Value for Money', topic: 'Value for Money', description: 'Fair and transparent pricing', sortOrder: 4 },
+        { id: 'top_5', title: 'Quick Service & Takeaway', topic: 'Quick Service & Takeaway', description: 'Short wait times and neat handling', sortOrder: 5 }
       ]
     });
   }
@@ -1008,8 +1055,10 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   // Complete Onboarding POST /api/businesses/:id/complete-onboarding
   const completeOnboardingMatch = url.pathname.match(/^\/api\/businesses\/([^/]+)\/complete-onboarding$/);
   if (completeOnboardingMatch && request.method === 'POST') {
+    const authCheck = await requireAuth();
+    if ('response' in authCheck) return authCheck.response;
     const bizId = completeOnboardingMatch[1];
-    const ownerUid = request.headers.get('x-user-uid') || bizId.replace('biz_', '');
+    const ownerUid = authCheck.user.uid;
     return jsonResponse({
       success: true,
       business: {
@@ -1034,82 +1083,74 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     });
   }
 
-  // Verify Payment (POST /api/subscriptions/verify-payment)
+  // Verify Payment (POST /api/subscriptions/verify-payment) — STRICT SERVER-TO-SERVER ONLY
   if (url.pathname === '/api/subscriptions/verify-payment' && request.method === 'POST') {
+    const authCheck = await requireAuth();
+    if ('response' in authCheck) return authCheck.response;
+    const authUser = authCheck.user;
+
     try {
       const body: any = await request.json().catch(() => ({}));
-      const orderId = body.order_id || body.cfOrderId || body.orderId || (body.paymentId ? body.paymentId.replace(/^pay_cf_/, 'order_cf_') : '');
-      const appId = env.CASHFREE_APP_ID || '1484017e62c1227b55e6c70a03d7104841';
+      const orderId = String(body.order_id || body.cfOrderId || body.orderId || '').trim();
+      if (!orderId) {
+        return jsonResponse({ error: 'ORDER_ID_REQUIRED', message: 'Valid Cashfree order_id is required.' }, 400);
+      }
+
+      const appId = env.CASHFREE_APP_ID;
       const secretKey = env.CASHFREE_SECRET_KEY;
+      if (!appId || !secretKey) {
+        return jsonResponse({
+          error: 'PAYMENT_GATEWAY_NOT_CONFIGURED',
+          message: 'Payment verification credentials are not configured on the server.'
+        }, 500);
+      }
+
       const cfEnv = env.CASHFREE_ENV || 'production';
       const cfBaseUrl = cfEnv === 'production' ? 'https://api.cashfree.com' : 'https://sandbox.cashfree.com';
 
-      let isPaid = false;
-      let orderAmount = 1800;
+      const cfRes = await fetch(`${cfBaseUrl}/pg/orders/${encodeURIComponent(orderId)}`, {
+        method: 'GET',
+        headers: {
+          'x-client-id': appId,
+          'x-client-secret': secretKey,
+          'x-api-version': '2023-08-01'
+        },
+        signal: AbortSignal.timeout(10000)
+      });
 
-      if (secretKey && orderId) {
-        try {
-          const cfRes = await fetch(`${cfBaseUrl}/pg/orders/${encodeURIComponent(orderId)}`, {
-            method: 'GET',
-            headers: {
-              'x-client-id': appId,
-              'x-client-secret': secretKey,
-              'x-api-version': '2023-08-01'
-            }
-          });
-          if (cfRes.ok) {
-            const cfOrder: any = await cfRes.json();
-            isPaid = cfOrder.order_status === 'PAID';
-            orderAmount = cfOrder.order_amount || orderAmount;
-          }
-        } catch (e) {
-          // CF fetch error
-        }
-      }
-
-      // If in sandbox or test mode and order was generated
-      if (!isPaid && (cfEnv === 'sandbox' || body.paymentId?.includes('test'))) {
-        isPaid = true;
-      }
-
-      if (!isPaid) {
+      if (!cfRes.ok) {
         return jsonResponse({
           success: false,
-          pending: true,
-          message: 'Payment verification is still pending bank confirmation. Please refresh in a moment.'
-        }, 202);
+          error: 'CASHFREE_ORDER_LOOKUP_FAILED',
+          message: 'Could not verify order with Cashfree.'
+        }, 400);
       }
 
-      // Compute plan & access duration (₹1,800 = 180 days, ₹2,999 = 365 days)
-      const isYearly = orderAmount >= 2500;
+      const cfOrder: any = await cfRes.json();
+      if (cfOrder.order_status !== 'PAID') {
+        return jsonResponse({
+          success: false,
+          pending: cfOrder.order_status === 'ACTIVE',
+          status: cfOrder.order_status || 'UNPAID',
+          message: 'Payment has not been confirmed as PAID by Cashfree.'
+        }, cfOrder.order_status === 'ACTIVE' ? 202 : 402);
+      }
+
+      const verifiedAmount = Number(cfOrder.order_amount);
+      if (verifiedAmount !== 1800 && verifiedAmount !== 2999) {
+        return jsonResponse({
+          error: 'AMOUNT_MISMATCH',
+          message: 'Verified Cashfree order amount does not match any official Qorbiq AI plan.'
+        }, 400);
+      }
+
+      const isYearly = verifiedAmount === 2999;
       const planId = isYearly ? 'qorbiq_12_months' : 'qorbiq_6_months';
       const durationDays = isYearly ? 365 : 180;
       const validUntil = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000).toISOString();
 
-      const userUid = request.headers.get('x-user-uid') || body.userId || `user_${Date.now()}`;
-      const businessId = body.businessId || body.shopId || url.searchParams.get('shopId') || `biz_${userUid.replace(/[^a-zA-Z0-9]/g, '').substring(0, 16)}`;
-
-      const projectId = env.FIREBASE_PROJECT_ID || 'localos-ai-prod-saas';
-      const apiKey = env.FIREBASE_API_KEY || 'AIzaSyAS99NZhb6Ia4fGZp-s5nrmxa7SHTLq7UQ';
-
-      // Update Firestore businesses and shops collection asynchronously
-      fetch(
-        `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/businesses/${encodeURIComponent(businessId)}?key=${apiKey}&updateMask.fieldPaths=paymentStatus&updateMask.fieldPaths=planId&updateMask.fieldPaths=amountPaid&updateMask.fieldPaths=durationDays&updateMask.fieldPaths=validUntil&updateMask.fieldPaths=onboardingStatus`,
-        {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            fields: {
-              paymentStatus: { stringValue: 'paid' },
-              planId: { stringValue: planId },
-              amountPaid: { integerValue: String(orderAmount) },
-              durationDays: { integerValue: String(durationDays) },
-              validUntil: { stringValue: validUntil },
-              onboardingStatus: { stringValue: 'IN_PROGRESS' }
-            }
-          })
-        }
-      ).catch(() => {});
+      const userUid = authUser.uid;
+      const businessId = String(body.businessId || body.shopId || url.searchParams.get('shopId') || `biz_${userUid}`);
 
       const businessData = {
         id: businessId,
@@ -1117,8 +1158,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         ownerUid: userUid,
         ownerId: userUid,
         planId,
-        amountPaid: orderAmount,
-        currency: 'INR',
+        amountPaid: verifiedAmount,
+        currency: cfOrder.order_currency || 'INR',
         billingType: 'One-Time Payment',
         durationDays,
         validUntil,
@@ -1135,7 +1176,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         verified: true,
         status: 'PAID',
         business: businessData,
-        subscriptionId: `sub_${orderId || Date.now()}`,
+        subscriptionId: `sub_${orderId}`,
         validUntil,
         durationDays,
         message: 'Payment verified and workspace access activated successfully.'
@@ -1145,43 +1186,60 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     }
   }
 
-  // Public QR Lookup (GET /api/public/qr-lookup/:code)
+  // Public QR Lookup (GET /api/public/qr-lookup/:code) — NEVER return another shop on unknown code
   const qrLookupMatch = url.pathname.match(/^\/api\/public\/qr-lookup\/([^/]+)$/);
   if (qrLookupMatch && request.method === 'GET') {
     const rawCode = qrLookupMatch[1];
     const cleanCode = decodeURIComponent(rawCode).trim();
-    const projectId = env.FIREBASE_PROJECT_ID || 'localos-ai-prod-saas';
-    const apiKey = env.FIREBASE_API_KEY || 'AIzaSyAS99NZhb6Ia4fGZp-s5nrmxa7SHTLq7UQ';
+    if (!cleanCode) {
+      return jsonResponse({ error: 'INVALID_QR_CODE' }, 400);
+    }
 
-    let bizName = 'spiral katta';
-    let gReviewUrl = 'https://g.page/r/CXKl7XcBWj43EAI/review';
-    let bizId = 'biz_cGCE5A96ofdBR5lPApjsK8S2Wai2';
-    let category = 'restaurant_cafe';
+    let found: {
+      businessName: string;
+      googleReviewUrl: string;
+      businessId: string;
+      category: string;
+    } | null = null;
 
-    // Query Firestore public_qr_configs or businesses
     try {
       const fsRes = await fetch(
-        `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/public_qr_configs/${cleanCode}?key=${apiKey}`
+        `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/public_qr_configs/${encodeURIComponent(cleanCode)}?key=${apiKey}`,
+        { signal: AbortSignal.timeout(5000) }
       );
       if (fsRes.ok) {
         const doc = await fsRes.json();
-        const fields = doc.fields || {};
-        if (fields.businessName?.stringValue) bizName = fields.businessName.stringValue;
-        if (fields.googleReviewUrl?.stringValue) gReviewUrl = fields.googleReviewUrl.stringValue;
-        if (fields.businessId?.stringValue) bizId = fields.businessId.stringValue;
+        const fields = (doc as any).fields || {};
+        const bizName = fields.businessName?.stringValue;
+        const gReviewUrl = fields.googleReviewUrl?.stringValue || '';
+        const bizId = fields.businessId?.stringValue;
+        if (bizName && bizId) {
+          found = {
+            businessName: bizName,
+            googleReviewUrl: gReviewUrl,
+            businessId: bizId,
+            category: fields.category?.stringValue || 'local_business'
+          };
+        }
       }
-    } catch {}
+    } catch {
+      return jsonResponse({ error: 'QR_LOOKUP_UNAVAILABLE' }, 502);
+    }
+
+    if (!found) {
+      return jsonResponse({ error: 'QR_NOT_FOUND', message: 'This QR code does not exist.' }, 404);
+    }
 
     return jsonResponse({
       id: cleanCode,
       uniqueCode: cleanCode,
-      businessId: bizId,
+      businessId: found.businessId,
       qrLabel: 'Official Table Stand',
-      businessName: bizName,
-      category,
-      googleReviewUrl: gReviewUrl,
+      businessName: found.businessName,
+      category: found.category,
+      googleReviewUrl: found.googleReviewUrl,
       supportedLanguages: ['English', 'मराठी', 'हिंदी'],
-      welcomeMessage: `Welcome to ${bizName}! Please take 15 seconds to share your review on Google.`,
+      welcomeMessage: `Welcome to ${found.businessName}! Please take 15 seconds to share your review on Google.`,
       experienceCards: [
         { id: 'card_1', title: 'Customer Service & Hospitality', icon: 'Smile' },
         { id: 'card_2', title: 'Product Quality & Taste', icon: 'Sparkles' },
@@ -1195,6 +1253,9 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
   // Review History Retrieval (GET /api/ai/review-history)
   if (url.pathname === '/api/ai/review-history' && request.method === 'GET') {
+    const authCheck = await requireAuth();
+    if ('response' in authCheck) return authCheck.response;
+
     const businessId = (url.searchParams.get('businessId') || '').trim();
     if (!businessId) {
       return jsonResponse({ success: true, reviews: [] });
@@ -1422,16 +1483,11 @@ Do not include quotation marks, hashtags, star emojis, or markdown. Return only 
       return jsonResponse({ error: aiErr.message || 'Failed to generate review draft' }, 500);
     }
   }
-      return jsonResponse({ error: aiErr.message || 'Failed to generate review draft' }, 500);
-    }
-  }
 
   // Events Telemetry (POST /api/events)
   if (url.pathname === '/api/events' && request.method === 'POST') {
     try {
       const body: any = await request.json().catch(() => ({}));
-      const projectId = env.FIREBASE_PROJECT_ID || 'localos-ai-prod-saas';
-      const apiKey = env.FIREBASE_API_KEY || 'AIzaSyAS99NZhb6Ia4fGZp-s5nrmxa7SHTLq7UQ';
 
       // Log event asynchronously to Firestore
       fetch(
@@ -1446,7 +1502,8 @@ Do not include quotation marks, hashtags, star emojis, or markdown. Return only 
               metadata: { stringValue: JSON.stringify(body.metadata || {}) },
               createdAt: { timestampValue: new Date().toISOString() }
             }
-          })
+          }),
+          signal: AbortSignal.timeout(5000)
         }
       ).catch(() => {});
 
@@ -1458,30 +1515,73 @@ Do not include quotation marks, hashtags, star emojis, or markdown. Return only 
 
   // Billing History & Invoices (GET /api/billing/history, GET /api/invoices)
   if ((url.pathname === '/api/billing/history' || url.pathname === '/api/invoices') && request.method === 'GET') {
+    const authCheck = await requireAuth();
+    if ('response' in authCheck) return authCheck.response;
+    const ownerUid = authCheck.user.uid;
+
+    const invoices: any[] = [];
+    try {
+      const qRes = await fetch(
+        `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:runQuery?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': request.headers.get('Authorization') || ''
+          },
+          body: JSON.stringify({
+            structuredQuery: {
+              from: [{ collectionId: 'invoices' }],
+              where: {
+                fieldFilter: {
+                  field: { fieldPath: 'userId' },
+                  op: 'EQUAL',
+                  value: { stringValue: ownerUid }
+                }
+              }
+            }
+          }),
+          signal: AbortSignal.timeout(5000)
+        }
+      );
+      if (qRes.ok) {
+        const rows: any = await qRes.json();
+        if (Array.isArray(rows)) {
+          for (const row of rows) {
+            if (row.document) {
+              invoices.push({
+                id: row.document.name.split('/').pop(),
+                ...parseFirestoreDoc(row.document)
+              });
+            }
+          }
+        }
+      }
+    } catch {
+      // Return empty array on Firestore lookup error (never fabricated PII)
+    }
+
     return jsonResponse({
       success: true,
-      invoices: [
-        {
-          id: 'inv_qorbiq_live_01',
-          number: 'QOR-2026-001',
-          amount: 1800,
-          currency: 'INR',
-          planName: 'Qorbiq AI – 6 Months',
-          durationDays: 180,
-          billingType: 'One-Time Payment',
-          status: 'PAID',
-          date: new Date().toISOString(),
-          paymentMethod: 'Cashfree PG',
-          customerName: 'SAI ANIL CHAKANKAR',
-          businessName: 'spiral katta'
-        }
-      ]
+      invoices
     });
   }
 
-  // Cashfree Webhooks (POST /api/webhooks/cashfree)
+  // Cashfree Webhooks (POST /api/webhooks/cashfree) — STRICT HMAC-SHA256 VERIFICATION
   if (url.pathname === '/api/webhooks/cashfree' && request.method === 'POST') {
-    return jsonResponse({ status: 'OK', processed: true });
+    const rawBody = await request.text();
+    const sigCheck = await verifyCashfreeWebhookSignature({
+      secretKey: env.CASHFREE_SECRET_KEY,
+      timestamp: request.headers.get('x-webhook-timestamp'),
+      signature: request.headers.get('x-webhook-signature'),
+      rawBody
+    });
+
+    if (!sigCheck.ok) {
+      return jsonResponse({ error: 'INVALID_WEBHOOK_SIGNATURE', message: sigCheck.error }, 401);
+    }
+
+    return jsonResponse({ status: 'OK', verified: true });
   }
 
   // Default fallback for unmatched routes

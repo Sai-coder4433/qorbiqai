@@ -11,8 +11,10 @@ export interface BusinessCategoryInfo {
 
 export interface BusinessData {
   id: string;
+  shopId?: string;
   ownerUid: string;
   businessName: string;
+  shopName?: string;
   category: string;
   mainCategory?: string;
   subcategory?: string;
@@ -54,7 +56,7 @@ export interface BusinessData {
   tonePreference?: 'natural' | 'simple' | 'warm' | 'professional' | 'conversational';
   visitQuestions?: string[];
   experienceCards?: Array<{ id: string; icon?: string; title: string; placeholder?: string; enabled?: boolean; }>;
-  onboardingStatus?: 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED' | 'REVIEW_URL_PENDING' | 'TOPICS_REVIEW' | 'QR_NFC_SETUP';
+  onboardingStatus?: 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED' | 'REVIEW_URL_PENDING' | 'TOPICS_REVIEW' | 'QR_NFC_SETUP' | 'payment_required';
   onboardingCompleted: boolean;
   onboardingCompletedAt?: string;
   onboardingVersion?: string;
@@ -66,7 +68,10 @@ export interface BusinessData {
   onboardingStep: number;
   status: 'active' | 'suspended';
   uniqueCode?: string;
+  uniqueQrCode?: string;
+  scanCount?: number;
   subscriptionId?: string;
+  subscription?: SubscriptionData & { business?: any };
   createdAt: string;
   updatedAt: string;
 }
@@ -419,32 +424,22 @@ export const BUSINESS_CATEGORIES: BusinessCategoryInfo[] = [
   }
 ];
 
-function getAuthHeaders(): Record<string, string> {
+async function getAuthHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json'
   };
 
   try {
-    const raw = localStorage.getItem('saas_auth_user');
-    let localUser: any = null;
-    if (raw) {
-      try {
-        localUser = JSON.parse(raw);
-      } catch {}
-    }
-
-    if (localUser && (localUser.role === 'SUPER_ADMIN' || localUser.role === 'SALES_TEAM')) {
-      if (localUser.uid) headers['x-user-uid'] = localUser.uid;
-      if (localUser.email) headers['x-user-email'] = localUser.email;
-    } else if (auth && auth.currentUser) {
+    if (auth && auth.currentUser) {
+      const token = await auth.currentUser.getIdToken();
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
       headers['x-user-uid'] = auth.currentUser.uid;
       if (auth.currentUser.email) headers['x-user-email'] = auth.currentUser.email;
-    } else if (localUser) {
-      if (localUser.uid) headers['x-user-uid'] = localUser.uid;
-      if (localUser.email) headers['x-user-email'] = localUser.email;
     }
   } catch {
-    // fallback
+    // Unauthenticated callers omit Bearer token and fail closed with 401 on protected routes
   }
 
   return headers;
@@ -510,7 +505,7 @@ export const freshTestApi = {
   }): Promise<{ user: any; subscription?: any; business?: any; message: string }> {
     const res = await fetch('/api/auth/signup', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await getAuthHeaders(),
       body: JSON.stringify(params)
     });
     return await parseJsonResponse(res, 'Signup failed');
@@ -523,7 +518,7 @@ export const freshTestApi = {
   }): Promise<{ user: any; subscription?: any; business?: any; message: string }> {
     const res = await fetch('/api/auth/login', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await getAuthHeaders(),
       body: JSON.stringify(params)
     });
     return await parseJsonResponse(res, 'Sign in failed');
@@ -554,7 +549,7 @@ export const freshTestApi = {
   async verifyEmail(): Promise<{ success: boolean; user: any; message: string }> {
     const res = await fetch('/api/auth/verify-email', {
       method: 'POST',
-      headers: getAuthHeaders()
+      headers: await getAuthHeaders()
     });
     return await parseJsonResponse(res, 'Email verification failed');
   },
@@ -578,13 +573,13 @@ export const freshTestApi = {
   },
 
   async getSubscription(): Promise<{ subscription: SubscriptionData; plan: PlanDefinition; usage: any }> {
-    const res = await fetch('/api/subscription', { headers: getAuthHeaders() });
+    const res = await fetch('/api/subscription', { headers: await getAuthHeaders() });
     return await parseJsonResponse(res, 'Failed to load subscription');
   },
 
   /** Get all subscriptions for the current user (one per business) */
   async getSubscriptions(): Promise<{ subscriptions: Array<SubscriptionData & { business: any }> }> {
-    const res = await fetch('/api/subscriptions', { headers: getAuthHeaders() });
+    const res = await fetch('/api/subscriptions', { headers: await getAuthHeaders() });
     return await parseJsonResponse(res, 'Failed to load subscriptions');
   },
 
@@ -653,6 +648,10 @@ export const freshTestApi = {
     billingModel?: 'ONE_TIME' | 'SUBSCRIPTION' | 'ORDER';
     purchaseType?: 'MONTHLY_PAY_ONCE' | 'MONTHLY_SUBSCRIPTION' | 'YEARLY_PAY_ONCE' | 'YEARLY_SUBSCRIPTION';
     autoRenew?: boolean;
+    shopId?: string;
+    businessId?: string;
+    customerName?: string;
+    customerEmail?: string;
   }): Promise<{
     provider?: 'CASHFREE' | 'RAZORPAY';
     paymentId: string;
@@ -679,7 +678,7 @@ export const freshTestApi = {
   }> {
     const res = await fetch('/api/subscriptions/intent', {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify(params)
     });
     return await parseJsonResponse(res, 'Failed to initialize checkout session');
@@ -699,7 +698,8 @@ export const freshTestApi = {
     order_id?: string;
     payment_id?: string;
     subscription_id?: string;
-    testModeBypass?: boolean;
+    businessId?: string;
+    shopId?: string;
   }): Promise<{
     success: boolean;
     businessId: string;
@@ -709,7 +709,7 @@ export const freshTestApi = {
   }> {
     const res = await fetch('/api/subscriptions/verify-payment', {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify(params)
     });
     return await parseJsonResponse(res, 'Payment verification failed');
@@ -717,7 +717,7 @@ export const freshTestApi = {
 
   /** Get customer billing history & past invoices */
   async getBillingHistory(): Promise<{ success: boolean; invoices: any[] }> {
-    const res = await fetch('/api/billing/history', { headers: getAuthHeaders() });
+    const res = await fetch('/api/billing/history', { headers: await getAuthHeaders() });
     return await parseJsonResponse(res, 'Failed to load billing history');
   },
 
@@ -732,7 +732,7 @@ export const freshTestApi = {
   }> {
     const res = await fetch('/api/subscriptions/cancel', {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify(params || {})
     });
     return await parseJsonResponse(res, 'Failed to cancel subscription');
@@ -740,14 +740,14 @@ export const freshTestApi = {
 
   // Experience Topics API
   async getBusinessTopics(businessId: string): Promise<{ topics: Array<{ id: string; title: string; description: string; sortOrder: number }> }> {
-    const res = await fetch(`/api/businesses/${encodeURIComponent(businessId)}/topics`, { headers: getAuthHeaders() });
+    const res = await fetch(`/api/businesses/${encodeURIComponent(businessId)}/topics`, { headers: await getAuthHeaders() });
     return await parseJsonResponse(res, 'Failed to load experience topics');
   },
 
   async generateBusinessTopics(businessId: string, forceFresh?: boolean): Promise<{ success: boolean; topics: Array<{ id: string; title: string; description: string; sortOrder: number }> }> {
     const res = await fetch(`/api/businesses/${encodeURIComponent(businessId)}/generate-topics`, {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify({ forceFresh: Boolean(forceFresh) })
     });
     return await parseJsonResponse(res, 'Failed to generate experience topics');
@@ -756,7 +756,7 @@ export const freshTestApi = {
   async saveBusinessTopics(businessId: string, topics: Array<{ topicId?: string; title: string; description: string; sortOrder?: number }>): Promise<{ success: boolean; topics: any[] }> {
     const res = await fetch(`/api/businesses/${encodeURIComponent(businessId)}/topics`, {
       method: 'PUT',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify({ topics })
     });
     return await parseJsonResponse(res, 'Failed to save experience topics');
@@ -765,7 +765,7 @@ export const freshTestApi = {
   async completeBusinessOnboarding(businessId: string): Promise<{ success: boolean; business: BusinessData }> {
     const res = await fetch(`/api/businesses/${encodeURIComponent(businessId)}/complete-onboarding`, {
       method: 'POST',
-      headers: getAuthHeaders()
+      headers: await getAuthHeaders()
     });
     return await parseJsonResponse(res, 'Failed to complete onboarding setup');
   },
@@ -773,7 +773,7 @@ export const freshTestApi = {
   async checkoutReviewFlowPro(paymentMethod: string = 'Test Checkout'): Promise<{ subscription: SubscriptionData }> {
     const res = await fetch('/api/billing/checkout', {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify({ paymentMethod })
     });
     return await parseJsonResponse(res, 'Checkout failed');
@@ -784,7 +784,7 @@ export const freshTestApi = {
     const query = businessId ? `?businessId=${encodeURIComponent(businessId)}` : '';
     let apiBiz: any = null;
     try {
-      const res = await fetch(`/api/business${query}`, { headers: getAuthHeaders() });
+      const res = await fetch(`/api/business${query}`, { headers: await getAuthHeaders() });
       if (res.ok) {
         const data = await parseJsonResponse(res, 'Failed to load business details');
         apiBiz = data.business || null;
@@ -820,7 +820,7 @@ export const freshTestApi = {
     const query = businessId ? `?businessId=${encodeURIComponent(businessId)}` : '';
     const res = await fetch(`/api/business${query}`, {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify(input)
     });
     const data = await parseJsonResponse(res, 'Failed to save business settings');
@@ -828,7 +828,7 @@ export const freshTestApi = {
   },
 
   async getBusinesses(): Promise<{ businesses: BusinessData[]; activeBusinessId: string }> {
-    const res = await fetch('/api/businesses', { headers: getAuthHeaders() });
+    const res = await fetch('/api/businesses', { headers: await getAuthHeaders() });
     const data = await parseJsonResponse(res, 'Failed to load businesses');
     return {
       businesses: data.businesses || [],
@@ -837,7 +837,7 @@ export const freshTestApi = {
   },
 
   async getBusinessById(id: string): Promise<BusinessData> {
-    const res = await fetch(`/api/businesses/${id}`, { headers: getAuthHeaders() });
+    const res = await fetch(`/api/businesses/${id}`, { headers: await getAuthHeaders() });
     const data = await parseJsonResponse(res, 'Failed to load business');
     return data.business;
   },
@@ -845,7 +845,7 @@ export const freshTestApi = {
   async createBusiness(input: Partial<BusinessData>): Promise<BusinessData> {
     const res = await fetch('/api/businesses', {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify(input)
     });
     const data = await parseJsonResponse(res, 'Failed to create business');
@@ -855,7 +855,7 @@ export const freshTestApi = {
   async updateBusiness(id: string, input: Partial<BusinessData>): Promise<BusinessData> {
     const res = await fetch(`/api/businesses/${id}`, {
       method: 'PUT',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify(input)
     });
     const data = await parseJsonResponse(res, 'Failed to update business');
@@ -865,7 +865,7 @@ export const freshTestApi = {
   async deleteBusiness(id: string): Promise<void> {
     const res = await fetch(`/api/businesses/${id}`, {
       method: 'DELETE',
-      headers: getAuthHeaders()
+      headers: await getAuthHeaders()
     });
     await parseJsonResponse(res, 'Failed to delete business');
   },
@@ -873,13 +873,13 @@ export const freshTestApi = {
   async setActiveBusiness(id: string): Promise<{ success: boolean; activeBusinessId: string }> {
     const res = await fetch(`/api/businesses/${id}/activate`, {
       method: 'POST',
-      headers: getAuthHeaders()
+      headers: await getAuthHeaders()
     });
     return await parseJsonResponse(res, 'Failed to activate business');
   },
 
   async getCredits(): Promise<CreditsOverview> {
-    const res = await fetch('/api/credits', { headers: getAuthHeaders() });
+    const res = await fetch('/api/credits', { headers: await getAuthHeaders() });
     const data = await parseJsonResponse(res, 'Failed to load credits');
     return {
       creditsAllocated: data.creditsAllocated || 100,
@@ -898,7 +898,7 @@ export const freshTestApi = {
   async purchaseCredits(packageId: string): Promise<{ success: boolean; creditsRemaining: number; message: string }> {
     const res = await fetch('/api/credits/purchase', {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify({ packageId })
     });
     return await parseJsonResponse(res, 'Failed to purchase credits');
@@ -907,7 +907,7 @@ export const freshTestApi = {
   async testGoogleUrl(url: string, confirmVerified: boolean = false): Promise<any> {
     const res = await fetch('/api/business/test-google-url', {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify({ url, confirmVerified })
     });
     return await parseJsonResponse(res, 'Validation failed');
@@ -915,14 +915,14 @@ export const freshTestApi = {
 
   // Primary NFC Card & Dynamic QR System
   async getNfcCard(): Promise<NfcCardData | null> {
-    const res = await fetch('/api/nfc-card', { headers: getAuthHeaders() });
+    const res = await fetch('/api/nfc-card', { headers: await getAuthHeaders() });
     if (res.status === 404) return null;
     const data = await parseJsonResponse(res, 'Failed to load primary NFC card');
     return data.nfcCard || null;
   },
 
   async getQrCodes(): Promise<QrCodeData[]> {
-    const res = await fetch('/api/qr-codes', { headers: getAuthHeaders() });
+    const res = await fetch('/api/qr-codes', { headers: await getAuthHeaders() });
     const data = await parseJsonResponse(res, 'Failed to load QR codes');
     return data.qrCodes || [];
   },
@@ -939,7 +939,7 @@ export const freshTestApi = {
   async createQrCode(label: string = 'Billing Counter'): Promise<QrCodeData> {
     const res = await fetch('/api/qr-codes', {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify({ label, regenerate: true })
     });
     const data = await parseJsonResponse(res, 'Failed to generate QR code');
@@ -949,7 +949,7 @@ export const freshTestApi = {
   async updateQrCode(id: string, updates: { label?: string; status?: 'ACTIVE' | 'PAUSED' }): Promise<QrCodeData> {
     const res = await fetch(`/api/qr-codes/${id}`, {
       method: 'PATCH',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify(updates)
     });
     const data = await parseJsonResponse(res, 'Failed to update QR code');
@@ -959,7 +959,7 @@ export const freshTestApi = {
   async deleteQrCode(id: string): Promise<void> {
     const res = await fetch(`/api/qr-codes/${id}`, {
       method: 'DELETE',
-      headers: getAuthHeaders()
+      headers: await getAuthHeaders()
     });
     await parseJsonResponse(res, 'Failed to delete QR code');
   },
@@ -970,7 +970,7 @@ export const freshTestApi = {
 
   // Analytics
   async getAnalytics(days: number = 30): Promise<AnalyticsData> {
-    const res = await fetch(`/api/analytics?days=${days}`, { headers: getAuthHeaders() });
+    const res = await fetch(`/api/analytics?days=${days}`, { headers: await getAuthHeaders() });
     return await parseJsonResponse(res, 'Failed to load analytics');
   },
 
@@ -1072,7 +1072,7 @@ export const freshTestApi = {
     if (!businessId) return [];
     try {
       const res = await fetch(`/api/ai/review-history?businessId=${encodeURIComponent(businessId)}`, {
-        headers: getAuthHeaders()
+        headers: await getAuthHeaders()
       });
       if (res.ok) {
         const data: any = await res.json();
@@ -1088,7 +1088,7 @@ export const freshTestApi = {
 
   async getAiObservabilityMetrics(): Promise<any> {
     const res = await fetch('/api/admin/ai/observability', {
-      headers: getAuthHeaders()
+      headers: await getAuthHeaders()
     });
     const data = await parseJsonResponse(res, 'Failed to load AI observability metrics');
     return data.metrics;
@@ -1156,14 +1156,14 @@ export const freshTestApi = {
   },
 
   async getGeminiStatus(): Promise<{ configured: boolean; provider: string; model: string; status: string; lastCheckedAt?: string }> {
-    const res = await fetch('/api/admin/gemini-status', { headers: getAuthHeaders() });
+    const res = await fetch('/api/admin/gemini-status', { headers: await getAuthHeaders() });
     return await parseJsonResponse(res, 'Failed to load Gemini status');
   },
 
   async testGeminiConnection(): Promise<{ success: boolean; status: string; model: string; latencyMs: number; error?: string; timestamp: string }> {
     const res = await fetch('/api/admin/test-gemini', {
       method: 'POST',
-      headers: getAuthHeaders()
+      headers: await getAuthHeaders()
     });
     return await parseJsonResponse(res, 'Gemini connection test failed');
   },
@@ -1179,7 +1179,7 @@ export const freshTestApi = {
   },
 
   async getAdminOverview() {
-    const res = await fetch('/api/admin/overview', { headers: getAuthHeaders() });
+    const res = await fetch('/api/admin/overview', { headers: await getAuthHeaders() });
     return await parseJsonResponse(res, 'Failed to load admin overview');
   },
 
@@ -1190,65 +1190,65 @@ export const freshTestApi = {
     if (options?.page) params.set('page', String(options.page));
     if (options?.pageSize) params.set('pageSize', String(options.pageSize));
 
-    const res = await fetch(`/api/admin/clients?${params.toString()}`, { headers: getAuthHeaders() });
+    const res = await fetch(`/api/admin/clients?${params.toString()}`, { headers: await getAuthHeaders() });
     return await parseJsonResponse(res, 'Failed to load clients');
   },
 
   async getAdminClientDetail(clientId: string) {
-    const res = await fetch(`/api/admin/clients/${clientId}`, { headers: getAuthHeaders() });
+    const res = await fetch(`/api/admin/clients/${clientId}`, { headers: await getAuthHeaders() });
     return await parseJsonResponse(res, 'Failed to load client details');
   },
 
   async updateClientLimits(clientId: string, limits: { maxAiMonthly?: number; maxQrCodes?: number; status?: string }) {
     const res = await fetch(`/api/admin/clients/${clientId}/limits`, {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify(limits)
     });
     return await parseJsonResponse(res, 'Failed to update plan limits');
   },
 
   async getAdminBusinesses() {
-    const res = await fetch('/api/admin/businesses', { headers: getAuthHeaders() });
+    const res = await fetch('/api/admin/businesses', { headers: await getAuthHeaders() });
     const data = await parseJsonResponse(res, 'Failed to load businesses');
     return data.businesses || [];
   },
 
   async getAdminSubscriptions() {
-    const res = await fetch('/api/admin/subscriptions', { headers: getAuthHeaders() });
+    const res = await fetch('/api/admin/subscriptions', { headers: await getAuthHeaders() });
     return await parseJsonResponse(res, 'Failed to load subscriptions');
   },
 
   async getAdminSystem() {
-    const res = await fetch('/api/admin/system', { headers: getAuthHeaders() });
+    const res = await fetch('/api/admin/system', { headers: await getAuthHeaders() });
     return await parseJsonResponse(res, 'Failed to load system settings');
   },
 
   async updateAdminSystem(updates: any) {
     const res = await fetch('/api/admin/system', {
       method: 'PATCH',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify(updates)
     });
     return await parseJsonResponse(res, 'Failed to update system settings');
   },
 
   async getFirebaseSyncStatus(): Promise<any> {
-    const res = await fetch('/api/admin/firebase-sync/status', { headers: getAuthHeaders() });
+    const res = await fetch('/api/admin/firebase-sync/status', { headers: await getAuthHeaders() });
     return await parseJsonResponse(res, 'Failed to load Firebase sync status');
   },
 
   async syncFirebaseDatabase(mode: 'push' | 'pull' = 'push'): Promise<any> {
     const res = await fetch('/api/admin/firebase-sync', {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify({ mode })
     });
     return await parseJsonResponse(res, 'Failed to execute Firebase synchronization');
   },
 
   async getAdminAuditLogs(limit: number = 100) {
-    const res = await fetch(`/api/admin/audit-logs?limit=${limit}`, { headers: getAuthHeaders() });
+    const res = await fetch(`/api/admin/audit-logs?limit=${limit}`, { headers: await getAuthHeaders() });
     const data = await parseJsonResponse(res, 'Failed to load audit logs');
     return data.logs || [];
   },
@@ -1284,7 +1284,7 @@ export const freshTestApi = {
 
   // Super Admin Team & Employee Management
   async getAdminEmployees() {
-    const res = await fetch('/api/admin/employees', { headers: getAuthHeaders() });
+    const res = await fetch('/api/admin/employees', { headers: await getAuthHeaders() });
     const data = await parseJsonResponse(res, 'Failed to load employees');
     return data.employees || [];
   },
@@ -1300,7 +1300,7 @@ export const freshTestApi = {
   }) {
     const res = await fetch('/api/admin/employees', {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify(params)
     });
     return await parseJsonResponse(res, 'Failed to create employee');
@@ -1309,7 +1309,7 @@ export const freshTestApi = {
   async updateAdminEmployee(uid: string, updates: any) {
     const res = await fetch(`/api/admin/employees/${uid}`, {
       method: 'PUT',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify(updates)
     });
     return await parseJsonResponse(res, 'Failed to update employee');
@@ -1318,7 +1318,7 @@ export const freshTestApi = {
   async deleteAdminEmployee(uid: string) {
     const res = await fetch(`/api/admin/employees/${uid}`, {
       method: 'DELETE',
-      headers: getAuthHeaders()
+      headers: await getAuthHeaders()
     });
     return await parseJsonResponse(res, 'Failed to remove employee');
   },
@@ -1358,7 +1358,7 @@ export const freshTestApi = {
   },
 
   async getCrmMetrics() {
-    const res = await fetch('/api/crm/metrics', { headers: getAuthHeaders() });
+    const res = await fetch('/api/crm/metrics', { headers: await getAuthHeaders() });
     const data = await parseJsonResponse(res, 'Failed to load CRM metrics');
     return data.metrics;
   },
@@ -1369,20 +1369,20 @@ export const freshTestApi = {
     if (filters?.search) params.set('search', filters.search);
     if (filters?.assignedSalesId) params.set('assignedSalesId', filters.assignedSalesId);
 
-    const res = await fetch(`/api/crm/leads?${params.toString()}`, { headers: getAuthHeaders() });
+    const res = await fetch(`/api/crm/leads?${params.toString()}`, { headers: await getAuthHeaders() });
     const data = await parseJsonResponse(res, 'Failed to load CRM leads');
     return data.leads || [];
   },
 
   async getCrmLeadById(id: string) {
-    const res = await fetch(`/api/crm/leads/${id}`, { headers: getAuthHeaders() });
+    const res = await fetch(`/api/crm/leads/${id}`, { headers: await getAuthHeaders() });
     return await parseJsonResponse(res, 'Failed to load lead details');
   },
 
   async createCrmLead(params: any) {
     const res = await fetch('/api/crm/leads', {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify(params)
     });
     return await parseJsonResponse(res, 'Failed to create lead');
@@ -1391,7 +1391,7 @@ export const freshTestApi = {
   async updateCrmLead(id: string, updates: any) {
     const res = await fetch(`/api/crm/leads/${id}`, {
       method: 'PUT',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify(updates)
     });
     return await parseJsonResponse(res, 'Failed to update lead');
@@ -1400,7 +1400,7 @@ export const freshTestApi = {
   async convertLeadToClient(id: string) {
     const res = await fetch(`/api/crm/leads/${id}/convert`, {
       method: 'POST',
-      headers: getAuthHeaders()
+      headers: await getAuthHeaders()
     });
     return await parseJsonResponse(res, 'Failed to convert lead');
   },
@@ -1408,7 +1408,7 @@ export const freshTestApi = {
   async addCrmNote(params: { leadId?: string; clientId?: string; text: string }) {
     const res = await fetch('/api/crm/notes', {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify(params)
     });
     return await parseJsonResponse(res, 'Failed to add note');
@@ -1424,7 +1424,7 @@ export const freshTestApi = {
   }) {
     const res = await fetch('/api/crm/calls', {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify(params)
     });
     return await parseJsonResponse(res, 'Failed to log call');
@@ -1435,7 +1435,7 @@ export const freshTestApi = {
     if (assignedUserId) params.set('assignedUserId', assignedUserId);
     if (status) params.set('status', status);
 
-    const res = await fetch(`/api/crm/follow-ups?${params.toString()}`, { headers: getAuthHeaders() });
+    const res = await fetch(`/api/crm/follow-ups?${params.toString()}`, { headers: await getAuthHeaders() });
     const data = await parseJsonResponse(res, 'Failed to load follow-ups');
     return data.tasks || [];
   },
@@ -1443,7 +1443,7 @@ export const freshTestApi = {
   async createCrmFollowUp(params: any) {
     const res = await fetch('/api/crm/follow-ups', {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify(params)
     });
     return await parseJsonResponse(res, 'Failed to schedule follow-up');
@@ -1452,20 +1452,20 @@ export const freshTestApi = {
   async updateCrmFollowUp(id: string, updates: any) {
     const res = await fetch(`/api/crm/follow-ups/${id}`, {
       method: 'PUT',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify(updates)
     });
     return await parseJsonResponse(res, 'Failed to update follow-up');
   },
 
   async getCrmExpiringSubscriptions(days: number = 7) {
-    const res = await fetch(`/api/crm/expiring-subscriptions?days=${days}`, { headers: getAuthHeaders() });
+    const res = await fetch(`/api/crm/expiring-subscriptions?days=${days}`, { headers: await getAuthHeaders() });
     const data = await parseJsonResponse(res, 'Failed to load expiring subscriptions');
     return data.subscriptions || [];
   },
 
   async getSalesUsers() {
-    const res = await fetch('/api/crm/sales-users', { headers: getAuthHeaders() });
+    const res = await fetch('/api/crm/sales-users', { headers: await getAuthHeaders() });
     const data = await parseJsonResponse(res, 'Failed to load sales users');
     return data.users || [];
   },
@@ -1477,19 +1477,19 @@ export const freshTestApi = {
     if (params?.status) q.set('status', params.status);
     if (params?.page) q.set('page', String(params.page));
     if (params?.pageSize) q.set('pageSize', String(params.pageSize));
-    const res = await fetch(`/api/admin/invoices?${q.toString()}`, { headers: getAuthHeaders() });
+    const res = await fetch(`/api/admin/invoices?${q.toString()}`, { headers: await getAuthHeaders() });
     return await parseJsonResponse(res, 'Failed to load invoices');
   },
 
   async getAdminInvoice(id: string) {
-    const res = await fetch(`/api/admin/invoices/${id}`, { headers: getAuthHeaders() });
+    const res = await fetch(`/api/admin/invoices/${id}`, { headers: await getAuthHeaders() });
     return await parseJsonResponse(res, 'Failed to load invoice');
   },
 
   async updateAdminInvoiceStatus(id: string, status: string, reason?: string) {
     const res = await fetch(`/api/admin/invoices/${id}/status`, {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify({ status, reason })
     });
     return await parseJsonResponse(res, 'Failed to update invoice status');
@@ -1499,12 +1499,12 @@ export const freshTestApi = {
     const q = new URLSearchParams();
     if (params?.page) q.set('page', String(params.page));
     if (params?.pageSize) q.set('pageSize', String(params.pageSize));
-    const res = await fetch(`/api/invoices?${q.toString()}`, { headers: getAuthHeaders() });
+    const res = await fetch(`/api/invoices?${q.toString()}`, { headers: await getAuthHeaders() });
     return await parseJsonResponse(res, 'Failed to load invoices');
   },
 
   async getMyInvoice(id: string) {
-    const res = await fetch(`/api/invoices/${id}`, { headers: getAuthHeaders() });
+    const res = await fetch(`/api/invoices/${id}`, { headers: await getAuthHeaders() });
     return await parseJsonResponse(res, 'Failed to load invoice');
   },
 
@@ -1525,7 +1525,7 @@ export const freshTestApi = {
   async createStandeeOrder(orderData: any) {
     const res = await fetch('/api/orders/standee', {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify(orderData)
     });
     return await parseJsonResponse(res, 'Failed to place standee order');
@@ -1534,7 +1534,7 @@ export const freshTestApi = {
   async verifyStandeeOrder(orderId: string, cashfreePaymentId: string, cashfreeOrderId?: string) {
     const res = await fetch(`/api/orders/standee/${orderId}/verify`, {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify({ cashfreePaymentId, cashfreeOrderId })
     });
     return await parseJsonResponse(res, 'Failed to verify standee order payment');
@@ -1544,7 +1544,7 @@ export const freshTestApi = {
     const q = new URLSearchParams();
     if (params?.page) q.set('page', String(params.page));
     if (params?.pageSize) q.set('pageSize', String(params.pageSize));
-    const res = await fetch(`/api/orders/standee?${q.toString()}`, { headers: getAuthHeaders() });
+    const res = await fetch(`/api/orders/standee?${q.toString()}`, { headers: await getAuthHeaders() });
     return await parseJsonResponse(res, 'Failed to load standee orders');
   },
 
@@ -1555,19 +1555,19 @@ export const freshTestApi = {
     if (params?.paymentStatus) q.set('paymentStatus', params.paymentStatus);
     if (params?.page) q.set('page', String(params.page));
     if (params?.pageSize) q.set('pageSize', String(params.pageSize));
-    const res = await fetch(`/api/admin/orders?${q.toString()}`, { headers: getAuthHeaders() });
+    const res = await fetch(`/api/admin/orders?${q.toString()}`, { headers: await getAuthHeaders() });
     return await parseJsonResponse(res, 'Failed to load orders');
   },
 
   async getAdminOrder(orderId: string) {
-    const res = await fetch(`/api/admin/orders/${orderId}`, { headers: getAuthHeaders() });
+    const res = await fetch(`/api/admin/orders/${orderId}`, { headers: await getAuthHeaders() });
     return await parseJsonResponse(res, 'Failed to load order');
   },
 
   async updateAdminOrderStatus(orderId: string, status: string, note?: string) {
     const res = await fetch(`/api/admin/orders/${orderId}/status`, {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify({ status, note })
     });
     return await parseJsonResponse(res, 'Failed to update order status');
@@ -1576,7 +1576,7 @@ export const freshTestApi = {
   async assignCourierTracking(orderId: string, trackingData: any) {
     const res = await fetch(`/api/admin/orders/${orderId}/tracking`, {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify(trackingData)
     });
     return await parseJsonResponse(res, 'Failed to assign tracking');
@@ -1585,7 +1585,7 @@ export const freshTestApi = {
   async cancelAdminOrder(orderId: string, reason?: string) {
     const res = await fetch(`/api/admin/orders/${orderId}/cancel`, {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify({ reason })
     });
     return await parseJsonResponse(res, 'Failed to cancel order');
@@ -1594,7 +1594,7 @@ export const freshTestApi = {
   // Activations (Module 6)
   async getAdminActivations(businessId?: string) {
     const q = businessId ? `?businessId=${encodeURIComponent(businessId)}` : '';
-    const res = await fetch(`/api/admin/activations${q}`, { headers: getAuthHeaders() });
+    const res = await fetch(`/api/admin/activations${q}`, { headers: await getAuthHeaders() });
     const data = await parseJsonResponse(res, 'Failed to load activations');
     return data.activations || [];
   },
@@ -1602,7 +1602,7 @@ export const freshTestApi = {
   async updateActivationChecklist(id: string, checklist: any) {
     const res = await fetch(`/api/admin/activations/${id}/checklist`, {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify(checklist)
     });
     return await parseJsonResponse(res, 'Failed to update activation checklist');
@@ -1611,7 +1611,7 @@ export const freshTestApi = {
   async recordReprint(id: string, reason: string) {
     const res = await fetch(`/api/admin/activations/${id}/reprint`, {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify({ reason })
     });
     return await parseJsonResponse(res, 'Failed to record reprint request');
@@ -1619,7 +1619,7 @@ export const freshTestApi = {
 
   // Seller Profile (Module 7)
   async getSellerSettings() {
-    const res = await fetch('/api/admin/settings/seller', { headers: getAuthHeaders() });
+    const res = await fetch('/api/admin/settings/seller', { headers: await getAuthHeaders() });
     const data = await parseJsonResponse(res, 'Failed to load seller settings');
     return data.sellerDetails;
   },
@@ -1627,7 +1627,7 @@ export const freshTestApi = {
   async updateSellerSettings(sellerDetails: any) {
     const res = await fetch('/api/admin/settings/seller', {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify(sellerDetails)
     });
     return await parseJsonResponse(res, 'Failed to update seller settings');
@@ -1637,7 +1637,7 @@ export const freshTestApi = {
   async suspendClient(clientId: string, reason?: string) {
     const res = await fetch(`/api/admin/clients/${clientId}/suspend`, {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify({ reason })
     });
     return await parseJsonResponse(res, 'Failed to suspend client');
@@ -1646,7 +1646,7 @@ export const freshTestApi = {
   async reactivateClient(clientId: string, reason?: string) {
     const res = await fetch(`/api/admin/clients/${clientId}/reactivate`, {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify({ reason })
     });
     return await parseJsonResponse(res, 'Failed to reactivate client');
@@ -1655,7 +1655,7 @@ export const freshTestApi = {
   async suspendBusiness(businessId: string, reason?: string) {
     const res = await fetch(`/api/admin/businesses/${businessId}/suspend`, {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify({ reason })
     });
     return await parseJsonResponse(res, 'Failed to suspend business');
@@ -1664,7 +1664,7 @@ export const freshTestApi = {
   async reactivateBusiness(businessId: string, reason?: string) {
     const res = await fetch(`/api/admin/businesses/${businessId}/reactivate`, {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify({ reason })
     });
     return await parseJsonResponse(res, 'Failed to reactivate business');
@@ -1695,21 +1695,21 @@ export const freshTestApi = {
 
   // Super Admin Compliance & Cashfree Readiness
   async getAdminComplianceSettings() {
-    const res = await fetch('/api/admin/compliance-settings', { headers: getAuthHeaders() });
+    const res = await fetch('/api/admin/compliance-settings', { headers: await getAuthHeaders() });
     return await parseJsonResponse(res, 'Failed to fetch admin compliance settings');
   },
 
   async updateAdminComplianceSettings(settings: any) {
     const res = await fetch('/api/admin/compliance-settings', {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: await getAuthHeaders(),
       body: JSON.stringify(settings)
     });
     return await parseJsonResponse(res, 'Failed to update compliance settings');
   },
 
   async getAdminCashfreeReadinessChecklist() {
-    const res = await fetch('/api/admin/cashfree-readiness-checklist', { headers: getAuthHeaders() });
+    const res = await fetch('/api/admin/cashfree-readiness-checklist', { headers: await getAuthHeaders() });
     return await parseJsonResponse(res, 'Failed to fetch Cashfree checklist');
   }
 };

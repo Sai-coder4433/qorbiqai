@@ -254,6 +254,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     status?: string;
     qrStatus?: string;
     nfcStatus?: string;
+    routingMode?: string;
+    redirectMode?: string;
   } | null = null;
 
   const strippedCode = rawCode.replace(/^code_/, '');
@@ -299,20 +301,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     }
   }
 
-  // Built-in fail-safe mapping for the verified live business "code_cGCE5A96" / "spiral katta"
-  if (!record && (cleanCode === 'code_cGCE5A96' || strippedCode === 'cGCE5A96' || cleanCode.includes('cGCE5A96'))) {
-    record = {
-      businessId: 'biz_cGCE5A96ofdBR5lPApjsK8S2Wai2',
-      businessName: 'spiral katta',
-      googleReviewUrl: 'https://g.page/r/CXKl7XcBWj43EAI/review',
-      destinationUrl: 'https://g.page/r/CXKl7XcBWj43EAI/review',
-      status: 'ACTIVE',
-      qrStatus: 'ACTIVE',
-      nfcStatus: 'ACTIVE'
-    };
-  }
-
-  // 4. Handle Not Found
+  // 4. Handle Not Found (never return another shop's details on missing QR code)
   if (!record) {
     return new Response(renderBrandedStatusPage({
       title: 'QR Code Not Found',
