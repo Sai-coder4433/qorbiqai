@@ -3169,8 +3169,11 @@ class ReviewFlowStore {
     const arrLabel = 'Estimated Run-Rate ARR (Active Subscriptions)';
 
     // 3. Verified Payments and Revenue
-    const paidPayments = payments.filter(p => p.status === 'PAID');
-    const paidOrders = productOrders.filter(o => o.paymentStatus === 'verified');
+    const paidPayments = payments.filter(p => String(p.status || '').toUpperCase() === 'PAID');
+    const paidOrders = productOrders.filter(o => {
+      const ps = String(o.paymentStatus || '').toLowerCase();
+      return ps === 'verified' || ps === 'paid';
+    });
 
     const subscriptionRevenue = paidPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
     const productRevenue = paidOrders.reduce((sum, o) => sum + (o.grandTotal || 0), 0);
