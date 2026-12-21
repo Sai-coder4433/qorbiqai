@@ -58,6 +58,158 @@ export const OFFICIAL_PLANS: OfficialPlan[] = [
   }
 ];
 
+export interface ActivePlanConfig {
+  id: string;
+  name: string;
+  tagline: string;
+  currency: 'INR';
+  features: string[];
+  currentVersion: number;
+  discount: number;
+  plans: OfficialPlan[];
+}
+
+/**
+ * Loads the live Super-Admin-configured plan pricing from `plan_configs/qorbiq_default`,
+ * falling back cleanly to `OFFICIAL_PLANS` defaults when no override exists.
+ */
+export async function loadActivePlanConfig(
+  ctx: ApiContext,
+  authHeaderOverride?: string
+): Promise<ActivePlanConfig> {
+  let stored: Record<string, unknown> | null = null;
+  try {
+    stored = await getFirestoreDoc({
+      projectId: ctx.projectId,
+      apiKey: ctx.apiKey,
+      collectionPath: 'plan_configs',
+      docId: 'qorbiq_default',
+      authHeader: authHeaderOverride || ctx.authHeader || undefined
+    });
+  } catch (err: unknown) {
+    console.warn('[billing] plan_configs lookup skipped:', err instanceof Error ? err.message : 'unknown');
+  }
+
+  const baseName =
+    stored && typeof stored.name === 'string' && stored.name.trim()
+      ? stored.name.trim()
+      : 'Qorbiq AI';
+  const rawHalfYear = stored ? Number(stored.monthlyPrice) : NaN;
+  const rawYearly = stored ? Number(stored.yearlyPrice) : NaN;
+  const halfYearPrice =
+    Number.isFinite(rawHalfYear) && rawHalfYear > 0 ? rawHalfYear : OFFICIAL_PLANS[0].price;
+  const yearlyPrice =
+    Number.isFinite(rawYearly) && rawYearly > 0 ? rawYearly : OFFICIAL_PLANS[1].price;
+  const features =
+    stored && Array.isArray(stored.features) && stored.features.length > 0
+      ? stored.features.map((f) => String(f)).filter(Boolean)
+      : DEFAULT_PLAN_FEATURES;
+  const currentVersion =
+    stored && Number.isFinite(Number(stored.currentVersion)) && Number(stored.currentVersion) >= 1
+      ? Math.trunc(Number(stored.currentVersion))
+      : 1;
+  const discount =
+    stored && Number.isFinite(Number(stored.discount)) ? Number(stored.discount) : 16.7;
+  const tagline =
+    stored && typeof stored.description === 'string' && stored.description.trim()
+      ? stored.description.trim()
+      : `One-Time Payment plans (₹${halfYearPrice.toLocaleString('en-IN')} / 180 Days & ₹${yearlyPrice.toLocaleString('en-IN')} / 365 Days) with Permanent Dynamic QR.`;
+
+  return {
+    id: 'qorbiq_default',
+    name: baseName,
+    tagline,
+    currency: 'INR',
+    features,
+    currentVersion,
+    discount,
+    plans: [
+      {
+        ...OFFICIAL_PLANS[0],
+        name: `${baseName} – 6 Months`,
+        price: halfYearPrice
+      },
+      {
+        ...OFFICIAL_PLANS[1],
+        name: `${baseName} – 12 Months`,
+        price: yearlyPrice
+      }
+    ]
+  };
+}
+
+async function resolvePlanForVerifiedOrder(params: {
+  ctx: ApiContext;
+  adminAuthHeader: string;
+  orderId: string;
+  ownerUid?: string;
+  verifiedAmount: number;
+}): Promise<
+  | { ok: true; matchedPlan: OfficialPlan; intent: Record<string, unknown> | null }
+  | { ok: false; code: string; message: string; status: number }
+> {
+  const { ctx, adminAuthHeader, orderId, ownerUid, verifiedAmount } = params;
+  const [activeConfig, intent] = await Promise.all([
+    loadActivePlanConfig(ctx, adminAuthHeader),
+    getFirestoreDoc({
+      projectId: ctx.projectId,
+      apiKey: ctx.apiKey,
+      collectionPath: 'payment_intents',
+      docId: orderId,
+      authHeader: adminAuthHeader
+    }).catch(() => null)
+  ]);
+
+  if (intent && typeof intent.amount === 'number' && intent.amount > 0) {
+    if (
+      ownerUid &&
+      typeof intent.ownerUid === 'string' &&
+      intent.ownerUid &&
+      intent.ownerUid !== ownerUid
+    ) {
+      return {
+        ok: false,
+        code: 'FORBIDDEN',
+        message: 'This payment order belongs to another account.',
+        status: 403
+      };
+    }
+    if (Math.abs(intent.amount - verifiedAmount) >= 0.01) {
+      return {
+        ok: false,
+        code: 'AMOUNT_MISMATCH',
+        message: 'Verified Cashfree order amount does not match the checkout order amount.',
+        status: 400
+      };
+    }
+    const intentPlanId = typeof intent.planId === 'string' ? intent.planId : '';
+    const basePlan =
+      activeConfig.plans.find((p) => p.id === intentPlanId) ??
+      OFFICIAL_PLANS.find((p) => p.id === intentPlanId) ??
+      activeConfig.plans[0];
+    return {
+      ok: true,
+      matchedPlan: { ...basePlan, price: verifiedAmount },
+      intent
+    };
+  }
+
+  const matched =
+    activeConfig.plans.find((p) => Math.abs(p.price - verifiedAmount) < 0.01) ??
+    OFFICIAL_PLANS.find((p) => Math.abs(p.price - verifiedAmount) < 0.01);
+
+  if (!matched) {
+    return {
+      ok: false,
+      code: 'AMOUNT_MISMATCH',
+      message: 'Verified Cashfree order amount does not match any active Qorbiq AI plan.',
+      status: 400
+    };
+  }
+
+  return { ok: true, matchedPlan: matched, intent: null };
+}
+
 interface CashfreeOrderCreateResponse {
   order_id?: string;
   payment_session_id?: string;
@@ -406,23 +558,33 @@ export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | n
       url.pathname === '/api/reviewflow/plans') &&
     request.method === 'GET'
   ) {
-    return jsonResponse({ plans: OFFICIAL_PLANS });
+    const adminHeader = await getFirebaseAdminAuthHeader({
+      clientEmail: env.FIREBASE_CLIENT_EMAIL,
+      privateKey: env.FIREBASE_PRIVATE_KEY
+    }).catch(() => null);
+    const activeConfig = await loadActivePlanConfig(ctx, adminHeader || undefined);
+    return jsonResponse({ plans: activeConfig.plans, currentVersion: activeConfig.currentVersion });
   }
 
   // GET /api/plans/reviewflow_unlimited (legacy plan config alias used by BusinessesPage)
   if (url.pathname === '/api/plans/reviewflow_unlimited' && request.method === 'GET') {
+    const adminHeader = await getFirebaseAdminAuthHeader({
+      clientEmail: env.FIREBASE_CLIENT_EMAIL,
+      privateKey: env.FIREBASE_PRIVATE_KEY
+    }).catch(() => null);
+    const activeConfig = await loadActivePlanConfig(ctx, adminHeader || undefined);
     return jsonResponse({
       success: true,
       plan: {
-        id: 'qorbiq_default',
-        name: 'Qorbiq AI',
-        tagline: 'One-Time Payment plans with Permanent Dynamic QR & AI Review Drafts',
-        monthlyPrice: OFFICIAL_PLANS[0].price,
-        yearlyPrice: OFFICIAL_PLANS[1].price,
-        currency: 'INR',
-        features: DEFAULT_PLAN_FEATURES,
-        currentVersion: 1,
-        discount: 16.7
+        id: activeConfig.id,
+        name: activeConfig.name,
+        tagline: activeConfig.tagline,
+        monthlyPrice: activeConfig.plans[0].price,
+        yearlyPrice: activeConfig.plans[1].price,
+        currency: activeConfig.currency,
+        features: activeConfig.features,
+        currentVersion: activeConfig.currentVersion,
+        discount: activeConfig.discount
       }
     });
   }
@@ -480,7 +642,13 @@ export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | n
     const parsed = await parseValidatedBody(request, CreatePaymentIntentSchema);
     if (!parsed.ok) return parsed.response;
 
-    const selectedPlan = OFFICIAL_PLANS.find((p) => p.id === parsed.data.planId) ?? OFFICIAL_PLANS[0];
+    const adminHeaderForPlan = await getFirebaseAdminAuthHeader({
+      clientEmail: env.FIREBASE_CLIENT_EMAIL,
+      privateKey: env.FIREBASE_PRIVATE_KEY
+    }).catch(() => null);
+    const activeConfig = await loadActivePlanConfig(ctx, adminHeaderForPlan || undefined);
+    const selectedPlan =
+      activeConfig.plans.find((p) => p.id === parsed.data.planId) ?? activeConfig.plans[0];
     const targetShopId = (parsed.data.shopId || parsed.data.businessId || '').trim();
 
     if (targetShopId) {
@@ -569,6 +737,7 @@ export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | n
                   ownerUid: authUser.uid,
                   shopId: resolvedShopId,
                   planId: selectedPlan.id,
+                  planVersion: activeConfig.currentVersion,
                   amount: selectedPlan.price,
                   currency: selectedPlan.currency,
                   status: 'PENDING',
@@ -693,14 +862,17 @@ export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | n
       }
 
       const verifiedAmount = Number(cfOrder.order_amount);
-      const matchedPlan = OFFICIAL_PLANS.find((p) => p.price === verifiedAmount);
-      if (!matchedPlan) {
-        return errorResponse(
-          'AMOUNT_MISMATCH',
-          'Verified Cashfree order amount does not match any official Qorbiq AI plan.',
-          400
-        );
+      const resolvedOrder = await resolvePlanForVerifiedOrder({
+        ctx,
+        adminAuthHeader,
+        orderId,
+        ownerUid: authUser.uid,
+        verifiedAmount
+      });
+      if (!resolvedOrder.ok) {
+        return errorResponse(resolvedOrder.code, resolvedOrder.message, resolvedOrder.status);
       }
+      const matchedPlan = resolvedOrder.matchedPlan;
 
       const userUid = authUser.uid;
       const businessId = (
@@ -878,9 +1050,8 @@ export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | n
 
     const verifiedCurrency = (payload.data?.order?.order_currency || 'INR').toUpperCase();
     const verifiedAmount = Number(payload.data?.order?.order_amount);
-    const matchedPlan = OFFICIAL_PLANS.find((p) => p.price === verifiedAmount);
 
-    if (!matchedPlan || verifiedCurrency !== 'INR') {
+    if (verifiedCurrency !== 'INR' || !Number.isFinite(verifiedAmount) || verifiedAmount <= 0) {
       return jsonResponse({ status: 'OK', verified: true, activated: false });
     }
 
@@ -893,14 +1064,17 @@ export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | n
         return jsonResponse({ status: 'OK', verified: true, activated: false });
       }
 
-      const intent = await getFirestoreDoc({
-        projectId: ctx.projectId,
-        apiKey: ctx.apiKey,
-        collectionPath: 'payment_intents',
-        docId: orderId,
-        authHeader: adminAuthHeader
+      const resolvedOrder = await resolvePlanForVerifiedOrder({
+        ctx,
+        adminAuthHeader,
+        orderId,
+        verifiedAmount
       });
+      if (!resolvedOrder.ok) {
+        return jsonResponse({ status: 'OK', verified: true, activated: false });
+      }
 
+      const intent = resolvedOrder.intent;
       const ownerUid = typeof intent?.ownerUid === 'string' ? intent.ownerUid : '';
       const shopId = typeof intent?.shopId === 'string' ? intent.shopId : '';
       if (!ownerUid || !shopId) {
@@ -918,7 +1092,7 @@ export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | n
         paymentId: cfPaymentId,
         userUid: ownerUid,
         businessId: shopId,
-        matchedPlan,
+        matchedPlan: resolvedOrder.matchedPlan,
         verifiedAmount,
         currency: verifiedCurrency
       });

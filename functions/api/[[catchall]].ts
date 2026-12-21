@@ -196,9 +196,22 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     handleCrmRoutes
   ];
 
-  for (const handler of moduleHandlers) {
-    const res = await handler(ctx);
-    if (res) return withCorsAndSecurity(res, request, env);
+  try {
+    for (const handler of moduleHandlers) {
+      const res = await handler(ctx);
+      if (res) return withCorsAndSecurity(res, request, env);
+    }
+  } catch (err: unknown) {
+    console.error('[EdgeAPI] Unhandled route error:', err instanceof Error ? err.message : 'unknown');
+    return withCorsAndSecurity(
+      errorResponse(
+        'INTERNAL_SERVER_ERROR',
+        err instanceof Error ? err.message : 'Unexpected server error while processing API request.',
+        500
+      ),
+      request,
+      env
+    );
   }
 
   return withCorsAndSecurity(

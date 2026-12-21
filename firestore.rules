@@ -344,6 +344,15 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    match /plan_configs/{configId} {
+      allow read: if true; // Public pricing & plan metadata only
+      allow write: if isSuperAdmin();
+    }
+
+    match /plan_versions/{versionId} {
+      allow read, write: if isSuperAdmin();
+    }
+
     // =========================================================
     // 8. LEADS, EMPLOYEES, INVOICES, HARDWARE & ADDRESSES
     // =========================================================

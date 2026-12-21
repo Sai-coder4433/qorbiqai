@@ -34,14 +34,35 @@ interface PlanDefinition {
 
 interface PlanVersionRecord {
   id: string;
-  planId: string;
+  planId?: string;
   version: number;
   monthlyPrice: number;
   yearlyPrice: number;
-  currency: string;
-  features: string[];
-  effectiveFrom: string;
-  createdBy: string;
+  currency?: string;
+  features?: string[];
+  effectiveFrom?: string;
+  createdAt?: string;
+  createdBy?: string;
+}
+
+async function parseApiJsonResponse<T = Record<string, any>>(res: Response): Promise<T> {
+  const rawText = await res.text();
+  if (!rawText) {
+    if (!res.ok) {
+      throw new Error(`Request failed with HTTP ${res.status} (empty response).`);
+    }
+    return {} as T;
+  }
+  try {
+    return JSON.parse(rawText) as T;
+  } catch {
+    const looksHtml = rawText.trimStart().startsWith('<');
+    throw new Error(
+      looksHtml
+        ? `Server returned an unexpected HTML page (HTTP ${res.status}) instead of JSON. Please refresh and sign in again.`
+        : `Invalid JSON response (HTTP ${res.status}).`
+    );
+  }
 }
 
 export const SuperAdminPlansPage: React.FC = () => {
@@ -75,10 +96,15 @@ export const SuperAdminPlansPage: React.FC = () => {
       const res = await fetch('/api/admin/plans', {
         headers: await getAuthHeaders()
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to load plans');
+      const data = await parseApiJsonResponse<{
+        plan?: PlanDefinition;
+        versions?: PlanVersionRecord[];
+        error?: string;
+        message?: string;
+      }>(res);
+      if (!res.ok) throw new Error(data.message || data.error || 'Failed to load plans');
 
-      setPlan(data.plan);
+      setPlan(data.plan || null);
       setVersions(data.versions || []);
 
       if (data.plan) {
@@ -130,14 +156,21 @@ export const SuperAdminPlansPage: React.FC = () => {
         headers: await getAuthHeaders(),
         body: JSON.stringify(payload)
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to update plan');
+      const data = await parseApiJsonResponse<{
+        plan?: PlanDefinition;
+        newVersionCreated?: boolean;
+        error?: string;
+        message?: string;
+      }>(res);
+      if (!res.ok) throw new Error(data.message || data.error || 'Failed to update plan');
 
-      setPlan(data.plan);
-      if (data.newVersionCreated) {
-        setSuccess(`🎉 Plan updated successfully! New version v${data.plan.currentVersion} created. Historical invoices remain protected.`);
+      if (data.plan) {
+        setPlan(data.plan);
+      }
+      if (data.newVersionCreated && data.plan) {
+        setSuccess(`Plan updated! New version v${data.plan.currentVersion} created. Historical invoices remain locked.`);
       } else {
-        setSuccess('🎉 Plan configuration updated successfully.');
+        setSuccess('Plan configuration updated successfully.');
       }
 
       await loadPlan();
@@ -247,7 +280,7 @@ export const SuperAdminPlansPage: React.FC = () => {
                 </label>
                 <input
                   type="number"
-                  min="0"
+                  min="1"
                   step="1"
                   value={monthlyPrice}
                   onChange={e => setMonthlyPrice(Number(e.target.value))}
@@ -263,7 +296,7 @@ export const SuperAdminPlansPage: React.FC = () => {
                 </label>
                 <input
                   type="number"
-                  min="0"
+                  min="1"
                   step="1"
                   value={yearlyPrice}
                   onChange={e => setYearlyPrice(Number(e.target.value))}
@@ -323,8 +356,7 @@ export const SuperAdminPlansPage: React.FC = () => {
                   onChange={e => setPaymentGateway(e.target.value)}
                   className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 focus:outline-hidden focus:border-blue-600 bg-white"
                 >
-                  <option value="razorpay">Razorpay</option>
-                  <option value="cashfree">Cashfree</option>
+                  <option value="cashfree">Cashfree (INR One-Time)</option>
                 </select>
               </div>
             </div>
@@ -373,15 +405,15 @@ export const SuperAdminPlansPage: React.FC = () => {
               <span className="text-3xl font-black text-white">
                 {currency === 'INR' ? '₹' : '$'}{monthlyPrice}
               </span>
-              <span className="text-xs text-slate-400">/ month</span>
+              <span className="text-xs text-slate-400">/ 180 Days (One-Time)</span>
             </div>
             <div className="text-xs text-slate-300 flex items-center gap-1.5">
               <span>or</span>
               <span className="font-bold text-emerald-400">
-                {currency === 'INR' ? '₹' : '$'}{yearlyPrice} / year
+                {currency === 'INR' ? '₹' : '$'}{yearlyPrice} / 365 Days
               </span>
               <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold">
-                Save 17%
+                One-Time
               </span>
             </div>
           </div>
@@ -408,12 +440,14 @@ export const SuperAdminPlansPage: React.FC = () => {
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-slate-900 font-mono">Version v{v.version}</span>
                       <span className="text-[10px] text-slate-400">
-                        {new Date(v.effectiveFrom).toLocaleDateString()}
+                        {v.effectiveFrom || v.createdAt
+                          ? new Date(String(v.effectiveFrom || v.createdAt)).toLocaleDateString()
+                          : '—'}
                       </span>
                     </div>
                     <div className="flex items-center justify-between text-slate-600">
-                      <span>Monthly: ₹{v.monthlyPrice}</span>
-                      <span>Yearly: ₹{v.yearlyPrice}</span>
+                      <span>180 Days: ₹{v.monthlyPrice}</span>
+                      <span>365 Days: ₹{v.yearlyPrice}</span>
                     </div>
                   </div>
                 ))

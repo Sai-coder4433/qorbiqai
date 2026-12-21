@@ -64,7 +64,7 @@ async function runPhase5Tests() {
 
   const b64Url = (buf: Buffer | string) =>
     Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  const signJwt = (sub: string, email: string) => {
+  const signJwt = (sub: string, email: string, extraClaims: Record<string, unknown> = {}) => {
     const now = Math.floor(Date.now() / 1000);
     const h = b64Url(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: 'phase5_kid_1' }));
     const p = b64Url(
@@ -75,7 +75,8 @@ async function runPhase5Tests() {
         email,
         iat: now - 10,
         exp: now + 3600,
-        email_verified: true
+        email_verified: true,
+        ...extraClaims
       })
     );
     const sig = crypto.sign('RSA-SHA256', Buffer.from(`${h}.${p}`), privateKey);
@@ -148,6 +149,8 @@ async function runPhase5Tests() {
     return out;
   };
 
+  const cashfreeOrderAmounts = new Map<string, number>();
+
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
@@ -160,12 +163,28 @@ async function runPhase5Tests() {
     if (urlStr === 'https://oauth2.googleapis.com/token') {
       return new Response(JSON.stringify({ access_token: 'mock_sa_token', expires_in: 3600 }), { status: 200 });
     }
-    if (urlStr.startsWith('https://sandbox.cashfree.com/pg/orders/')) {
+    if (urlStr === 'https://sandbox.cashfree.com/pg/orders' && init?.method === 'POST') {
+      const reqBody = JSON.parse(String(init.body || '{}')) as { order_id?: string; order_amount?: number };
+      const oid = String(reqBody.order_id || 'order_cf_mock');
+      const amt = Number(reqBody.order_amount || 1800);
+      cashfreeOrderAmounts.set(oid, amt);
       return new Response(
         JSON.stringify({
-          order_id: urlStr.split('/').pop(),
+          order_id: oid,
+          payment_session_id: `sess_${oid}`,
+          order_amount: amt,
+          order_currency: 'INR'
+        }),
+        { status: 200 }
+      );
+    }
+    if (urlStr.startsWith('https://sandbox.cashfree.com/pg/orders/')) {
+      const oid = decodeURIComponent(urlStr.split('/').pop() || '');
+      return new Response(
+        JSON.stringify({
+          order_id: oid,
           order_status: 'PAID',
-          order_amount: 1800,
+          order_amount: cashfreeOrderAmounts.get(oid) ?? 1800,
           order_currency: 'INR'
         }),
         { status: 200 }
@@ -196,6 +215,34 @@ async function runPhase5Tests() {
         return new Response(JSON.stringify([{ readTime: new Date().toISOString() }]), { status: 200 });
       }
       const docMatch = urlStr.match(/\/documents\/([^?]+)/);
+      if (docMatch && init?.method === 'POST') {
+        const colPath = decodeURIComponent(docMatch[1]);
+        const reqUrl = new URL(urlStr);
+        const docId = reqUrl.searchParams.get('documentId') || `doc_${Date.now()}`;
+        const body = JSON.parse(String(init.body || '{}')) as { fields?: Record<string, any> };
+        const relPath = `${colPath}/${docId}`;
+        fsDocs.set(relPath, fromFsFields(body.fields || {}));
+        return new Response(
+          JSON.stringify({
+            name: `projects/localos-ai-prod-saas/databases/(default)/documents/${relPath}`,
+            fields: body.fields || {}
+          }),
+          { status: 200 }
+        );
+      }
+      if (docMatch && init?.method === 'PATCH') {
+        const relPath = decodeURIComponent(docMatch[1]);
+        const body = JSON.parse(String(init.body || '{}')) as { fields?: Record<string, any> };
+        const prev = fsDocs.get(relPath) || {};
+        fsDocs.set(relPath, { ...prev, ...fromFsFields(body.fields || {}) });
+        return new Response(
+          JSON.stringify({
+            name: `projects/localos-ai-prod-saas/databases/(default)/documents/${relPath}`,
+            fields: body.fields || {}
+          }),
+          { status: 200 }
+        );
+      }
       if (docMatch && (!init?.method || init.method === 'GET')) {
         const relPath = decodeURIComponent(docMatch[1]);
         const found = fsDocs.get(relPath);
@@ -468,6 +515,85 @@ async function runPhase5Tests() {
       assert.equal(fields.ip, undefined, 'Raw ip field must NEVER be logged in qr_scan_events');
       assert.ok(fields.ipHash?.stringValue && fields.ipHash.stringValue.length === 16, 'Expected 16-hex SHA-256 ipHash');
       assert.notEqual(fields.ipHash?.stringValue, '203.0.113.88');
+    });
+
+    await test('Dynamic Plans & Pricing: Super Admin update bumps version and flows through /api/plans, Cashfree intent, and verify-payment', async () => {
+      const adminToken = signJwt('admin_plans_uid', 'chakankarsai@gmail.com', { role: 'SUPER_ADMIN', admin: true });
+      const ownerToken = signJwt('owner_blk_uid', 'owner@qorbiq.test');
+
+      // 1. Super Admin updates Half-Yearly price to ₹1 and Yearly price to ₹2999
+      const putRes = await onRequest({
+        request: new Request('https://qorbiqai.com/api/admin/plans', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+          body: JSON.stringify({
+            name: 'Qorbiq AI',
+            monthlyPrice: 1,
+            yearlyPrice: 2999,
+            currency: 'INR',
+            paymentGateway: 'cashfree',
+            planStatus: 'ACTIVE'
+          })
+        }),
+        env: baseEnv,
+        params: {}
+      });
+      assert.equal(putRes.status, 200);
+      const putJson = (await putRes.json()) as { success?: boolean; newVersionCreated?: boolean; plan?: Record<string, unknown> };
+      assert.equal(putJson.success, true);
+      assert.equal(putJson.newVersionCreated, true);
+      assert.equal(putJson.plan?.monthlyPrice, 1);
+      assert.equal(putJson.plan?.currentVersion, 2);
+
+      // 2. Public /api/plans returns the updated ₹1 price
+      const plansRes = await onRequest({
+        request: new Request('https://qorbiqai.com/api/plans'),
+        env: baseEnv,
+        params: {}
+      });
+      assert.equal(plansRes.status, 200);
+      const plansJson = (await plansRes.json()) as { plans?: Array<{ id: string; price: number }> };
+      const halfYear = plansJson.plans?.find((p) => p.id === 'qorbiq_6_months');
+      assert.equal(halfYear?.price, 1);
+
+      // 3. Checkout intent uses ₹1 and locks payment_intents
+      const intentRes = await onRequest({
+        request: new Request('https://qorbiqai.com/api/subscriptions/intent', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+          body: JSON.stringify({ planId: 'qorbiq_6_months', shopId: 'shop_blk_1' })
+        }),
+        env: baseEnv,
+        params: {}
+      });
+      assert.equal(intentRes.status, 200);
+      const intentJson = (await intentRes.json()) as { orderId: string; amount: number };
+      assert.equal(intentJson.amount, 1);
+
+      // 4. Even if Super Admin reverts pricing to ₹1800 mid-checkout, verify-payment honors locked ₹1 order
+      await onRequest({
+        request: new Request('https://qorbiqai.com/api/admin/plans', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+          body: JSON.stringify({ monthlyPrice: 1800, yearlyPrice: 2999 })
+        }),
+        env: baseEnv,
+        params: {}
+      });
+
+      const verifyRes = await onRequest({
+        request: new Request('https://qorbiqai.com/api/subscriptions/verify-payment', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+          body: JSON.stringify({ order_id: intentJson.orderId, businessId: 'shop_blk_1' })
+        }),
+        env: baseEnv,
+        params: {}
+      });
+      assert.equal(verifyRes.status, 200);
+      const verifyJson = (await verifyRes.json()) as { verified?: boolean; status?: string };
+      assert.equal(verifyJson.verified, true);
+      assert.equal(verifyJson.status, 'PAID');
     });
   } finally {
     globalThis.fetch = originalFetch;

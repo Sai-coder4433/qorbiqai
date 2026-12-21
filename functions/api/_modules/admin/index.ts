@@ -19,7 +19,7 @@ import {
   AdminSystemUpdateSchema
 } from '../../_lib/schemas.ts';
 import type { ApiContext } from '../../_lib/types.ts';
-import { DEFAULT_PLAN_FEATURES, OFFICIAL_PLANS } from '../billing/index.ts';
+import { DEFAULT_PLAN_FEATURES, OFFICIAL_PLANS, loadActivePlanConfig } from '../billing/index.ts';
 
 async function safeQueryCollection(
   ctx: ApiContext,
@@ -437,19 +437,26 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
 
   // GET /api/admin/subscriptions
   if (url.pathname === '/api/admin/subscriptions' && request.method === 'GET') {
-    const subscriptions = await safeQueryCollection(ctx, 'subscriptions', 200);
+    const adminHeader = await getFirebaseAdminAuthHeader({
+      clientEmail: env.FIREBASE_CLIENT_EMAIL,
+      privateKey: env.FIREBASE_PRIVATE_KEY
+    }).catch(() => null);
+    const [subscriptions, activeConfig] = await Promise.all([
+      safeQueryCollection(ctx, 'subscriptions', 200),
+      loadActivePlanConfig(ctx, adminHeader || ctx.authHeader)
+    ]);
     return jsonResponse({
       subscriptions,
       plan: {
-        id: 'qorbiq_default',
-        name: 'Qorbiq AI',
-        tagline: 'One-Time Payment plans (₹1,800 / 180 Days & ₹2,999 / 365 Days) with Permanent Dynamic QR.',
-        priceMonthly: OFFICIAL_PLANS[0].price,
-        priceYearly: OFFICIAL_PLANS[1].price,
+        id: activeConfig.id,
+        name: activeConfig.name,
+        tagline: activeConfig.tagline,
+        priceMonthly: activeConfig.plans[0].price,
+        priceYearly: activeConfig.plans[1].price,
         maxAiMonthly: 1000,
         maxQrCodes: 5,
         maxBusinesses: 5,
-        features: DEFAULT_PLAN_FEATURES
+        features: activeConfig.features
       }
     });
   }
@@ -614,6 +621,12 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
       currentVersion: 1
     };
 
+    const adminAuthHeader = await getFirebaseAdminAuthHeader({
+      clientEmail: env.FIREBASE_CLIENT_EMAIL,
+      privateKey: env.FIREBASE_PRIVATE_KEY
+    }).catch(() => null);
+    const firestoreAuth = adminAuthHeader || ctx.authHeader;
+
     if (request.method === 'GET') {
       let stored: Record<string, unknown> | null = null;
       try {
@@ -622,16 +635,29 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
           apiKey: ctx.apiKey,
           collectionPath: 'plan_configs',
           docId: 'qorbiq_default',
-          authHeader: ctx.authHeader
+          authHeader: firestoreAuth
         });
       } catch (err: unknown) {
         console.warn('[admin] plan_configs read unavailable:', err instanceof Error ? err.message : 'unknown');
       }
-      const versions = await safeQueryCollection(ctx, 'plan_versions', 20);
+      let versions: Record<string, unknown>[] = [];
+      try {
+        versions = await runFirestoreQuery({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionId: 'plan_versions',
+          orderByDescField: 'createdAt',
+          limit: 20,
+          authHeader: firestoreAuth
+        });
+      } catch {
+        versions = await safeQueryCollection({ ...ctx, authHeader: firestoreAuth }, 'plan_versions', 20);
+      }
+      const activeConfig = await loadActivePlanConfig(ctx, firestoreAuth);
       return jsonResponse({
         plan: stored ? { ...defaultPlan, ...stored } : defaultPlan,
         versions,
-        plans: OFFICIAL_PLANS,
+        plans: activeConfig.plans,
         activeGateway: 'CASHFREE'
       });
     }
@@ -645,7 +671,7 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
         apiKey: ctx.apiKey,
         collectionPath: 'plan_configs',
         docId: 'qorbiq_default',
-        authHeader: ctx.authHeader
+        authHeader: firestoreAuth
       }).catch(() => null);
 
       const prevVersion = Number(existing?.currentVersion || 1);
@@ -661,28 +687,31 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
         ...defaultPlan,
         ...existing,
         ...parsed.data,
+        paymentGateway: 'cashfree',
         currentVersion: nextVersion,
         updatedAt: nowIso
       };
 
       try {
-        await createFirestoreDoc({
-          projectId: ctx.projectId,
-          apiKey: ctx.apiKey,
-          collectionPath: 'plan_configs',
-          docId: 'qorbiq_default',
-          data: updatedPlan,
-          authHeader: ctx.authHeader
-        }).catch(async () => {
+        if (existing) {
           await patchFirestoreDoc({
             projectId: ctx.projectId,
             apiKey: ctx.apiKey,
             collectionPath: 'plan_configs',
             docId: 'qorbiq_default',
             data: updatedPlan,
-            authHeader: ctx.authHeader
+            authHeader: firestoreAuth
           });
-        });
+        } else {
+          await createFirestoreDoc({
+            projectId: ctx.projectId,
+            apiKey: ctx.apiKey,
+            collectionPath: 'plan_configs',
+            docId: 'qorbiq_default',
+            data: updatedPlan,
+            authHeader: firestoreAuth
+          });
+        }
 
         if (priceChanged) {
           await createFirestoreDoc({
@@ -691,13 +720,18 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
             collectionPath: 'plan_versions',
             docId: `ver_${nextVersion}_${Date.now()}`,
             data: {
+              planId: 'qorbiq_default',
               version: nextVersion,
               monthlyPrice: updatedPlan.monthlyPrice,
               yearlyPrice: updatedPlan.yearlyPrice,
+              currency: updatedPlan.currency,
+              features: updatedPlan.features,
+              effectiveFrom: nowIso,
+              createdBy: ctx.authUser?.email || ctx.authUser?.uid || 'super_admin',
               updatedBy: ctx.authUser?.email || ctx.authUser?.uid || 'super_admin',
               createdAt: nowIso
             },
-            authHeader: ctx.authHeader
+            authHeader: firestoreAuth
           }).catch((err: unknown) => {
             console.warn('[admin] plan_versions write skipped:', err instanceof Error ? err.message : 'unknown');
           });
