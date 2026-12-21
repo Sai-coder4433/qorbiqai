@@ -36,6 +36,14 @@ interface RecentUsageRecord {
   timestamp: string;
 }
 
+interface DailyUniquenessMetric {
+  date: string;
+  duplicateRejections: number;
+  retries: number;
+  failClosedCount: number;
+  successfulGenerations: number;
+}
+
 export const SuperAdminAiUsagePage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [metrics, setMetrics] = useState<any>(null);
@@ -52,8 +60,14 @@ export const SuperAdminAiUsagePage: React.FC = () => {
       const res = await fetch('/api/admin/ai-usage', {
         headers: await getAuthHeaders()
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to load AI usage metrics');
+      const rawText = await res.text();
+      let data: any = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        throw new Error(`Invalid response (HTTP ${res.status})`);
+      }
+      if (!res.ok) throw new Error(data.message || data.error || 'Failed to load AI usage metrics');
       setMetrics(data);
     } catch (err: any) {
       setError(err.message || 'Error loading AI metrics');
@@ -93,11 +107,14 @@ export const SuperAdminAiUsagePage: React.FC = () => {
     totalGenerations = 0,
     successfulGenerations = 0,
     failedGenerations = 0,
+    duplicateRejections = 0,
+    retries = 0,
+    failClosedCount = 0,
+    dailyMetrics = [],
     regenerations = 0,
     inputTokens = 0,
     outputTokens = 0,
     estimatedAiCost = 0,
-    actualAiCost = 0,
     averageCost = 0,
     averageLatencyMs = 0,
     byBusiness = [],
@@ -164,6 +181,62 @@ export const SuperAdminAiUsagePage: React.FC = () => {
           <span className="text-[11px] text-slate-300 block">
             Avg: ₹{averageCost} / request • {averageLatencyMs}ms latency
           </span>
+        </div>
+      </div>
+
+      {/* Uniqueness Gate & Fail-Closed Daily Telemetry (Part C §1) */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">Uniqueness Gate &amp; Fail-Closed Telemetry</h2>
+            <p className="text-[11px] text-slate-500">
+              Daily server counts for duplicate rejections, automatic regeneration retries, and fail-closed responses.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+            <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">
+              Duplicate Rejections: {duplicateRejections}
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-800 border border-blue-200">
+              Retries: {retries}
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-800 border border-rose-200">
+              Fail-Closed: {failClosedCount}
+            </span>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider font-bold text-[10px]">
+              <tr>
+                <th className="py-2 px-3">Date</th>
+                <th className="py-2 px-3 text-right">Reserved Drafts</th>
+                <th className="py-2 px-3 text-right">Duplicate Rejections</th>
+                <th className="py-2 px-3 text-right">Retries</th>
+                <th className="py-2 px-3 text-right">Fail-Closed</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 font-mono text-[11px]">
+              {(dailyMetrics as DailyUniquenessMetric[]).length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-6 text-center text-slate-400 font-sans text-xs">
+                    No daily uniqueness metrics recorded yet.
+                  </td>
+                </tr>
+              ) : (
+                (dailyMetrics as DailyUniquenessMetric[]).map((d) => (
+                  <tr key={d.date}>
+                    <td className="py-2 px-3 font-semibold text-slate-900">{d.date}</td>
+                    <td className="py-2 px-3 text-right text-emerald-700">{d.successfulGenerations}</td>
+                    <td className="py-2 px-3 text-right text-amber-700">{d.duplicateRejections}</td>
+                    <td className="py-2 px-3 text-right text-blue-700">{d.retries}</td>
+                    <td className="py-2 px-3 text-right text-rose-700">{d.failClosedCount}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
 

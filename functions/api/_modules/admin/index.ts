@@ -959,12 +959,36 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
   ) {
     const configured = Boolean(env.GEMINI_API_KEY);
     const model = (env.GEMINI_MODEL || '').trim() || 'gemini-3.5-flash-lite';
-    const generations = await safeQueryCollection(ctx, 'review_generations', 200);
+    const adminAuthHeader = await getFirebaseAdminAuthHeader({
+      clientEmail: env.FIREBASE_CLIENT_EMAIL,
+      privateKey: env.FIREBASE_PRIVATE_KEY
+    }).catch(() => null);
+    const telemetryCtx = adminAuthHeader ? { ...ctx, authHeader: adminAuthHeader } : ctx;
+
+    const [generations, rawDailyMetrics] = await Promise.all([
+      safeQueryCollection(telemetryCtx, 'review_generations', 200),
+      safeQueryCollection(telemetryCtx, 'ai_daily_metrics', 30)
+    ]);
     const totalGenerations = generations.length;
     const regenerations = generations.filter((g) => Number(g.iteration || 1) > 1).length;
     const inputTokens = generations.reduce((s, g) => s + Number(g.inputTokens || 180), 0);
     const outputTokens = generations.reduce((s, g) => s + Number(g.outputTokens || 65), 0);
     const estimatedCost = Number((totalGenerations * 0.04).toFixed(2));
+
+    const dailyMetrics = rawDailyMetrics
+      .map((m) => ({
+        date: String(m.date || m.id || ''),
+        duplicateRejections: Number(m.duplicateRejections || 0),
+        retries: Number(m.retries || 0),
+        failClosedCount: Number(m.failClosedCount || 0),
+        successfulGenerations: Number(m.successfulGenerations || 0),
+        updatedAt: String(m.updatedAt || '')
+      }))
+      .sort((a, b) => b.date.localeCompare(a.date));
+
+    const duplicateRejections = dailyMetrics.reduce((s, d) => s + d.duplicateRejections, 0);
+    const retries = dailyMetrics.reduce((s, d) => s + d.retries, 0);
+    const failClosedCount = dailyMetrics.reduce((s, d) => s + d.failClosedCount, 0);
 
     const bizMap = new Map<string, { businessId: string; businessName: string; count: number; cost: number }>();
     for (const g of generations) {
@@ -1000,20 +1024,31 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
       status: configured ? 'OPERATIONAL' : 'MISSING_API_KEY',
       totalGenerations,
       successfulGenerations: totalGenerations,
-      failedGenerations: 0,
+      failedGenerations: failClosedCount,
+      duplicateRejections,
+      retries,
+      failClosedCount,
+      dailyMetrics,
       regenerations,
       inputTokens,
       outputTokens,
       estimatedCost,
+      estimatedAiCost: estimatedCost,
+      averageCost: totalGenerations > 0 ? Number((estimatedCost / totalGenerations).toFixed(2)) : 0,
+      averageLatencyMs: 0,
       byBusiness: Array.from(bizMap.values()),
       recentUsage,
+      recentRecords: recentUsage,
       metrics: {
         provider: 'GEMINI',
         model,
         status: configured ? 'OPERATIONAL' : 'MISSING_API_KEY',
         totalGenerations,
         successfulGenerations: totalGenerations,
-        failedGenerations: 0,
+        failedGenerations: failClosedCount,
+        duplicateRejections,
+        retries,
+        failClosedCount,
         regenerations,
         averageResponseTimeMs: 0,
         creditsConsumed: totalGenerations

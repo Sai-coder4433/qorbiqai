@@ -353,6 +353,11 @@ service cloud.firestore {
       allow read, write: if isSuperAdmin();
     }
 
+    match /ai_daily_metrics/{dateKey} {
+      allow read: if isSuperAdmin();
+      allow write: if false; // Server-only uniqueness & telemetry counters
+    }
+
     // =========================================================
     // 8. LEADS, EMPLOYEES, INVOICES, HARDWARE & ADDRESSES
     // =========================================================
