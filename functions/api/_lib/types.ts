@@ -16,6 +16,8 @@ export interface Env {
   ALLOWED_ORIGINS?: string;
   TURNSTILE_SECRET_KEY?: string;
   DAILY_SHOP_AI_CAP?: string;
+  REQUIRE_ADMIN_MFA?: string;
+  MANUAL_APPROVAL_THRESHOLD?: string;
 }
 
 export type PagesFunction<T = Env> = (context: {

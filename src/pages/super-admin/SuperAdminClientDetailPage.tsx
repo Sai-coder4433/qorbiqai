@@ -20,7 +20,7 @@ import {
   Download,
   Copy
 } from 'lucide-react';
-import { freshTestApi } from '../../lib/fresh-test-api.ts';
+import { freshTestApi, getAuthHeaders } from '../../lib/fresh-test-api.ts';
 import { downloadUltraHdPng, downloadVectorSvg } from '../../lib/qr-generator.ts';
 
 export const SuperAdminClientDetailPage: React.FC = () => {
@@ -186,7 +186,58 @@ export const SuperAdminClientDetailPage: React.FC = () => {
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center gap-2.5 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          {business?.id && (
+            <>
+              <Link
+                to={`/app/dashboard/${business.id}?readonly=1`}
+                className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>View Dashboard (Read-Only)</span>
+              </Link>
+              <button
+                type="button"
+                onClick={async () => {
+                  const daysStr = window.prompt('Extend validity by how many days? (e.g. 30, 180, 365)', '30');
+                  const days = Number(daysStr);
+                  if (!Number.isFinite(days) || days < 1) return;
+                  const reason = window.prompt('Audit reason for extension:', 'Super Admin validity extension');
+                  if (!reason?.trim()) return;
+                  const res = await fetch(`/api/admin/businesses/${business.id}/extend`, {
+                    method: 'POST',
+                    headers: await getAuthHeaders(),
+                    body: JSON.stringify({ days, reason: reason.trim() })
+                  });
+                  if (res.ok) await loadDetail(clientId!);
+                  else alert('Failed to extend shop validity');
+                }}
+                className="px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-xs font-semibold text-blue-700 cursor-pointer"
+              >
+                + Extend Validity
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const reason = window.prompt('Reason for reissuing stand (keeps exact same QR code):', 'Standee replacement');
+                  if (!reason?.trim()) return;
+                  const res = await fetch(`/api/admin/businesses/${business.id}/reissue-qr`, {
+                    method: 'POST',
+                    headers: await getAuthHeaders(),
+                    body: JSON.stringify({ reason: reason.trim() })
+                  });
+                  const d = await res.json().catch(() => ({}));
+                  if (res.ok) {
+                    alert(`Stand reissued with permanent code: ${d.uniqueCode}`);
+                    await loadDetail(clientId!);
+                  }
+                }}
+                className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
+              >
+                Reissue QR Stand
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => setLimitModalOpen(true)}

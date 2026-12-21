@@ -247,3 +247,51 @@ export const AdminCategoryKeywordsSchema = z.object({
   category: z.string().trim().min(2).max(80),
   keywords: z.array(z.string().trim().min(1).max(80)).max(50)
 });
+
+export const ManualOnboardSchema = z.object({
+  owner: z.object({
+    name: z.string().trim().min(2).max(120),
+    email: z.string().trim().email().max(160),
+    phone: z.string().trim().min(6).max(24)
+  }),
+  shop: z.object({
+    businessName: z.string().trim().min(2).max(140),
+    category: z.string().trim().min(2).max(80),
+    address: z.string().trim().min(3).max(300),
+    city: safeOptionalString(80),
+    state: safeOptionalString(80),
+    pincode: safeOptionalString(16),
+    googleReviewUrl: z.string().trim().url().max(600),
+    logoUrl: z.string().trim().max(500).optional(),
+    supportedLanguages: z.array(z.string().trim().max(30)).min(1).max(5).default(['English']),
+    topics: z.array(z.string().trim().max(100)).max(12).optional()
+  }),
+  payment: z.object({
+    durationDays: z.union([z.literal(180), z.literal(365)]),
+    mode: z.enum(['cash', 'upi', 'bank_transfer', 'cheque', 'other']),
+    amount: z.number().positive().max(1_000_000),
+    gstApplicable: z.boolean().default(false),
+    gstRatePct: z.number().min(0).max(28).default(18),
+    paymentDate: z.string().trim().min(8).max(40),
+    startDate: safeOptionalString(40),
+    referenceNumber: z.string().trim().min(2).max(120),
+    proofUrl: safeOptionalString(600),
+    reason: z.string().trim().min(3).max(400),
+    salesEmployeeId: safeOptionalString(100),
+    salesEmployeeName: safeOptionalString(120),
+    secondAdminApprovedBy: safeOptionalString(160)
+  })
+});
+
+export const AdminReversePaymentSchema = z.object({
+  reason: z.string().trim().min(3, 'Reversal reason is required').max(400)
+});
+
+export const AdminExtendShopSchema = z.object({
+  days: z.number().int().min(1).max(1095),
+  reason: z.string().trim().min(3).max(400)
+});
+
+export const AdminReissueQrSchema = z.object({
+  reason: z.string().trim().min(3).max(400)
+});

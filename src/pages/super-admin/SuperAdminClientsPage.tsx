@@ -16,9 +16,11 @@ import {
   CheckCircle2,
   XCircle,
   Sparkles,
-  QrCode
+  QrCode,
+  UserPlus
 } from 'lucide-react';
 import { freshTestApi, PaginatedClientsResult } from '../../lib/fresh-test-api.ts';
+import { ManualCustomerModal } from '../../components/super-admin/ManualCustomerModal.tsx';
 
 export const SuperAdminClientsPage: React.FC = () => {
   const [data, setData] = useState<PaginatedClientsResult | null>(null);
@@ -31,9 +33,10 @@ export const SuperAdminClientsPage: React.FC = () => {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  // Suspend/Reactivate Modal
+  // Suspend/Reactivate Modal & Manual Onboarding Modal
   const [actionModal, setActionModal] = useState<{ client: any; action: 'suspend' | 'reactivate' } | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const [manualModalOpen, setManualModalOpen] = useState(false);
 
   useEffect(() => {
     loadClients();
@@ -88,13 +91,23 @@ export const SuperAdminClientsPage: React.FC = () => {
             Search, filter, inspect, and manage tenant accounts with cursor pagination and strict authorization.
           </p>
         </div>
-        <button
-          onClick={loadClients}
-          className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 flex items-center gap-2 transition-colors cursor-pointer self-start sm:self-auto shadow-xs"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-          <span>Refresh</span>
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setManualModalOpen(true)}
+            className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer shadow-xs"
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>Add Customer Manually</span>
+          </button>
+          <button
+            onClick={loadClients}
+            className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 flex items-center gap-2 transition-colors cursor-pointer shadow-xs"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
 
       {/* Search and Filters Bar (Section 9) */}
@@ -426,6 +439,11 @@ export const SuperAdminClientsPage: React.FC = () => {
           </div>
         </div>
       )}
+      <ManualCustomerModal
+        open={manualModalOpen}
+        onClose={() => setManualModalOpen(false)}
+        onCreated={loadClients}
+      />
     </div>
   );
 };

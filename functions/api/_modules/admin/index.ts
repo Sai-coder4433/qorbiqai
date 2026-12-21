@@ -21,6 +21,7 @@ import {
 } from '../../_lib/schemas.ts';
 import type { ApiContext } from '../../_lib/types.ts';
 import { DEFAULT_PLAN_FEATURES, OFFICIAL_PLANS, loadActivePlanConfig } from '../billing/index.ts';
+import { handleAdminManualRoutes } from './manual.ts';
 
 async function safeQueryCollection(
   ctx: ApiContext,
@@ -86,6 +87,10 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
   // Strict RBAC guard on EVERY /api/admin* route (401 unauthenticated, 403 non-SUPER_ADMIN)
   const adminErr = await requireSuperAdmin(ctx);
   if (adminErr) return adminErr;
+
+  // Delegate manual onboarding, payment immutability, reversal/credit notes & shop lifecycle
+  const manualResponse = await handleAdminManualRoutes(ctx);
+  if (manualResponse) return manualResponse;
 
   // POST /api/admin/login — verifies Firebase Super Admin token session
   if (url.pathname === '/api/admin/login' && request.method === 'POST') {
@@ -464,8 +469,57 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
 
   // GET /api/admin/payments | POST /api/admin/payments/:id/refund
   if (url.pathname === '/api/admin/payments' && request.method === 'GET') {
-    const payments = await safeQueryCollection(ctx, 'payments', 200);
-    return jsonResponse({ payments });
+    const adminAuthHeader = await getFirebaseAdminAuthHeader({
+      clientEmail: env.FIREBASE_CLIENT_EMAIL,
+      privateKey: env.FIREBASE_PRIVATE_KEY
+    }).catch(() => null);
+    const readCtx = adminAuthHeader ? { ...ctx, authHeader: adminAuthHeader } : ctx;
+    const allPayments = await safeQueryCollection(readCtx, 'payments', 300);
+
+    const isManual = (p: Record<string, unknown>) =>
+      p.type === 'manual' || p.paymentType === 'manual' || p.gateway === 'MANUAL';
+
+    let cashfreeTotal = 0;
+    let cashfreeCount = 0;
+    let manualTotal = 0;
+    let manualCount = 0;
+    let reversedTotal = 0;
+
+    for (const p of allPayments) {
+      const amt = Number(p.amount || 0);
+      const status = String(p.status || '').toUpperCase();
+      if (status === 'REVERSED' || status === 'REFUNDED') {
+        reversedTotal += amt;
+        continue;
+      }
+      if (status !== 'PAID') continue;
+      if (isManual(p)) {
+        manualTotal += amt;
+        manualCount += 1;
+      } else {
+        cashfreeTotal += amt;
+        cashfreeCount += 1;
+      }
+    }
+
+    const typeFilter = (url.searchParams.get('type') || 'ALL').toUpperCase();
+    const payments =
+      typeFilter === 'MANUAL'
+        ? allPayments.filter(isManual)
+        : typeFilter === 'CASHFREE'
+          ? allPayments.filter((p) => !isManual(p))
+          : allPayments;
+
+    return jsonResponse({
+      payments,
+      summary: {
+        cashfreeTotal,
+        cashfreeCount,
+        manualTotal,
+        manualCount,
+        reversedTotal
+      }
+    });
   }
 
   const refundMatch = url.pathname.match(/^\/api\/admin\/payments\/([^/]+)\/refund$/);
@@ -532,8 +586,16 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
 
   // GET /api/admin/invoices | GET /api/admin/invoices/:id | POST /api/admin/invoices/:id/status
   if (url.pathname === '/api/admin/invoices' && request.method === 'GET') {
-    const invoices = await safeQueryCollection(ctx, 'invoices', 200);
-    return jsonResponse({ invoices });
+    const adminAuthHeader = await getFirebaseAdminAuthHeader({
+      clientEmail: env.FIREBASE_CLIENT_EMAIL,
+      privateKey: env.FIREBASE_PRIVATE_KEY
+    }).catch(() => null);
+    const readCtx = adminAuthHeader ? { ...ctx, authHeader: adminAuthHeader } : ctx;
+    const [invoices, creditNotes] = await Promise.all([
+      safeQueryCollection(readCtx, 'invoices', 300),
+      safeQueryCollection(readCtx, 'credit_notes', 200)
+    ]);
+    return jsonResponse({ invoices, creditNotes });
   }
 
   const invStatusMatch = url.pathname.match(/^\/api\/admin\/invoices\/([^/]+)\/status$/);
