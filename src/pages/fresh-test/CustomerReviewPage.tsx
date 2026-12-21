@@ -189,43 +189,80 @@ export const CustomerReviewPage: React.FC = () => {
     }
   };
 
+  const copyViaExecCommand = (textToCopy: string): boolean => {
+    try {
+      const el = document.createElement('textarea');
+      el.value = textToCopy;
+      el.setAttribute('readonly', '');
+      el.style.position = 'fixed';
+      el.style.top = '0';
+      el.style.left = '-9999px';
+      el.style.opacity = '0';
+      document.body.appendChild(el);
+      el.select();
+      el.setSelectionRange(0, textToCopy.length);
+      const ok = document.execCommand('copy');
+      document.body.removeChild(el);
+      return ok;
+    } catch {
+      return false;
+    }
+  };
+
   // Section 32: Clipboard Copy Behavior
   const handleCopy = async () => {
     const rawText = textAreaRef.current?.value !== undefined ? textAreaRef.current.value : generatedDraft;
     const textToCopy = sanitizeReviewText(rawText);
     if (!textToCopy) return;
 
+    let success = false;
     try {
       await navigator.clipboard.writeText(textToCopy);
+      success = true;
+    } catch {
+      success = copyViaExecCommand(textToCopy);
+    }
+
+    if (success) {
       setCopied(true);
       setCopyFeedback('Review copied.');
       if (activeCode) {
         customerApi.recordEvent(activeCode, 'REVIEW_COPIED');
       }
       setTimeout(() => setCopied(false), 4000);
-    } catch {
-      // Fallback if browser blocks automatic clipboard API
-      const el = document.createElement('textarea');
-      el.value = textToCopy;
-      document.body.appendChild(el);
-      el.select();
-      const success = document.execCommand('copy');
-      document.body.removeChild(el);
-
-      if (success) {
-        setCopied(true);
-        setCopyFeedback('Review copied.');
-        setTimeout(() => setCopied(false), 4000);
-      } else {
-        setCopied(false);
-        setCopyFeedback('Review ready — tap Copy to copy it.');
-      }
+    } else {
+      setCopied(false);
+      setCopyFeedback('Review ready — tap Copy to copy it.');
     }
   };
 
-  // Section 23: Open Google Review (Customer manually controls posting)
+  // Section 23: Open Google Review (auto-copies active draft synchronously before opening tab)
   const handleOpenGoogle = () => {
     if (!businessInfo?.googleReviewUrl) return;
+
+    const rawText = hasGenerated
+      ? (textAreaRef.current?.value !== undefined ? textAreaRef.current.value : generatedDraft)
+      : customerText;
+    const textToCopy = sanitizeReviewText(rawText || '');
+
+    if (textToCopy) {
+      // Synchronous copy while tab still has focus so window.open isn't popup-blocked
+      let copiedNow = copyViaExecCommand(textToCopy);
+      if (!copiedNow && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(textToCopy).catch((err) => {
+          console.warn('[CustomerReview] Clipboard write failed before Google redirect:', err);
+        });
+        copiedNow = true;
+      }
+      if (copiedNow) {
+        setCopied(true);
+        setCopyFeedback('Review copied! Paste it on Google Review.');
+        if (activeCode) {
+          customerApi.recordEvent(activeCode, 'REVIEW_COPIED');
+        }
+        setTimeout(() => setCopied(false), 4000);
+      }
+    }
 
     if (activeCode) {
       customerApi.recordEvent(activeCode, 'GOOGLE_REVIEW_CLICKED');
@@ -511,6 +548,15 @@ export const CustomerReviewPage: React.FC = () => {
                   </div>
                 )}
 
+                {customerText.trim().length < 3 && (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <span>
+                      Please write a short line about your visit in <strong>Tell us about your visit</strong> above (3+ characters) to unlock <strong>Generate Review</strong>.
+                    </span>
+                  </div>
+                )}
+
                 {/* Generate Review Button */}
                 <button
                   type="button"
@@ -688,9 +734,12 @@ export const CustomerReviewPage: React.FC = () => {
                   onClick={handleOpenGoogle}
                   className="w-full py-4 px-6 rounded-xl font-bold text-sm bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center gap-2 shadow-md transition-all active:scale-[0.99] cursor-pointer"
                 >
-                  <span>Open Google Review</span>
+                  <span>Copy &amp; Open Google Review</span>
                   <ExternalLink className="w-4 h-4 opacity-80" />
                 </button>
+                <p className="text-[11px] text-center text-slate-400">
+                  Your review is copied automatically — just paste it on Google.
+                </p>
 
                 {/* 4. Start Over */}
                 <div className="pt-2 border-t border-slate-100 flex justify-center">

@@ -85,10 +85,10 @@ function buildGroundedPrompt(params: {
 }): string {
   const lengthRule =
     params.reviewLength === 'short'
-      ? 'Short: strictly 1 complete sentence, between 7 and 22 words.'
+      ? 'Short: strictly 1 complete sentence, between 8 and 20 words.'
       : params.reviewLength === 'long'
-      ? 'Long: strictly 4 to 5 sentences, between 45 and 90 words.'
-      : 'Medium: strictly 2 to 3 sentences, between 18 and 50 words.';
+        ? 'Long: strictly 4 to 5 sentences, between 50 and 90 words.'
+        : 'Medium: strictly 2 to 3 sentences, between 25 and 50 words.';
 
   const styleDirective = STYLE_AXES[(params.attemptIndex - 1) % STYLE_AXES.length];
   const ratingLine =
@@ -104,16 +104,16 @@ function buildGroundedPrompt(params: {
   const forbiddenOpeningsBlock =
     params.forbiddenOpenings.length > 0
       ? `Forbidden opening 4-word phrases (DO NOT start with any of these): ${params.forbiddenOpenings
-          .slice(0, 12)
-          .map((o) => `"${o}"`)
-          .join(', ')}.`
+        .slice(0, 12)
+        .map((o) => `"${o}"`)
+        .join(', ')}.`
       : '';
 
   const pastSamplesBlock =
     params.recentSamples.length > 0
       ? `Previously written drafts for this business (MUST differ completely in wording, structure, and opening):\n- ${params.recentSamples
-          .slice(0, 5)
-          .join('\n- ')}`
+        .slice(0, 5)
+        .join('\n- ')}`
       : '';
 
   const retryNote = params.previousRejectionReason
@@ -321,8 +321,8 @@ export async function handleReviewRoutes(ctx: ApiContext): Promise<Response | nu
     const topicList = Array.isArray(rawTopics)
       ? rawTopics.map((t) => t.trim()).filter(Boolean)
       : typeof rawTopics === 'string' && rawTopics.trim()
-      ? [rawTopics.trim()]
-      : [];
+        ? [rawTopics.trim()]
+        : [];
 
     const primaryModel = resolveGeminiModel(env.GEMINI_MODEL, DEFAULT_PRIMARY_GEMINI_MODEL);
     const fallbackModel = resolveGeminiModel(env.GEMINI_FALLBACK_MODEL, DEFAULT_FALLBACK_GEMINI_MODEL);
