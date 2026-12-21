@@ -6,6 +6,7 @@ import { checkAndIncrementDailyShopAiCap, checkSlidingRateLimit } from '../../_l
 import { ReviewDraftSchema } from '../../_lib/schemas.ts';
 import type { ApiContext } from '../../_lib/types.ts';
 import { verifyShopOwnership } from '../shops/index.ts';
+import { recordShardedKeywordStats, validateKeywordIntegrity } from './keywords.ts';
 import {
   SupportedReviewLang,
   SupportedReviewLength,
@@ -187,6 +188,7 @@ async function recordDailyUniquenessMetrics(params: {
   retries?: number;
   failClosedCount?: number;
   successfulGenerations?: number;
+  stuffingHits?: number;
 }): Promise<void> {
   if (!params.adminAuthHeader) return;
   const dateKey = new Date().toISOString().slice(0, 10);
@@ -204,7 +206,8 @@ async function recordDailyUniquenessMetrics(params: {
         duplicateRejections: params.duplicateRejections || 0,
         retries: params.retries || 0,
         failClosedCount: params.failClosedCount || 0,
-        successfulGenerations: params.successfulGenerations || 0
+        successfulGenerations: params.successfulGenerations || 0,
+        stuffingHits: params.stuffingHits || 0
       },
       authHeader: params.adminAuthHeader
     });
@@ -403,6 +406,7 @@ export async function handleReviewRoutes(ctx: ApiContext): Promise<Response | nu
 
         const rejectionReasons: string[] = [];
         let duplicateRejections = 0;
+        let stuffingHits = 0;
         let retriesCount = 0;
         let totalTokensUsed = 0;
 
@@ -451,6 +455,20 @@ export async function handleReviewRoutes(ctx: ApiContext): Promise<Response | nu
             continue;
           }
 
+          const keywordCheck = validateKeywordIntegrity({
+            customerInput: customerExperience,
+            draft: aiResult.text,
+            reviewLength,
+            langKey
+          });
+          if (!keywordCheck.ok) {
+            if (keywordCheck.isStuffing) {
+              stuffingHits += 1;
+            }
+            rejectionReasons.push(`attempt_${attempt}:${keywordCheck.reason}`);
+            continue;
+          }
+
           const lengthCheck = checkLengthBounds(aiResult.text, langKey, reviewLength);
           if (!lengthCheck.ok) {
             rejectionReasons.push(`attempt_${attempt}:${lengthCheck.reason}`);
@@ -489,8 +507,22 @@ export async function handleReviewRoutes(ctx: ApiContext): Promise<Response | nu
             adminAuthHeader,
             duplicateRejections,
             retries: retriesCount,
-            successfulGenerations: 1
+            successfulGenerations: 1,
+            stuffingHits
           });
+
+          try {
+            await recordShardedKeywordStats({
+              ctx,
+              adminAuthHeader,
+              businessId,
+              customerInput: customerExperience,
+              langKey,
+              rating: body.rating
+            });
+          } catch (kwErr: unknown) {
+            console.warn('[reviews] keyword stats skipped:', kwErr instanceof Error ? kwErr.message : 'unknown');
+          }
 
           const latencyMs = Date.now() - startedAt;
           console.info(
@@ -529,7 +561,8 @@ export async function handleReviewRoutes(ctx: ApiContext): Promise<Response | nu
           adminAuthHeader,
           duplicateRejections,
           retries: retriesCount,
-          failClosedCount: 1
+          failClosedCount: 1,
+          stuffingHits
         });
         const latencyMs = Date.now() - startedAt;
         console.warn(

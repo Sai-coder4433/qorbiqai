@@ -358,6 +358,21 @@ service cloud.firestore {
       allow write: if false; // Server-only uniqueness & telemetry counters
     }
 
+    match /shop_keyword_stats/{statId} {
+      allow read: if isSuperAdmin() || (isAuthenticated() && ('businessId' in resource.data && ownsShop(resource.data.businessId)));
+      allow write: if false; // Server-only sharded aggregated counters (no raw text)
+    }
+
+    match /keyword_daily_stats/{statId} {
+      allow read: if isSuperAdmin();
+      allow write: if false; // Server-only sharded aggregated counters
+    }
+
+    match /category_keywords/{categoryId} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
+
     // =========================================================
     // 8. LEADS, EMPLOYEES, INVOICES, HARDWARE & ADDRESSES
     // =========================================================

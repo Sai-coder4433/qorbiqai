@@ -446,7 +446,7 @@ async function runPhase3Tests() {
         businessId: 'shop_beta',
         reviewLength: 'medium',
         language: 'English',
-        customerText: 'Tested my mixer cord fast and changed plug cleanly.',
+        customerText: 'Friendly counter staff tested my kitchen mixer cord and plug fast and safely.',
         sessionId: 'sess_beta_1',
         requestId: 'req_beta_1'
       });
@@ -476,7 +476,7 @@ async function runPhase3Tests() {
         businessId: 'shop_alpha',
         reviewLength: 'short',
         language: 'English',
-        customerText: 'Fan capacitor checked promptly without pushing unnecessary parts.',
+        customerText: 'Fan capacitor repair guidance checked promptly without pushing unnecessary parts.',
         sessionId: 'sess_alpha_2',
         requestId: 'req_alpha_2'
       });
@@ -542,7 +542,7 @@ async function runPhase3Tests() {
           businessName: 'City Medico',
           businessId: 'shop_model_norm',
           reviewLength: 'short',
-          customerText: 'Quiet seating and polite counter staff.'
+          customerText: 'Quiet seating, polite counter staff, and picking up my prescription quickly.'
         },
         { GEMINI_MODEL: '' }
       );

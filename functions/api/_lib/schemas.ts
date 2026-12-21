@@ -242,3 +242,8 @@ export const AdminSystemUpdateSchema = z.object({
   complianceSettings: z.record(z.string(), z.unknown()).optional(),
   sellerDetails: z.record(z.string(), z.unknown()).optional()
 });
+
+export const AdminCategoryKeywordsSchema = z.object({
+  category: z.string().trim().min(2).max(80),
+  keywords: z.array(z.string().trim().min(1).max(80)).max(50)
+});
