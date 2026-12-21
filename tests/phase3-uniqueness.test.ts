@@ -545,6 +545,25 @@ async function runPhase3Tests() {
       const failJson = (await billingFailRes.json()) as Record<string, unknown>;
       assert.equal(failJson.draft, undefined);
       assert.equal((failJson.details as Record<string, unknown>)?.lastRejectionReason, 'attempt_1:GEMINI_HTTP_402');
+
+      // Exclamation marks, em-dashes, and semicolons must be scrubbed automatically for Google anti-spam safety
+      geminiQueue = [
+        {
+          status: 200,
+          text: 'Visited this shop today — quick counter help; hot tea tasted nice!'
+        }
+      ];
+      const cleanRes = await callReviewApi({
+        businessName: 'City Tea',
+        businessId: 'shop_clean_punct',
+        reviewLength: 'short',
+        customerText: 'Quick counter help and hot tea tasted nice.'
+      });
+      assert.equal(cleanRes.status, 200);
+      const cleanJson = (await cleanRes.json()) as Record<string, unknown>;
+      assert.equal(String(cleanJson.draft).includes('!'), false);
+      assert.equal(String(cleanJson.draft).includes('—'), false);
+      assert.equal(String(cleanJson.draft).includes(';'), false);
     });
   } finally {
     globalThis.fetch = originalFetch;

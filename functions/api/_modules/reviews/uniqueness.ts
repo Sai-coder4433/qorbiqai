@@ -75,7 +75,7 @@ export function checkLengthBounds(
   const sentences = countSentences(text, lang);
 
   if (reviewLength === 'short') {
-    if (sentences === 1 && words >= 8 && words <= 20) {
+    if (sentences === 1 && words >= 7 && words <= 22) {
       return { ok: true, words, sentences };
     }
     return {
@@ -86,7 +86,7 @@ export function checkLengthBounds(
     };
   }
   if (reviewLength === 'long') {
-    if (sentences >= 4 && sentences <= 5 && words >= 50 && words <= 90) {
+    if (sentences >= 4 && sentences <= 5 && words >= 45 && words <= 90) {
       return { ok: true, words, sentences };
     }
     return {
@@ -96,8 +96,8 @@ export function checkLengthBounds(
       sentences
     };
   }
-  // medium
-  if (sentences >= 2 && sentences <= 3 && words >= 25 && words <= 50) {
+  // medium (allows natural jargon-free 2-3 sentences in Marathi/Hindi/English starting at 18 words)
+  if (sentences >= 2 && sentences <= 3 && words >= 18 && words <= 50) {
     return { ok: true, words, sentences };
   }
   return {
