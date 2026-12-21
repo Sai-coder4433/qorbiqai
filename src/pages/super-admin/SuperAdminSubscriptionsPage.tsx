@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { CreditCard, Check, Sparkles, Sliders, ShieldCheck, RefreshCw, AlertCircle, Clock } from 'lucide-react';
 import { freshTestApi } from '../../lib/fresh-test-api.ts';
+import { PanelErrorState } from '../../components/common/PanelState.tsx';
 
 export const SuperAdminSubscriptionsPage: React.FC = () => {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     loadSubscriptions();
@@ -13,14 +15,28 @@ export const SuperAdminSubscriptionsPage: React.FC = () => {
   const loadSubscriptions = async () => {
     try {
       setLoading(true);
+      setError(null);
       const res = await freshTestApi.getAdminSubscriptions();
       setData(res);
-    } catch (err: any) {
-      console.error('Failed to load subscriptions:', err);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load subscriptions.');
     } finally {
       setLoading(false);
     }
   };
+
+  if (loading) {
+    return (
+      <div className="py-20 text-center space-y-2">
+        <RefreshCw className="w-8 h-8 animate-spin text-blue-600 mx-auto" />
+        <p className="text-xs text-slate-500">Loading active subscriptions...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return <PanelErrorState message={error} onRetry={loadSubscriptions} />;
+  }
 
   return (
     <div className="space-y-8">

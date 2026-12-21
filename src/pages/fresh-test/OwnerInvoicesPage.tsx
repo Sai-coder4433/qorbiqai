@@ -17,15 +17,19 @@ import { useAuth } from '../../lib/auth-context.tsx';
 import { useBusiness } from '../../lib/business-context.tsx';
 import { freshTestApi } from '../../lib/fresh-test-api.ts';
 import { downloadInvoicePdf, InvoiceData } from '../../lib/invoice-pdf.ts';
+import { PanelErrorState, PanelPagination } from '../../components/common/PanelState.tsx';
 
 export const OwnerInvoicesPage: React.FC = () => {
   const { user } = useAuth();
   const { businesses } = useBusiness();
 
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [invoices, setInvoices] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedShopFilter, setSelectedShopFilter] = useState<string>('ALL');
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
 
   useEffect(() => {
     loadInvoices();
@@ -34,44 +38,13 @@ export const OwnerInvoicesPage: React.FC = () => {
   const loadInvoices = async () => {
     try {
       setLoading(true);
-      const res = await freshTestApi.getMyInvoices().catch(() => ({ invoices: [] }));
-      let list = res.invoices || [];
-
-      // If no invoices from API, auto-generate real invoices for any paid shops
-      if (list.length === 0 && businesses.length > 0) {
-        const synthetic = businesses
-          .filter(b => (b as any).paymentStatus === 'paid' || (b as any).paymentStatus === 'PAID' || Boolean(b.subscription))
-          .map((b, idx) => {
-            const isYearly = (b as any).planId === 'qorbiq_12_months';
-            const price = isYearly ? 2999 : 1800;
-            const days = isYearly ? 365 : 180;
-            return {
-              id: `inv_${b.id}`,
-              invoiceNumber: `QOR-2026-${String(idx + 1).padStart(3, '0')}`,
-              orderId: (b as any).orderId || `order_cf_${b.id.substring(0, 10)}`,
-              paymentId: (b as any).paymentId || `pay_cf_${Date.now()}`,
-              date: (b as any).createdAt || new Date().toISOString().split('T')[0],
-              customerName: user?.displayName || 'Business Owner',
-              customerEmail: user?.email || '',
-              customerPhone: (user as any)?.phone || '',
-              shopName: b.businessName,
-              shopCategory: b.category,
-              planName: isYearly ? 'Qorbiq AI – 12 Months' : 'Qorbiq AI – 6 Months',
-              durationDays: days,
-              amount: price,
-              currency: 'INR',
-              paymentMethod: 'Cashfree PG',
-              paymentStatus: 'PAID',
-              validFrom: new Date().toLocaleDateString('en-GB'),
-              validUntil: new Date(Date.now() + days * 86400000).toLocaleDateString('en-GB')
-            };
-          });
-        list = synthetic;
-      }
-
-      setInvoices(list);
-    } catch (err) {
-      console.error('[OwnerInvoices] Failed to load invoices:', err);
+      setError(null);
+      // Server-only sequential invoices (never synthesized on client per SPEC.md §6)
+      const res = await freshTestApi.getMyInvoices();
+      setInvoices(res.invoices || []);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Unable to load invoices.');
+      setInvoices([]);
     } finally {
       setLoading(false);
     }
@@ -200,7 +173,14 @@ export const OwnerInvoicesPage: React.FC = () => {
 
       {/* Invoices Data Table */}
       <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
-        {filteredInvoices.length === 0 ? (
+        {loading ? (
+          <div className="py-16 text-center space-y-2">
+            <RefreshCw className="w-7 h-7 animate-spin text-blue-600 mx-auto" />
+            <p className="text-xs text-slate-500">Loading verified invoices...</p>
+          </div>
+        ) : error ? (
+          <PanelErrorState message={error} onRetry={loadInvoices} />
+        ) : filteredInvoices.length === 0 ? (
           <div className="py-16 text-center space-y-3 px-4">
             <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
               <FileText className="w-6 h-6" />
@@ -213,6 +193,7 @@ export const OwnerInvoicesPage: React.FC = () => {
             </p>
           </div>
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50/80 border-b border-slate-100 text-slate-500 uppercase tracking-wider font-bold">
@@ -227,18 +208,18 @@ export const OwnerInvoicesPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
-                {filteredInvoices.map((inv, idx) => (
+                {filteredInvoices.slice((page - 1) * pageSize, page * pageSize).map((inv, idx) => (
                   <tr key={inv.id || idx} className="hover:bg-slate-50/60 transition-colors">
                     <td className="py-3.5 px-4 font-mono font-bold text-blue-600">
                       {inv.invoiceNumber || inv.id}
                     </td>
                     <td className="py-3.5 px-4 text-slate-500 whitespace-nowrap">
-                      {inv.date ? new Date(inv.date).toLocaleDateString('en-GB') : 'Recent'}
+                      {inv.date || inv.createdAt ? new Date(inv.date || inv.createdAt).toLocaleDateString('en-GB') : '—'}
                     </td>
                     <td className="py-3.5 px-4 font-bold text-slate-900">
                       <div className="flex items-center gap-1.5">
                         <Store className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                        <span>{inv.shopName || inv.businessName || 'spiral katta'}</span>
+                        <span>{inv.shopName || inv.businessName || 'Business Shop'}</span>
                       </div>
                     </td>
                     <td className="py-3.5 px-4">
@@ -270,6 +251,13 @@ export const OwnerInvoicesPage: React.FC = () => {
               </tbody>
             </table>
           </div>
+          <PanelPagination
+            page={page}
+            pageSize={pageSize}
+            totalItems={filteredInvoices.length}
+            onPageChange={setPage}
+          />
+          </>
         )}
       </div>
     </div>

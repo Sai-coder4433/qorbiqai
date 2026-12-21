@@ -17,12 +17,16 @@ import {
 import { freshTestApi } from '../../lib/fresh-test-api.ts';
 import { Link } from 'react-router-dom';
 import { downloadUltraHdPng, downloadVectorSvg, generateQrPngDataUrl } from '../../lib/qr-generator.ts';
+import { PanelErrorState, PanelPagination } from '../../components/common/PanelState.tsx';
 
 export const SuperAdminBusinessesPage: React.FC = () => {
   const [businesses, setBusinesses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'configured' | 'missing'>('all');
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
 
   // HD QR modal
   const [selectedBizForQr, setSelectedBizForQr] = useState<any | null>(null);
@@ -38,10 +42,11 @@ export const SuperAdminBusinessesPage: React.FC = () => {
   const loadBusinesses = async () => {
     try {
       setLoading(true);
+      setError(null);
       const list = await freshTestApi.getAdminBusinesses();
       setBusinesses(list || []);
-    } catch (err: any) {
-      console.error('Failed to load businesses:', err);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load businesses.');
     } finally {
       setLoading(false);
     }
@@ -178,9 +183,12 @@ export const SuperAdminBusinessesPage: React.FC = () => {
             <RefreshCw className="w-8 h-8 animate-spin text-blue-600 mx-auto" />
             <p className="text-xs text-slate-500 mt-2">Loading businesses...</p>
           </div>
+        ) : error ? (
+          <PanelErrorState message={error} onRetry={loadBusinesses} />
         ) : filtered.length === 0 ? (
           <div className="py-20 text-center text-slate-400 text-xs">No business records found.</div>
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
@@ -195,7 +203,7 @@ export const SuperAdminBusinessesPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
-                {filtered.map(b => (
+                {filtered.slice((page - 1) * pageSize, page * pageSize).map(b => (
                   <tr key={b.id} className="hover:bg-slate-50/70 transition-colors">
                     <td className="py-3.5 px-4">
                       <div className="font-bold text-slate-900">{b.businessName}</div>
@@ -250,6 +258,13 @@ export const SuperAdminBusinessesPage: React.FC = () => {
               </tbody>
             </table>
           </div>
+          <PanelPagination
+            page={page}
+            pageSize={pageSize}
+            totalItems={filtered.length}
+            onPageChange={setPage}
+          />
+          </>
         )}
       </div>
 
