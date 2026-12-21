@@ -49,6 +49,9 @@ jobs:
           npm run test:phase3
           npm run test:phase4
           npm run test:phase5
+          npx tsx tests/phase-c2-keywords.test.ts
+          npx tsx tests/phase-c3-manual-admin.test.ts
+          npx tsx tests/phase-c6-launch-load.test.ts
           npx tsx tests/cashfree-subscription.test.ts
           npx tsx tests/fresh-test.test.ts
           npx tsx tests/super-admin-billing-standee.test.ts

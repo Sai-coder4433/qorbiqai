@@ -2,7 +2,10 @@
 
 ## 1. Point-in-Time Recovery (PITR) & Scheduled Backups
 
-Ensure Firestore PITR (7-day continuous recovery window) and automated scheduled exports to a **separate, restricted GCS bucket** are enabled on both `staging` and `production` projects.
+Verified against official Google Cloud Firestore limits:
+- **PITR:** Maximum **7-day** continuous recovery window at **1-minute granularity** (document versions retained up to 7 days from enablement).
+- **Scheduled Backups:** Maximum **2 backup schedules per database** (**1 daily** + **1 weekly**), with a **maximum supported retention period of 14 weeks**.
+- **Weekly Restricted Export:** Export weekly snapshots to a separate GCS bucket with Uniform Bucket-Level Access and retention lock on both `staging` and `production` projects.
 
 ```bash
 # 1. Enable PITR on production Firestore
