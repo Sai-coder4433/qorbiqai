@@ -351,16 +351,25 @@ export async function handleQrRoutes(ctx: ApiContext): Promise<Response | null> 
         }).catch(() => undefined);
       }
       if (!currentShopCode || (currentShopCode.startsWith('code_') && (!isCompleted || parsed.data.claimCleanSlug))) {
+        const slugPatch = {
+          uniqueQrCode: code,
+          dynamicQrUrl: `${url.origin}/r/${code}`,
+          updatedAt: nowIso
+        };
         await patchFirestoreDoc({
           projectId: ctx.projectId,
           apiKey: ctx.apiKey,
           collectionPath: 'businesses',
           docId: bizId,
-          data: {
-            uniqueQrCode: code,
-            dynamicQrUrl: `${url.origin}/r/${code}`,
-            updatedAt: nowIso
-          },
+          data: slugPatch,
+          authHeader: ctx.authHeader
+        }).catch(() => undefined);
+        await patchFirestoreDoc({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionPath: 'shops',
+          docId: bizId,
+          data: slugPatch,
           authHeader: ctx.authHeader
         }).catch(() => undefined);
       }

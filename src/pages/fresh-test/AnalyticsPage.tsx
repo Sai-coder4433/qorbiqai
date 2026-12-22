@@ -283,7 +283,7 @@ export const AnalyticsPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {data.qrBreakdown.map(q => (
+                  {(Array.isArray(data?.qrBreakdown) ? data.qrBreakdown : []).map(q => (
                     <tr key={q.id} className="hover:bg-slate-50">
                       <td className="py-3 px-4 font-bold text-slate-900">{q.label}</td>
                       <td className="py-3 px-4 font-mono text-[11px] text-slate-500">{q.uniqueCode}</td>
