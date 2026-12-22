@@ -262,8 +262,17 @@ export const OwnerAppLayout: React.FC<OwnerAppLayoutProps> = ({ children }) => {
             </div>
           </div>
 
-          {/* Right Header Navigation: Owner greeting, Notifications, Profile, Logout */}
+          {/* Right Header Navigation: Super Admin shortcut (if admin), Owner greeting, Notifications, Profile, Logout */}
           <div className="flex items-center gap-2 sm:gap-3">
+            {user?.role === 'SUPER_ADMIN' && (
+              <Link
+                to="/super-admin"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition-colors shrink-0"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-blue-400" />
+                <span>Super Admin Panel</span>
+              </Link>
+            )}
             {/* Owner Greeting */}
             <div className="hidden md:block text-right pr-2 border-r border-slate-200">
               <div className="text-xs font-bold text-slate-900">
