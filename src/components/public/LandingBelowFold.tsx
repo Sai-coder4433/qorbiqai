@@ -15,7 +15,6 @@ import {
   AlertCircle,
   Loader2
 } from 'lucide-react';
-import { freshTestApi } from '../../lib/fresh-test-api.ts';
 
 export const LandingBelowFold: React.FC = () => {
   const [inquiryName, setInquiryName] = useState('');
@@ -40,16 +39,24 @@ export const LandingBelowFold: React.FC = () => {
     setInquiryLoading(true);
     setInquiryError('');
     try {
-      await freshTestApi.submitLandingInquiry({
-        name: inquiryName.trim(),
-        businessName: inquiryBusiness.trim(),
-        phone: inquiryPhone.trim(),
-        email: inquiryEmail.trim(),
-        category: inquiryCategory,
-        city: inquiryCity.trim() || 'Local',
-        googleBusinessUrl: inquiryGoogleUrl.trim() || undefined,
-        message: inquiryMessage.trim() || undefined
+      const res = await fetch('/api/public/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: inquiryName.trim(),
+          businessName: inquiryBusiness.trim(),
+          phone: inquiryPhone.trim(),
+          email: inquiryEmail.trim(),
+          category: inquiryCategory,
+          city: inquiryCity.trim() || 'Local',
+          googleBusinessUrl: inquiryGoogleUrl.trim() || undefined,
+          message: inquiryMessage.trim() || undefined
+        })
       });
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
+        throw new Error(errData.message || errData.error || 'Failed to submit inquiry.');
+      }
       setInquirySubmitted(true);
     } catch (err: unknown) {
       setInquiryError(err instanceof Error ? err.message : 'Failed to submit inquiry. Please try again.');

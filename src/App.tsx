@@ -12,6 +12,10 @@ const CustomerReviewPage = lazy(() =>
   import('./pages/fresh-test/CustomerReviewPage.tsx').then((m) => ({ default: m.CustomerReviewPage }))
 );
 
+const LandingPage = lazy(() =>
+  import('./pages/LandingPage.tsx').then((m) => ({ default: m.LandingPage }))
+);
+
 const AppAuthenticatedShell = lazy(() =>
   import('./AppAuthenticatedShell.tsx').then((m) => ({ default: m.AppAuthenticatedShell }))
 );
@@ -31,6 +35,7 @@ export default function App() {
       <BrowserRouter>
         <Suspense fallback={<RouteLoadingFallback />}>
           <Routes>
+            <Route path="/" element={<LandingPage />} />
             <Route path="/r/:code" element={<CustomerReviewPage />} />
             <Route path="/review/:uniqueQrCodeId" element={<CustomerReviewPage />} />
             <Route path="/review/c/:uniqueQrCodeId" element={<CustomerReviewPage />} />
