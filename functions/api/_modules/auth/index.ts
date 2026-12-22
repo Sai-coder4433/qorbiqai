@@ -1,5 +1,11 @@
 import { requireAuthenticated } from '../../_lib/auth.ts';
-import { getFirestoreDoc, patchFirestoreDoc, createFirestoreDoc } from '../../_lib/firestore.repo.ts';
+import { getFirebaseAdminAuthHeader } from '../../_lib/firebase-admin.ts';
+import {
+  getFirestoreDoc,
+  patchFirestoreDoc,
+  createFirestoreDoc,
+  runFirestoreQuery
+} from '../../_lib/firestore.repo.ts';
 import { errorResponse, jsonResponse, parseValidatedBody } from '../../_lib/http.ts';
 import { AuthSignupSchema, AuthSyncSchema } from '../../_lib/schemas.ts';
 import type { ApiContext } from '../../_lib/types.ts';
@@ -250,6 +256,100 @@ export async function handleAuthRoutes(ctx: ApiContext): Promise<Response | null
       'NOT_SUPPORTED',
       'Use Firebase Authentication password recovery on the /forgot-password screen.',
       400
+    );
+  }
+
+  // GET /api/auth/export-data — Privacy Data Portability Export (Owner scoped)
+  if (url.pathname === '/api/auth/export-data' && request.method === 'GET') {
+    const authErr = await requireAuthenticated(ctx);
+    if (authErr) return authErr;
+    const ownerUid = ctx.authUser!.uid;
+
+    const [profile, businesses, subscriptions, invoices] = await Promise.all([
+      loadOwnerProfile(ctx, ownerUid),
+      runFirestoreQuery({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionId: 'businesses',
+        field: 'ownerUid',
+        value: ownerUid,
+        limit: 100,
+        authHeader: ctx.authHeader
+      }).catch(() => []),
+      runFirestoreQuery({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionId: 'subscriptions',
+        field: 'ownerUid',
+        value: ownerUid,
+        limit: 100,
+        authHeader: ctx.authHeader
+      }).catch(() => []),
+      runFirestoreQuery({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionId: 'invoices',
+        field: 'ownerUid',
+        value: ownerUid,
+        limit: 100,
+        authHeader: ctx.authHeader
+      }).catch(() => [])
+    ]);
+
+    return jsonResponse(
+      {
+        exportedAt: new Date().toISOString(),
+        ownerUid,
+        email: ctx.authUser!.email,
+        profile,
+        businesses,
+        subscriptions,
+        invoices
+      },
+      200,
+      { 'Cache-Control': 'no-store' }
+    );
+  }
+
+  // POST /api/auth/delete-request — Privacy Account Deletion Request (Audit logged, never destroys invoices/hashes)
+  if (url.pathname === '/api/auth/delete-request' && request.method === 'POST') {
+    const authErr = await requireAuthenticated(ctx);
+    if (authErr) return authErr;
+    const ownerUid = ctx.authUser!.uid;
+    const body = (await request.json().catch(() => ({}))) as { reason?: unknown };
+    const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) : 'Owner requested deletion';
+
+    const adminHeader = await getFirebaseAdminAuthHeader({
+      clientEmail: ctx.env.FIREBASE_CLIENT_EMAIL,
+      privateKey: ctx.env.FIREBASE_PRIVATE_KEY
+    }).catch(() => null);
+
+    const requestId = `del_${ownerUid}_${Date.now()}`;
+    const nowIso = new Date().toISOString();
+    await createFirestoreDoc({
+      projectId: ctx.projectId,
+      apiKey: ctx.apiKey,
+      collectionPath: 'deletion_requests',
+      docId: requestId,
+      data: {
+        id: requestId,
+        ownerUid,
+        email: ctx.authUser!.email,
+        reason,
+        status: 'PENDING_REVIEW',
+        createdAt: nowIso
+      },
+      authHeader: adminHeader || ctx.authHeader
+    });
+
+    return jsonResponse(
+      {
+        success: true,
+        requestId,
+        status: 'PENDING_REVIEW',
+        message: 'Account deletion request recorded. Legal GST invoices remain archived per statutory retention rules.'
+      },
+      201
     );
   }
 

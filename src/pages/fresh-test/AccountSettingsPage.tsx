@@ -28,6 +28,11 @@ export const AccountSettingsPage: React.FC = () => {
   const [upgradingPlan, setUpgradingPlan] = useState<string | null>(null);
   const [upgradeSuccess, setUpgradeSuccess] = useState<string | null>(null);
   const [upgradeError, setUpgradeError] = useState<string | null>(null);
+  const [exportingData, setExportingData] = useState(false);
+  const [deleteReason, setDeleteReason] = useState('');
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [submittingDelete, setSubmittingDelete] = useState(false);
+  const [deleteRequestResult, setDeleteRequestResult] = useState<string | null>(null);
 
   useEffect(() => {
     loadSubscriptionAndPlans();
@@ -71,6 +76,43 @@ export const AccountSettingsPage: React.FC = () => {
     setUpgradingPlan(planId);
     const shopParam = activeBusiness?.id ? `shopId=${encodeURIComponent(activeBusiness.id)}&` : '';
     navigate(`/app/pricing?${shopParam}planId=${encodeURIComponent(planId)}`);
+  };
+
+  const handleExportData = async () => {
+    try {
+      setExportingData(true);
+      setUpgradeError(null);
+      const data = await freshTestApi.exportMyData();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `qorbiq-owner-export-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setUpgradeSuccess('Owner data exported successfully.');
+    } catch (err: unknown) {
+      setUpgradeError(err instanceof Error ? err.message : 'Unable to export data.');
+    } finally {
+      setExportingData(false);
+    }
+  };
+
+  const handleSubmitDeleteRequest = async () => {
+    try {
+      setSubmittingDelete(true);
+      setUpgradeError(null);
+      const res = await freshTestApi.requestAccountDeletion(deleteReason || 'Owner requested deletion');
+      setDeleteRequestResult(res?.message || 'Account deletion request submitted.');
+      setShowDeleteConfirm(false);
+      setDeleteReason('');
+    } catch (err: unknown) {
+      setUpgradeError(err instanceof Error ? err.message : 'Unable to submit deletion request.');
+    } finally {
+      setSubmittingDelete(false);
+    }
   };
 
   const currentPlan = subData?.plan;
@@ -161,13 +203,17 @@ export const AccountSettingsPage: React.FC = () => {
           <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
             <div className="flex items-center justify-between">
               <div>
-                <span className="text-lg font-bold text-slate-900">{currentPlan?.name || 'Free Trial'}</span>
-                <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold uppercase">
-                  {currentSub?.status || 'active'}
+                <span className="text-lg font-bold text-slate-900">
+                  {currentPlan?.name || (currentSub ? 'Active Plan' : 'No Active Plan')}
                 </span>
+                {currentSub?.status && (
+                  <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold uppercase">
+                    {currentSub.status}
+                  </span>
+                )}
               </div>
               <span className="text-sm font-bold text-slate-700">
-                {currentPlan?.priceMonthly ? `₹${currentPlan.priceMonthly}/mo` : 'Free'}
+                {currentPlan?.priceMonthly ? `₹${currentPlan.priceMonthly}` : '—'}
               </span>
             </div>
 
@@ -176,29 +222,99 @@ export const AccountSettingsPage: React.FC = () => {
               <div className="flex items-center justify-between">
                 <span className="text-slate-600 flex items-center gap-1">
                   <QrCode className="w-3.5 h-3.5 text-blue-600" />
-                  QR Stand Limit:
+                  QR Code Scope:
                 </span>
                 <span className="font-bold text-slate-900">
-                  {currentPlan?.maxQrCodes ?? 1} QR Stands
+                  {currentSub ? 'Permanent Dynamic QR Active' : 'Pending Plan Activation'}
                 </span>
               </div>
 
               <div className="flex items-center justify-between">
                 <span className="text-slate-600 flex items-center gap-1">
                   <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                  AI Monthly Drafts:
+                  AI Drafts Generated:
                 </span>
                 <span className="font-bold text-slate-900">
-                  {currentSub?.aiGenerationsUsedThisMonth ?? 0} / {currentPlan?.maxAiMonthly ?? 50}
+                  {currentSub?.aiGenerationsUsedThisMonth ?? 0}
                 </span>
               </div>
             </div>
           </div>
 
           <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-[11px] text-blue-800 leading-tight">
-            <strong>One-Time Cashfree Protection:</strong> All Qorbiq AI plans are strictly one-time manual renewals verified server-side.
+            <strong>Verified Billing Protection:</strong> All plan entitlements and GST invoices are verified strictly on the server.
           </div>
         </div>
+      </div>
+
+      {/* Data Export & Deletion Request (DPDP / Spec §9) */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+              <Lock className="w-4 h-4 text-slate-600" />
+              <span>Data Export &amp; Account Privacy Controls</span>
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Download your business profile, subscription records, and invoices as JSON, or submit an account deletion request.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleExportData}
+              disabled={exportingData}
+              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+            >
+              {exportingData ? 'Exporting...' : 'Download Data Export (JSON)'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowDeleteConfirm((v) => !v)}
+              className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold cursor-pointer"
+            >
+              Request Deletion
+            </button>
+          </div>
+        </div>
+
+        {deleteRequestResult && (
+          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-medium">
+            {deleteRequestResult}
+          </div>
+        )}
+
+        {showDeleteConfirm && (
+          <div className="p-4 rounded-xl bg-rose-50/70 border border-rose-200 space-y-3 text-xs">
+            <p className="font-semibold text-rose-900">
+              Submit account deletion request? Active shops will be scheduled for deactivation. Tax invoices remain archived per statutory requirements.
+            </p>
+            <input
+              type="text"
+              value={deleteReason}
+              onChange={(e) => setDeleteReason(e.target.value)}
+              placeholder="Optional reason for deletion request..."
+              className="w-full px-3 py-2 rounded-lg border border-rose-200 bg-white text-slate-900"
+            />
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleSubmitDeleteRequest}
+                disabled={submittingDelete}
+                className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {submittingDelete ? 'Submitting...' : 'Confirm Deletion Request'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowDeleteConfirm(false)}
+                className="px-3.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Subscription Plans Selection */}

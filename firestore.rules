@@ -439,5 +439,10 @@ service cloud.firestore {
         )
       );
     }
+
+    match /deletion_requests/{requestId} {
+      allow read: if isSuperAdmin() || (isAuthenticated() && resource.data.ownerUid == request.auth.uid);
+      allow write: if false; // Server-only audit record
+    }
   }
 }
