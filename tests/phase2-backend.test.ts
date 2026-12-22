@@ -108,6 +108,19 @@ async function runPhase2Tests() {
     ]
   ]);
 
+  const mockPublicQrs = new Map<string, Record<string, unknown>>([
+    [
+      'code_test_a',
+      {
+        businessId: 'shop_owned_by_a',
+        businessName: 'Owner A Cafe',
+        googleReviewUrl: 'https://g.page/r/testA/review',
+        category: 'cafe_bistro',
+        status: 'ACTIVE'
+      }
+    ]
+  ]);
+
   const toFsFields = (obj: Record<string, any>) => {
     const fields: Record<string, any> = {};
     for (const [k, v] of Object.entries(obj)) {
@@ -220,20 +233,36 @@ async function runPhase2Tests() {
         return new Response(JSON.stringify({}), { status: 200 });
       }
 
-      if (urlStr.includes('/documents/public_qr_configs/code_test_a')) {
+      const pubGetMatch = urlStr.match(/\/documents\/public_qr_configs\/([^/?]+)/);
+      if (pubGetMatch && (!init?.method || init.method === 'GET')) {
+        const id = decodeURIComponent(pubGetMatch[1]);
+        const found = mockPublicQrs.get(id);
+        if (!found) return new Response(JSON.stringify({ error: 'NOT_FOUND' }), { status: 404 });
         return new Response(
           JSON.stringify({
-            name: 'projects/localos-ai-prod-saas/databases/(default)/documents/public_qr_configs/code_test_a',
-            fields: {
-              businessId: { stringValue: 'shop_owned_by_a' },
-              businessName: { stringValue: 'Owner A Cafe' },
-              googleReviewUrl: { stringValue: 'https://g.page/r/testA/review' },
-              category: { stringValue: 'cafe_bistro' },
-              status: { stringValue: 'ACTIVE' }
-            }
+            name: `projects/localos-ai-prod-saas/databases/(default)/documents/public_qr_configs/${id}`,
+            fields: toFsFields(found).fields
           }),
           { status: 200 }
         );
+      }
+
+      if (init?.method === 'POST' && urlStr.includes('/documents/public_qr_configs?')) {
+        const u = new URL(urlStr);
+        const docId = u.searchParams.get('documentId') || '';
+        const bodyJson = init.body ? (JSON.parse(String(init.body)) as { fields?: Record<string, { stringValue?: string }> }) : {};
+        const fields = bodyJson.fields || {};
+        if (docId) {
+          mockPublicQrs.set(docId, {
+            uniqueCode: fields.uniqueCode?.stringValue || docId,
+            businessId: fields.businessId?.stringValue || '',
+            businessName: fields.businessName?.stringValue || '',
+            googleReviewUrl: fields.googleReviewUrl?.stringValue || '',
+            category: fields.category?.stringValue || 'Retail',
+            status: fields.status?.stringValue || 'ACTIVE'
+          });
+        }
+        return new Response(JSON.stringify({ name: 'doc_ok', fields: {} }), { status: 200 });
       }
 
       const bizGetMatch = urlStr.match(/\/documents\/businesses\/([^/?]+)/);
@@ -582,6 +611,81 @@ async function runPhase2Tests() {
       assert.equal(genJson.source, 'gemini');
       assert.equal(genJson.topics?.length, 5);
       assert.ok(genJson.topics?.some(t => t.title.includes('BIS Hallmark')));
+    });
+
+    await test('Shop-name QR URL slugs: /r/wafgaonkarlaxmijewellers then 1, 2, 3 on duplicates + legacy code_ stands stay active', async () => {
+      const r1 = await callApi('/api/qr-codes', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${ownerAToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          businessId: 'shop_owned_by_a',
+          businessName: 'Wafgaonkar Laxmi Jewellers',
+          destinationUrl: 'https://g.page/r/wafgaonkar/review'
+        })
+      });
+      assert.equal(r1.status, 201);
+      const j1 = (await r1.json()) as { qrCode: { uniqueCode: string; routePath: string } };
+      assert.equal(j1.qrCode.uniqueCode, 'wafgaonkarlaxmijewellers');
+      assert.equal(j1.qrCode.routePath, '/r/wafgaonkarlaxmijewellers');
+
+      const r2 = await callApi('/api/qr-codes', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${ownerAToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          businessId: 'shop_owned_by_a',
+          businessName: 'Wafgaonkar Laxmi Jewellers',
+          destinationUrl: 'https://g.page/r/wafgaonkar/review'
+        })
+      });
+      assert.equal(r2.status, 201);
+      const j2 = (await r2.json()) as { qrCode: { uniqueCode: string; routePath: string } };
+      assert.equal(j2.qrCode.uniqueCode, 'wafgaonkarlaxmijewellers1');
+
+      const r3 = await callApi('/api/qr-codes', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${ownerAToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          businessId: 'shop_owned_by_a',
+          businessName: 'Wafgaonkar Laxmi Jewellers',
+          destinationUrl: 'https://g.page/r/wafgaonkar/review'
+        })
+      });
+      assert.equal(r3.status, 201);
+      const j3 = (await r3.json()) as { qrCode: { uniqueCode: string; routePath: string } };
+      assert.equal(j3.qrCode.uniqueCode, 'wafgaonkarlaxmijewellers2');
+
+      // Both new clean slug AND legacy code_test_a work seamlessly on public lookup & /r/:code
+      const lookupNew = await callApi('/api/public/qr-lookup/wafgaonkarlaxmijewellers', { method: 'GET' });
+      assert.equal(lookupNew.status, 200);
+      const lookupLegacy = await callApi('/api/public/qr-lookup/code_test_a', { method: 'GET' });
+      assert.equal(lookupLegacy.status, 200);
+
+      const edgeNew = await qrOnRequest({
+        request: new Request('https://qorbiqai.com/r/wafgaonkarlaxmijewellers', { method: 'GET' }),
+        env: { FIREBASE_PROJECT_ID: 'localos-ai-prod-saas', FIREBASE_API_KEY: 'test_firebase_key' },
+        params: {},
+        waitUntil: () => {},
+        next: async () => new Response('Customer SPA', { status: 200 })
+      });
+      assert.equal(edgeNew.status, 200);
+
+      const edgeLegacy = await qrOnRequest({
+        request: new Request('https://qorbiqai.com/r/code_test_a', { method: 'GET' }),
+        env: { FIREBASE_PROJECT_ID: 'localos-ai-prod-saas', FIREBASE_API_KEY: 'test_firebase_key' },
+        params: {},
+        waitUntil: () => {},
+        next: async () => new Response('Customer SPA', { status: 200 })
+      });
+      assert.equal(edgeLegacy.status, 200);
+
+      const edgeDirectRedirect = await qrOnRequest({
+        request: new Request('https://qorbiqai.com/r/wafgaonkarlaxmijewellers?direct=1', { method: 'GET' }),
+        env: { FIREBASE_PROJECT_ID: 'localos-ai-prod-saas', FIREBASE_API_KEY: 'test_firebase_key' },
+        params: {},
+        waitUntil: () => {}
+      });
+      assert.equal(edgeDirectRedirect.status, 302);
+      assert.equal(edgeDirectRedirect.headers.get('Location'), 'https://g.page/r/wafgaonkar/review');
     });
   } finally {
     globalThis.fetch = originalFetch;

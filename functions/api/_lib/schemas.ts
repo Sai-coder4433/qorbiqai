@@ -101,9 +101,11 @@ export const SuggestCustomFieldsSchema = z.object({
 
 export const CreateQrSchema = z.object({
   businessId: safeOptionalString(100),
+  businessName: safeOptionalString(140),
   label: safeOptionalString(80),
   name: safeOptionalString(80),
-  destinationUrl: safeOptionalString(500)
+  destinationUrl: safeOptionalString(500),
+  regenerate: z.boolean().optional()
 });
 
 export const UpdateQrSchema = z.object({

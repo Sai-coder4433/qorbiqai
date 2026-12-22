@@ -22,6 +22,7 @@ import {
   ManualOnboardSchema
 } from '../../_lib/schemas.ts';
 import type { ApiContext } from '../../_lib/types.ts';
+import { allocateUniqueShopQrSlug } from '../qr/slug.ts';
 
 async function sha256ShortHex(input: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
@@ -223,7 +224,10 @@ export async function handleAdminManualRoutes(ctx: ApiContext): Promise<Response
 
     const suffix = crypto.randomUUID().replace(/-/g, '').substring(0, 8);
     const shopId = `shop_${ownerInfo.uid.substring(0, 6)}_${suffix}`;
-    const uniqueCode = `code_${suffix}`;
+    const uniqueCode = await allocateUniqueShopQrSlug(ctx, {
+      businessName: shop.businessName,
+      excludeBusinessId: shopId
+    });
     const qrId = `qr_${suffix}`;
     const paymentId = `man_pay_${Date.now()}_${suffix}`;
     const subscriptionId = `sub_${paymentId}`;

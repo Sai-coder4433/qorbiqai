@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../lib/auth-context.tsx';
 import { useBusiness } from '../../lib/business-context.tsx';
+import { sanitizeShopQrBaseSlug } from '../../lib/qr-slug.ts';
 
 interface OwnerAppLayoutProps {
   children: React.ReactNode;
@@ -374,10 +375,10 @@ export const OwnerAppLayout: React.FC<OwnerAppLayoutProps> = ({ children }) => {
               </div>
               <div className="font-bold truncate">{activeBusiness.businessName}</div>
               <div className="text-[11px] text-slate-400 font-mono truncate">
-                code: {activeBusiness.uniqueQrCode || `code_${activeBusiness.id.replace('biz_', '').substring(0, 8)}`}
+                code: {activeBusiness.uniqueQrCode || activeBusiness.uniqueCode || sanitizeShopQrBaseSlug(activeBusiness.businessName || '')}
               </div>
               <a
-                href={`https://qorbiqai.com/r/${activeBusiness.uniqueQrCode || `code_${activeBusiness.id.replace('biz_', '').substring(0, 8)}`}`}
+                href={`https://qorbiqai.com/r/${activeBusiness.uniqueQrCode || activeBusiness.uniqueCode || sanitizeShopQrBaseSlug(activeBusiness.businessName || '')}`}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1.5 text-blue-300 hover:text-white font-bold text-[11px] pt-1"

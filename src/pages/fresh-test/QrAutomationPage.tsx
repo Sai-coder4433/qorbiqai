@@ -199,9 +199,14 @@ export const QrAutomationPage: React.FC = () => {
         return;
       }
 
-      const generated = await freshTestApi.generateQrCode();
+      const generated = await freshTestApi.generateQrCode(
+        'Primary Dynamic Stand',
+        business?.id,
+        business?.googleReviewUrl || googleReviewUrl.trim(),
+        business?.businessName || businessName.trim()
+      );
       setQrCode(generated);
-      const list = await freshTestApi.getQrCodes();
+      const list = await freshTestApi.getQrCodes(business?.id);
       setQrCodes(list);
       await renderQrImages(generated.destinationUrl);
       refreshAnalytics();
@@ -220,8 +225,13 @@ export const QrAutomationPage: React.FC = () => {
     setCreatingQr(true);
     setQrError(null);
     try {
-      const created = await freshTestApi.createQrCode(label);
-      const list = await freshTestApi.getQrCodes();
+      const created = await freshTestApi.createQrCode(
+        label,
+        business?.id,
+        business?.googleReviewUrl || googleReviewUrl.trim(),
+        business?.businessName || businessName.trim()
+      );
+      const list = await freshTestApi.getQrCodes(business?.id);
       setQrCodes(list);
       setQrCode(created);
       await renderQrImages(created.destinationUrl);

@@ -21,6 +21,7 @@ import {
 } from '../../_lib/schemas.ts';
 import type { ApiContext } from '../../_lib/types.ts';
 import { DEFAULT_PLAN_FEATURES, OFFICIAL_PLANS, loadActivePlanConfig } from '../billing/index.ts';
+import { allocateUniqueShopQrSlug } from '../qr/slug.ts';
 import { handleAdminManualRoutes } from './manual.ts';
 import { handleAdminPartDRoutes } from './subscriptions.admin.ts';
 
@@ -847,7 +848,21 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
 
     const codeSuffix = crypto.randomUUID().replace(/-/g, '').substring(0, 8);
     const qrId = `qr_${codeSuffix}`;
-    const uniqueCode = `code_${codeSuffix}`;
+    const bizDoc = await getFirestoreDoc({
+      projectId: ctx.projectId,
+      apiKey: ctx.apiKey,
+      collectionPath: 'businesses',
+      docId: parsed.data.businessId,
+      authHeader: ctx.authHeader
+    }).catch(() => null);
+    const shopName =
+      (parsed.data.shopSlug || '').trim() ||
+      (typeof bizDoc?.businessName === 'string' && bizDoc.businessName) ||
+      'Qorbiq Shop';
+    const uniqueCode = await allocateUniqueShopQrSlug(ctx, {
+      businessName: shopName,
+      businessId: parsed.data.businessId
+    });
     const nowIso = new Date().toISOString();
 
     const record = {

@@ -10,6 +10,7 @@ import { errorResponse, jsonResponse, parseValidatedBody } from '../../_lib/http
 import { CreateQrSchema, UpdateQrSchema } from '../../_lib/schemas.ts';
 import type { ApiContext } from '../../_lib/types.ts';
 import { verifyShopOwnership } from '../shops/index.ts';
+import { allocateUniqueShopQrSlug, sanitizeShopQrBaseSlug } from './slug.ts';
 
 async function safeGetDoc(
   ctx: ApiContext,
@@ -266,8 +267,16 @@ export async function handleQrRoutes(ctx: ApiContext): Promise<Response | null> 
     const ownership = await verifyShopOwnership(ctx, bizId, { allowPendingOwnPrefix: true });
     if (!ownership.ok) return ownership.response;
 
+    const shopName =
+      (parsed.data.businessName || '').trim() ||
+      (typeof ownership.shop.businessName === 'string' && ownership.shop.businessName.trim()) ||
+      'Local Business';
+
     const qrId = `qr_${crypto.randomUUID().replace(/-/g, '').substring(0, 12)}`;
-    const code = `code_${crypto.randomUUID().replace(/-/g, '').substring(0, 10)}`;
+    const code = await allocateUniqueShopQrSlug(ctx, {
+      businessName: shopName,
+      businessId: bizId
+    });
     const label = parsed.data.label || parsed.data.name || 'Primary Dynamic Stand';
     const nowIso = new Date().toISOString();
 
@@ -306,7 +315,7 @@ export async function handleQrRoutes(ctx: ApiContext): Promise<Response | null> 
           uniqueCode: code,
           businessId: bizId,
           ownerUid,
-          businessName: typeof ownership.shop.businessName === 'string' ? ownership.shop.businessName : 'Local Business',
+          businessName: shopName,
           category: typeof ownership.shop.category === 'string' ? ownership.shop.category : 'Retail',
           googleReviewUrl: parsed.data.destinationUrl || (typeof ownership.shop.googleReviewUrl === 'string' ? ownership.shop.googleReviewUrl : ''),
           status: 'ACTIVE',
@@ -316,6 +325,25 @@ export async function handleQrRoutes(ctx: ApiContext): Promise<Response | null> 
         },
         authHeader: ctx.authHeader
       }).catch(() => undefined);
+
+      // Update shop primary uniqueQrCode ONLY if it was not already permanently issued/completed
+      // (already issued/printed codes remain active in public_qr_configs forever)
+      const currentShopCode = typeof ownership.shop.uniqueQrCode === 'string' ? ownership.shop.uniqueQrCode.trim() : '';
+      const isCompleted = Boolean(ownership.shop.onboardingCompleted) || ownership.shop.onboardingStatus === 'COMPLETED';
+      if (!currentShopCode || (!isCompleted && currentShopCode.startsWith('code_'))) {
+        await patchFirestoreDoc({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionPath: 'businesses',
+          docId: bizId,
+          data: {
+            uniqueQrCode: code,
+            dynamicQrUrl: `${url.origin}/r/${code}`,
+            updatedAt: nowIso
+          },
+          authHeader: ctx.authHeader
+        }).catch(() => undefined);
+      }
     } catch (err: unknown) {
       console.warn('[qr] create persistence skipped:', err instanceof Error ? err.message : 'unknown');
     }
@@ -431,7 +459,7 @@ export async function handleQrRoutes(ctx: ApiContext): Promise<Response | null> 
 
     const existingCode = typeof ownership.shop.uniqueQrCode === 'string' && ownership.shop.uniqueQrCode
       ? ownership.shop.uniqueQrCode
-      : `code_${ownerUid.replace(/[^a-zA-Z0-9]/g, '').substring(0, 8)}`;
+      : sanitizeShopQrBaseSlug(typeof ownership.shop.businessName === 'string' ? ownership.shop.businessName : '');
 
     const nfcItem = {
       id: `nfc_${bizId}`,
