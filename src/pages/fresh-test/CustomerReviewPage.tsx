@@ -286,14 +286,19 @@ export const CustomerReviewPage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm max-w-sm w-full text-center space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto">
-            <RefreshCw className="w-5 h-5 animate-spin" />
+      <div key="loading" className="min-h-screen bg-slate-50 text-slate-900 flex flex-col items-center justify-start p-4 sm:p-6 font-sans antialiased">
+        <div className="w-full max-w-xl mx-auto space-y-4 py-4 sm:py-6">
+          <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex items-center gap-4">
+            <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <RefreshCw className="w-5 h-5 animate-spin" />
+            </div>
+            <div className="space-y-1.5 flex-1">
+              <p className="font-semibold text-slate-900 text-base">Opening Review Experience</p>
+              <p className="text-xs text-slate-600">Connecting to business details...</p>
+            </div>
           </div>
-          <div>
-            <h3 className="font-semibold text-slate-900 text-base">Opening Review Experience</h3>
-            <p className="text-xs text-slate-500 mt-1">Connecting to business details...</p>
+          <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-sm min-h-[420px] flex items-center justify-center">
+            <p className="text-xs text-slate-600">Loading review topics...</p>
           </div>
         </div>
       </div>
@@ -320,7 +325,7 @@ export const CustomerReviewPage: React.FC = () => {
   const canGenerate = customerText.trim().length >= 3 && !generating && !isRegenerating;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col items-center justify-start p-4 sm:p-6 font-sans antialiased">
+    <div key="ready" className="min-h-screen bg-slate-50 text-slate-900 flex flex-col items-center justify-start p-4 sm:p-6 font-sans antialiased">
       <div className="w-full max-w-xl mx-auto space-y-4 py-4 sm:py-6">
         {/* Business Header: Logo, Name, Location */}
         <header className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex items-center gap-4">
@@ -328,6 +333,8 @@ export const CustomerReviewPage: React.FC = () => {
             <img
               src={businessInfo.logoUrl}
               alt={businessInfo.businessName}
+              width={48}
+              height={48}
               className="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0"
             />
           ) : (
