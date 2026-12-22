@@ -145,6 +145,23 @@ async function applyPublicAbuseControls(
     }
   }
 
+  if (
+    url.pathname.startsWith('/api/subscriptions/') &&
+    request.method === 'POST'
+  ) {
+    const ipHash = await getHashedClientIp(request);
+    const rl = checkSlidingRateLimit({ key: `billing_ip:${ipHash}`, limit: 40, windowMs: 60_000 });
+    if (!rl.allowed) {
+      return errorResponse(
+        'RATE_LIMITED',
+        'Too many billing requests. Please wait a minute and retry.',
+        429,
+        undefined,
+        { 'Retry-After': String(rl.retryAfterSeconds) }
+      );
+    }
+  }
+
   return null;
 }
 

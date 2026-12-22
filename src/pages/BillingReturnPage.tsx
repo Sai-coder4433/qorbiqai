@@ -31,7 +31,28 @@ export function BillingReturnPage() {
     }
 
     try {
-      // Resolve paymentId if only orderId or subscriptionId provided
+      // Part D Recurring Cashfree Subscription S2S return check (never trusts URL parameters alone)
+      if (subscriptionId && !orderId) {
+        const subRes = await freshTestApi.verifyRecurringSubscription(subscriptionId);
+        const sub = subRes?.subscription;
+        if (sub && (sub.accessStatus === 'ACTIVE' || sub.subscriptionStatus === 'ACTIVE')) {
+          setStatus('SUCCESS');
+          setVerifiedBusinessId(String(sub.businessId || shopId || ''));
+          setVerifiedSubId(String(sub.subscriptionId || subscriptionId));
+          await refreshBusinesses().catch(() => {});
+          return;
+        }
+        if (sub && (sub.subscriptionStatus === 'PENDING' || sub.subscriptionStatus === 'AUTHORIZATION_PENDING')) {
+          setStatus('PENDING');
+          setErrorMessage('AutoPay mandate authorization or bank confirmation is in progress.');
+          return;
+        }
+        setStatus('FAILED');
+        setErrorMessage('AutoPay mandate verification did not complete.');
+        return;
+      }
+
+      // Resolve paymentId if only orderId provided
       const targetPaymentId = paymentId || `pay_${(orderId || subscriptionId || '').replace(/^order_cf_|^sub_cf_/, '')}`;
 
       const verification = await freshTestApi.verifyPayment({
@@ -123,7 +144,7 @@ export function BillingReturnPage() {
                 )}
                 <div className="flex justify-between items-center text-slate-500">
                   <span>Billing Type:</span>
-                  <span className="font-semibold text-emerald-600">One-Time Payment (Manual Renewal)</span>
+                  <span className="font-semibold text-emerald-600">Verified Cashfree Billing</span>
                 </div>
               </div>
             )}

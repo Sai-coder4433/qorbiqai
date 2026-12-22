@@ -50,7 +50,7 @@ export const TermsPage: React.FC = () => {
     { id: 'section-2', title: '2. Eligibility and Account Registration' },
     { id: 'section-3', title: '3. Accurate Customer and Business Information' },
     { id: 'section-4', title: '4. Description of the Qorbiq AI Service' },
-    { id: 'section-5', title: '5. Subscription Plans and Prices (₹299/mo & ₹2,999/yr)' },
+    { id: 'section-5', title: '5. Subscription Plans and Prices (₹299/mo, ₹1,699/6m & ₹2,999/yr)' },
     { id: 'section-6', title: '6. Monthly and Yearly Billing Intervals' },
     { id: 'section-7', title: '7. Recurring Billing Authorization & Mandates' },
     { id: 'section-8', title: '8. Payment Processing by Cashfree' },
@@ -218,28 +218,37 @@ export const TermsPage: React.FC = () => {
             {/* SECTION 5 */}
             <section id="section-5" className="space-y-3 scroll-mt-24">
               <h2 className="text-base font-black text-slate-900 border-b border-slate-100 pb-2">
-                5. Subscription Plans and Prices (₹299/mo & ₹2,999/yr)
+                5. Subscription Plans and Prices (₹299/mo, ₹1,699/6m &amp; ₹2,999/yr)
               </h2>
               <p>
-                Qorbiq AI provides two standardized, transparent subscription billing tiers for full access to the SaaS platform:
+                Qorbiq AI provides three recurring Cashfree AutoPay subscription tiers (all prices GST-inclusive by default; existing legacy one-time paid accounts keep their full validity uninterrupted until expiry):
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
                 <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
                   <div className="flex justify-between items-center mb-1">
-                    <strong className="text-slate-900 font-bold text-sm">Qorbiq AI Monthly</strong>
+                    <strong className="text-slate-900 font-bold text-sm">Monthly AutoPay</strong>
                     <span className="font-black text-blue-600 text-sm">₹299 / month</span>
                   </div>
                   <p className="text-[11px] text-slate-500">
-                    Billed every month. Access to all active reputation management features, dynamic QR routing, and AI drafting for the billing month.
+                    Billed monthly via AutoPay. Free Dynamic QR + NFC stand ships after the 2nd successful recurring debit.
+                  </p>
+                </div>
+                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                  <div className="flex justify-between items-center mb-1">
+                    <strong className="text-slate-900 font-bold text-sm">6 Months AutoPay</strong>
+                    <span className="font-black text-blue-600 text-sm">₹1,699 / 6 mo</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    Billed every 6 months via AutoPay. Dynamic QR + NFC stand ships after verified activation.
                   </p>
                 </div>
                 <div className="p-4 rounded-2xl bg-blue-50/60 border border-blue-200">
                   <div className="flex justify-between items-center mb-1">
-                    <strong className="text-blue-900 font-bold text-sm">Qorbiq AI Yearly</strong>
+                    <strong className="text-blue-900 font-bold text-sm">Annual AutoPay</strong>
                     <span className="font-black text-blue-700 text-sm">₹2,999 / year</span>
                   </div>
                   <p className="text-[11px] text-blue-900/80">
-                    Billed every year. Equivalent to ₹249.92/month. Saves ₹589 (16.4%) compared with 12 consecutive monthly billing payments of ₹299 (₹3,588).
+                    Billed yearly. Saves ₹589 compared with 12 monthly payments (₹3,588). Dynamic QR + NFC stand ships after verified activation.
                   </p>
                 </div>
               </div>

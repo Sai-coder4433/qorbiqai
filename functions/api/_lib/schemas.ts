@@ -192,6 +192,94 @@ export const CancelSubscriptionSchema = z.object({
   reason: safeOptionalString(300)
 });
 
+export const ShippingAddressSchema = z.object({
+  recipientName: z.string().trim().min(2, 'Recipient name required').max(120),
+  phone: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/[\s\-+]/g, '').replace(/^91(?=\d{10}$)/, ''))
+    .refine((v) => /^[6-9]\d{9}$/.test(v), 'Valid 10-digit Indian mobile number required'),
+  addressLine1: z.string().trim().min(5, 'Complete street/shop address required').max(240),
+  addressLine2: safeOptionalString(160),
+  city: z.string().trim().min(2, 'City required').max(80),
+  state: z.string().trim().min(2, 'State required').max(80),
+  pincode: z.string().trim().regex(/^\d{6}$/, 'Valid 6-digit PIN code required')
+});
+
+export const CreateSubscriptionCheckoutSchema = z.object({
+  planId: z.string().trim().min(1, 'Plan ID required').max(80),
+  shopId: safeOptionalString(100),
+  businessId: safeOptionalString(100),
+  customerName: z.string().trim().min(2, 'Customer name required').max(120),
+  customerEmail: z.string().trim().email('Valid email address required'),
+  customerPhone: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/[\s\-+]/g, '').replace(/^91(?=\d{10}$)/, ''))
+    .refine((v) => /^[6-9]\d{9}$/.test(v), 'Valid 10-digit Indian mobile number required for AutoPay mandate'),
+  idempotencyKey: safeOptionalString(120),
+  autopayConsentAccepted: z.literal(true, {
+    error: 'Explicit AutoPay consent must be accepted before checkout'
+  }),
+  consentTermsVersion: safeOptionalString(60),
+  shippingAddress: ShippingAddressSchema.optional()
+});
+
+export const SubscriptionPlanChangeSchema = z.object({
+  subscriptionId: z.string().trim().min(1).max(100),
+  targetPlanId: z.string().trim().min(1).max(80),
+  customerApproved: z.boolean(),
+  approvalNote: safeOptionalString(300)
+});
+
+export const AdminRecurringPlanSaveSchema = z.object({
+  id: safeOptionalString(80),
+  code: z.string().trim().min(2).max(40).regex(/^[A-Z0-9_]+$/),
+  name: z.string().trim().min(2).max(100),
+  tagline: safeOptionalString(200),
+  description: z.string().trim().min(4).max(500),
+  price: z.number().positive().max(100000),
+  intervalUnit: z.enum(['MONTH', 'YEAR']),
+  intervalCount: z.number().int().min(1).max(12),
+  autoPay: z.boolean().optional(),
+  qrIncluded: z.boolean().optional(),
+  nfcIncluded: z.boolean().optional(),
+  gstInclusive: z.boolean().optional(),
+  gstRatePct: z.number().min(0).max(28).optional(),
+  maxCycles: z.number().int().min(1).max(120).optional(),
+  hardwareEligibilityRule: z.enum(['AFTER_ACTIVATION', 'AFTER_SECOND_RECURRING_DEBIT']).optional(),
+  visibility: z.enum(['PUBLIC', 'HIDDEN']).optional(),
+  featured: z.boolean().optional(),
+  archived: z.boolean().optional(),
+  features: z.array(z.string().trim().min(1).max(200)).max(20).optional()
+});
+
+export const AdminBillingSettingsSchema = z.object({
+  environment: z.enum(['sandbox', 'production']).optional(),
+  gracePeriodDays: z.number().int().min(0).max(30).optional(),
+  maxAutoRetries: z.number().int().min(0).max(10).optional(),
+  retryIntervalHours: z.number().int().min(1).max(168).optional(),
+  gstInclusiveDefault: z.boolean().optional(),
+  defaultGstRatePct: z.number().min(0).max(28).optional(),
+  sellerLegalName: safeOptionalString(160),
+  sellerTradeName: safeOptionalString(120),
+  sellerGstin: safeOptionalString(20),
+  sellerState: safeOptionalString(80),
+  sellerStateCode: safeOptionalString(10),
+  sellerAddress: safeOptionalString(300),
+  sacCode: safeOptionalString(20),
+  supportEmail: z.string().trim().email().optional(),
+  supportPhone: safeOptionalString(30),
+  termsVersion: safeOptionalString(60)
+});
+
+export const HardwareOrderUpdateSchema = z.object({
+  status: z.enum(['PENDING', 'PROCESSING', 'DISPATCHED', 'DELIVERED']),
+  courierName: safeOptionalString(100),
+  trackingId: safeOptionalString(120),
+  notes: safeOptionalString(300)
+});
+
 export const RecordEventSchema = z.object({
   eventType: z.string().trim().min(1).max(60),
   qrCode: safeOptionalString(80),

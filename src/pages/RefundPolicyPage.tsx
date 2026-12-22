@@ -239,7 +239,7 @@ export const RefundPolicyPage: React.FC = () => {
                   <div>
                     <strong className="text-slate-900 font-bold block text-xs">Verified Technical Billing Errors:</strong>
                     <span className="text-slate-600 text-[11px]">
-                      If our billing engine charged an incorrect amount not matching the published plan pricing (₹299/month or ₹2,999/year), the difference or full charge will be adjusted or refunded.
+                      If our billing engine charged an incorrect amount not matching the published plan pricing (₹299/month, ₹1,699/6 months, or ₹2,999/year), the difference or full charge will be adjusted or refunded with a sequential credit note. Cancelling AutoPay halts future debits while preserving access until your paid-through date.
                     </span>
                   </div>
                 </div>

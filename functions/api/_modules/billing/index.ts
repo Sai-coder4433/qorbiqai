@@ -6,16 +6,29 @@ import {
   FirestoreConflictError,
   commitFirestoreWrites,
   getFirestoreDoc,
+  patchFirestoreDoc,
   runFirestoreQuery
 } from '../../_lib/firestore.repo.ts';
 import { errorResponse, jsonResponse, parseValidatedBody } from '../../_lib/http.ts';
 import {
   CancelSubscriptionSchema,
   CreatePaymentIntentSchema,
+  CreateSubscriptionCheckoutSchema,
+  ShippingAddressSchema,
+  SubscriptionPlanChangeSchema,
   VerifyPaymentSchema
 } from '../../_lib/schemas.ts';
 import type { ApiContext } from '../../_lib/types.ts';
 import { verifyShopOwnership } from '../shops/index.ts';
+import { listSubscriptionPlans, loadBillingSettings } from './plans.repo.ts';
+import {
+  approveSubscriptionPlanChange,
+  cancelAutopaySubscription,
+  createRecurringSubscriptionIntent,
+  processVerifiedSubscriptionEvent,
+  reconcileSubscriptionsWithCashfree,
+  verifySubscriptionS2S
+} from './subscriptions.service.ts';
 
 export interface OfficialPlan {
   id: 'qorbiq_6_months' | 'qorbiq_12_months';
@@ -227,6 +240,10 @@ interface CashfreeOrderStatusResponse {
 
 interface CashfreeWebhookPayload {
   type?: string;
+  cf_event?: string;
+  event?: string;
+  event_time?: string;
+  subscription_id?: string;
   data?: {
     order?: {
       order_id?: string;
@@ -237,7 +254,17 @@ interface CashfreeWebhookPayload {
     payment?: {
       cf_payment_id?: string | number;
       payment_status?: string;
+      payment_amount?: number | string;
+      payment_currency?: string;
+      payment_method?: string;
+      failure_reason?: string;
+      payment_message?: string;
     };
+    subscription_details?: Record<string, unknown>;
+    authorization_details?: Record<string, unknown>;
+    payment_details?: Record<string, unknown>;
+    subscription_id?: string;
+    subscription_status?: string;
   };
 }
 
@@ -551,6 +578,29 @@ async function activateVerifiedPaymentAtomically(params: {
 export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | null> {
   const { url, request, env } = ctx;
 
+  // GET /api/recurring-plans — Part D versioned recurring AutoPay plans (DB-backed)
+  if (url.pathname === '/api/recurring-plans' && request.method === 'GET') {
+    const adminHeader = await getFirebaseAdminAuthHeader({
+      clientEmail: env.FIREBASE_CLIENT_EMAIL,
+      privateKey: env.FIREBASE_PRIVATE_KEY
+    }).catch(() => null);
+    const [recurringPlans, billingSettings] = await Promise.all([
+      listSubscriptionPlans({ ctx, adminAuthHeader: adminHeader || undefined }),
+      loadBillingSettings(ctx, adminHeader || undefined)
+    ]);
+    return jsonResponse(
+      {
+        plans: recurringPlans,
+        termsVersion: billingSettings.termsVersion,
+        environment: billingSettings.environment,
+        gracePeriodDays: billingSettings.gracePeriodDays,
+        taxRegistered: Boolean(billingSettings.sellerGstin && billingSettings.sellerGstin.length >= 15)
+      },
+      200,
+      { 'Cache-Control': 'no-store' }
+    );
+  }
+
   // GET /api/plans | /api/plans/current | /api/reviewflow/plans
   if (
     (url.pathname === '/api/plans' ||
@@ -562,9 +612,16 @@ export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | n
       clientEmail: env.FIREBASE_CLIENT_EMAIL,
       privateKey: env.FIREBASE_PRIVATE_KEY
     }).catch(() => null);
-    const activeConfig = await loadActivePlanConfig(ctx, adminHeader || undefined);
+    const [activeConfig, recurringPlans] = await Promise.all([
+      loadActivePlanConfig(ctx, adminHeader || undefined),
+      listSubscriptionPlans({ ctx, adminAuthHeader: adminHeader || undefined })
+    ]);
     return jsonResponse(
-      { plans: activeConfig.plans, currentVersion: activeConfig.currentVersion },
+      {
+        plans: activeConfig.plans,
+        recurringPlans,
+        currentVersion: activeConfig.currentVersion
+      },
       200,
       { 'Cache-Control': 'no-store' }
     );
@@ -932,6 +989,269 @@ export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | n
     }
   }
 
+  // POST /api/subscriptions/create — Part D AutoPay Recurring Subscription Checkout (Idempotent + Consent proof)
+  if (url.pathname === '/api/subscriptions/create' && request.method === 'POST') {
+    const authErr = await requireAuthenticated(ctx);
+    if (authErr) return authErr;
+    const authUser = ctx.authUser!;
+
+    const parsed = await parseValidatedBody(request, CreateSubscriptionCheckoutSchema);
+    if (!parsed.ok) return parsed.response;
+
+    const targetShopId = (parsed.data.shopId || parsed.data.businessId || `biz_${authUser.uid}`).trim();
+    const ownership = await verifyShopOwnership(ctx, targetShopId, { allowPendingOwnPrefix: true });
+    if (!ownership.ok) return ownership.response;
+
+    const result = await createRecurringSubscriptionIntent({
+      ctx,
+      ownerUid: authUser.uid,
+      planId: parsed.data.planId,
+      businessId: targetShopId,
+      customerName: parsed.data.customerName,
+      customerEmail: parsed.data.customerEmail,
+      customerPhone: parsed.data.customerPhone,
+      idempotencyKey: parsed.data.idempotencyKey,
+      consentTermsVersion: parsed.data.consentTermsVersion,
+      shippingAddress: parsed.data.shippingAddress as Record<string, unknown> | undefined,
+      origin: url.origin
+    });
+
+    if (!result.ok) {
+      return errorResponse(result.code, result.message, result.status);
+    }
+
+    return jsonResponse({ success: true, ...result });
+  }
+
+  // POST /api/subscriptions/verify — S2S Cashfree status & payment check (never activates from URL alone)
+  if (url.pathname === '/api/subscriptions/verify' && request.method === 'POST') {
+    const authErr = await requireAuthenticated(ctx);
+    if (authErr) return authErr;
+    const body = (await request.json().catch(() => ({}))) as { subscriptionId?: string; subscription_id?: string };
+    const subId = (body.subscriptionId || body.subscription_id || '').trim();
+    if (!subId) {
+      return errorResponse('SUBSCRIPTION_ID_REQUIRED', 'Subscription ID is required.', 400);
+    }
+    const verifyRes = await verifySubscriptionS2S({
+      ctx,
+      subscriptionId: subId,
+      actorUid: ctx.authUser!.uid
+    });
+    if (!verifyRes.ok) {
+      return errorResponse('SUBSCRIPTION_VERIFY_FAILED', verifyRes.message || 'Verification failed.', verifyRes.status);
+    }
+    return jsonResponse({ success: true, subscription: verifyRes.data });
+  }
+
+  // POST /api/subscriptions/change-plan — Customer-approved versioned upgrade/downgrade
+  if (url.pathname === '/api/subscriptions/change-plan' && request.method === 'POST') {
+    const authErr = await requireAuthenticated(ctx);
+    if (authErr) return authErr;
+    const parsed = await parseValidatedBody(request, SubscriptionPlanChangeSchema);
+    if (!parsed.ok) return parsed.response;
+
+    const changeRes = await approveSubscriptionPlanChange({
+      ctx,
+      subscriptionId: parsed.data.subscriptionId,
+      targetPlanId: parsed.data.targetPlanId,
+      actorUid: ctx.authUser!.uid,
+      customerApproved: parsed.data.customerApproved
+    });
+    if (!changeRes.ok) {
+      return errorResponse('PLAN_CHANGE_FAILED', changeRes.message, changeRes.status);
+    }
+    return jsonResponse({ success: true, ...changeRes });
+  }
+
+  // GET /api/my-subscription — Separated Part D state view (paymentStatus, mandateStatus, subscriptionStatus, accessStatus, paidThroughDate, hardwareOrders)
+  if (url.pathname === '/api/my-subscription' && request.method === 'GET') {
+    const authErr = await requireAuthenticated(ctx);
+    if (authErr) return authErr;
+    const ownerUid = ctx.authUser!.uid;
+    const adminHeader = await getFirebaseAdminAuthHeader({
+      clientEmail: env.FIREBASE_CLIENT_EMAIL,
+      privateKey: env.FIREBASE_PRIVATE_KEY
+    }).catch(() => null);
+    const readAuth = adminHeader || ctx.authHeader;
+
+    const [subs, subPayments, legacyPayments, invoices, creditNotes, hardwareOrders, consentRecords, recurringPlans, billingSettings] =
+      await Promise.all([
+        runFirestoreQuery({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionId: 'subscriptions',
+          field: 'ownerUid',
+          value: ownerUid,
+          limit: 50,
+          authHeader: readAuth
+        }).catch(() => []),
+        runFirestoreQuery({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionId: 'subscription_payments',
+          field: 'ownerUid',
+          value: ownerUid,
+          limit: 100,
+          authHeader: readAuth
+        }).catch(() => []),
+        runFirestoreQuery({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionId: 'payments',
+          field: 'userId',
+          value: ownerUid,
+          limit: 50,
+          authHeader: readAuth
+        }).catch(() => []),
+        runFirestoreQuery({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionId: 'invoices',
+          field: 'ownerUid',
+          value: ownerUid,
+          limit: 100,
+          authHeader: readAuth
+        }).catch(() => []),
+        runFirestoreQuery({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionId: 'credit_notes',
+          field: 'ownerUid',
+          value: ownerUid,
+          limit: 50,
+          authHeader: readAuth
+        }).catch(() => []),
+        runFirestoreQuery({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionId: 'hardware_orders',
+          field: 'ownerUid',
+          value: ownerUid,
+          limit: 50,
+          authHeader: readAuth
+        }).catch(() => []),
+        runFirestoreQuery({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionId: 'consent_records',
+          field: 'ownerUid',
+          value: ownerUid,
+          limit: 20,
+          authHeader: readAuth
+        }).catch(() => []),
+        listSubscriptionPlans({ ctx, adminAuthHeader: adminHeader || undefined }),
+        loadBillingSettings(ctx, adminHeader || undefined)
+      ]);
+
+    return jsonResponse(
+      {
+        subscriptions: subs,
+        payments: [...subPayments, ...legacyPayments],
+        invoices,
+        creditNotes,
+        hardwareOrders,
+        consentRecords,
+        recurringPlans,
+        support: {
+          email: billingSettings.supportEmail,
+          phone: billingSettings.supportPhone,
+          gracePeriodDays: billingSettings.gracePeriodDays
+        }
+      },
+      200,
+      { 'Cache-Control': 'no-store' }
+    );
+  }
+
+  // POST /api/hardware-orders/address — Validate & save shipping address on pending hardware order/subscription
+  if (url.pathname === '/api/hardware-orders/address' && request.method === 'POST') {
+    const authErr = await requireAuthenticated(ctx);
+    if (authErr) return authErr;
+    const ownerUid = ctx.authUser!.uid;
+
+    const rawBody = (await request.json().catch(() => ({}))) as {
+      subscriptionId?: string;
+      address?: unknown;
+    };
+    const subId = (rawBody.subscriptionId || '').trim();
+    if (!subId) {
+      return errorResponse('SUBSCRIPTION_ID_REQUIRED', 'subscriptionId is required.', 400);
+    }
+
+    const parsedAddr = ShippingAddressSchema.safeParse(rawBody.address ?? rawBody);
+    if (!parsedAddr.success) {
+      return errorResponse(
+        'VALIDATION_ERROR',
+        parsedAddr.error.issues[0]?.message || 'Invalid shipping address.',
+        400
+      );
+    }
+
+    const adminHeader = await getFirebaseAdminAuthHeader({
+      clientEmail: env.FIREBASE_CLIENT_EMAIL,
+      privateKey: env.FIREBASE_PRIVATE_KEY
+    }).catch(() => null);
+    const writeAuth = adminHeader || ctx.authHeader;
+
+    const subDoc = await getFirestoreDoc({
+      projectId: ctx.projectId,
+      apiKey: ctx.apiKey,
+      collectionPath: 'subscriptions',
+      docId: subId,
+      authHeader: writeAuth
+    });
+    if (!subDoc) {
+      return errorResponse('SUBSCRIPTION_NOT_FOUND', 'Subscription not found.', 404);
+    }
+    if (subDoc.ownerUid !== ownerUid && subDoc.ownerId !== ownerUid && ctx.authUser!.role !== 'SUPER_ADMIN') {
+      return errorResponse('FORBIDDEN', 'You do not own this subscription.', 403);
+    }
+
+    const nowIso = new Date().toISOString();
+    await patchFirestoreDoc({
+      projectId: ctx.projectId,
+      apiKey: ctx.apiKey,
+      collectionPath: 'subscriptions',
+      docId: subId,
+      data: { shippingAddress: parsedAddr.data, updatedAt: nowIso },
+      authHeader: writeAuth
+    });
+
+    const hwDoc = await getFirestoreDoc({
+      projectId: ctx.projectId,
+      apiKey: ctx.apiKey,
+      collectionPath: 'hardware_orders',
+      docId: `hw_${subId}`,
+      authHeader: writeAuth
+    }).catch(() => null);
+    if (hwDoc && hwDoc.status !== 'DISPATCHED' && hwDoc.status !== 'DELIVERED') {
+      await patchFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'hardware_orders',
+        docId: `hw_${subId}`,
+        data: { shippingAddress: parsedAddr.data, updatedAt: nowIso },
+        authHeader: writeAuth
+      }).catch(() => undefined);
+    }
+
+    return jsonResponse({ success: true, shippingAddress: parsedAddr.data });
+  }
+
+  // POST /api/internal/reconcile-subscriptions — Cron-secret protected daily reconciliation
+  if (url.pathname === '/api/internal/reconcile-subscriptions' && request.method === 'POST') {
+    const cronSecret = (env.CRON_SECRET || '').trim();
+    const authHeaderVal = request.headers.get('Authorization') || '';
+    if (!cronSecret || authHeaderVal !== `Bearer ${cronSecret}`) {
+      return errorResponse('UNAUTHORIZED', 'Valid reconciliation cron token required.', 401);
+    }
+    const result = await reconcileSubscriptionsWithCashfree({
+      ctx,
+      triggeredBy: 'cron_daily_reconciliation'
+    });
+    return jsonResponse({ success: true, ...result });
+  }
+
   // POST /api/subscriptions/cancel
   if (url.pathname === '/api/subscriptions/cancel' && request.method === 'POST') {
     const authErr = await requireAuthenticated(ctx);
@@ -943,6 +1263,38 @@ export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | n
     const subId = (parsed.data.subscriptionId || parsed.data.id || '').trim();
     if (!subId) {
       return errorResponse('SUBSCRIPTION_ID_REQUIRED', 'Subscription ID is required.', 400);
+    }
+
+    const adminHeader = await getFirebaseAdminAuthHeader({
+      clientEmail: env.FIREBASE_CLIENT_EMAIL,
+      privateKey: env.FIREBASE_PRIVATE_KEY
+    }).catch(() => null);
+    const existingSub = await getFirestoreDoc({
+      projectId: ctx.projectId,
+      apiKey: ctx.apiKey,
+      collectionPath: 'subscriptions',
+      docId: subId,
+      authHeader: adminHeader || ctx.authHeader
+    }).catch(() => null);
+
+    if (existingSub && existingSub.paymentSource === 'cashfree_autopay') {
+      const cancelRes = await cancelAutopaySubscription({
+        ctx,
+        subscriptionId: subId,
+        actorUid: ctx.authUser!.uid,
+        isAdmin: ctx.authUser!.role === 'SUPER_ADMIN',
+        reason: parsed.data.reason
+      });
+      if (!cancelRes.ok) {
+        return errorResponse('CANCEL_FAILED', cancelRes.message, cancelRes.status);
+      }
+      return jsonResponse({
+        success: true,
+        subscriptionId: subId,
+        status: 'CANCELLED',
+        message: cancelRes.message,
+        subscription: cancelRes.subscription
+      });
     }
 
     return jsonResponse({
@@ -1023,17 +1375,23 @@ export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | n
     });
   }
 
-  // POST /api/webhooks/cashfree — STRICT HMAC-SHA256 VERIFICATION + ATOMIC ACTIVATION
+  // POST /api/webhooks/cashfree — STRICT HMAC-SHA256 VERIFICATION + ATOMIC ACTIVATION (Subscriptions + Legacy One-Time)
   if (url.pathname === '/api/webhooks/cashfree' && request.method === 'POST') {
     const rawBody = await request.text();
+    const activeSecret =
+      env.CASHFREE_ENV === 'sandbox' && env.CASHFREE_SANDBOX_SECRET_KEY
+        ? env.CASHFREE_SANDBOX_SECRET_KEY
+        : env.CASHFREE_SECRET_KEY;
+
     const sigCheck = await verifyCashfreeWebhookSignature({
-      secretKey: env.CASHFREE_SECRET_KEY,
+      secretKey: activeSecret,
       timestamp: request.headers.get('x-webhook-timestamp'),
       signature: request.headers.get('x-webhook-signature'),
       rawBody
     });
 
     if (!sigCheck.ok) {
+      console.warn('[webhook] Rejected Cashfree webhook with invalid HMAC signature');
       return errorResponse('INVALID_WEBHOOK_SIGNATURE', sigCheck.error || 'Invalid Cashfree webhook signature.', 401);
     }
 
@@ -1042,6 +1400,82 @@ export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | n
       payload = rawBody ? (JSON.parse(rawBody) as CashfreeWebhookPayload) : {};
     } catch {
       return errorResponse('INVALID_WEBHOOK_JSON', 'Webhook body is not valid JSON.', 400);
+    }
+
+    const eventType = String(payload.type || payload.cf_event || payload.event || '').toUpperCase();
+    const isSubscriptionEvent =
+      eventType.startsWith('SUBSCRIPTION_') || Boolean(payload.data?.subscription_details);
+
+    if (isSubscriptionEvent) {
+      const subDetails = (payload.data?.subscription_details || {}) as Record<string, unknown>;
+      const authDetails = (payload.data?.authorization_details || {}) as Record<string, unknown>;
+      const payDetails = (payload.data?.payment_details || payload.data?.payment || {}) as Record<string, unknown>;
+      const subscriptionId = String(
+        subDetails.subscription_id || payload.data?.subscription_id || payload.subscription_id || ''
+      ).trim();
+
+      if (!subscriptionId) {
+        return jsonResponse({ status: 'OK', verified: true, activated: false });
+      }
+
+      try {
+        const adminAuthHeader = await getFirebaseAdminAuthHeader({
+          clientEmail: env.FIREBASE_CLIENT_EMAIL,
+          privateKey: env.FIREBASE_PRIVATE_KEY
+        });
+        if (!adminAuthHeader) {
+          return errorResponse('ADMIN_UNAVAILABLE', 'Webhook persistence unavailable.', 503);
+        }
+
+        const cfPaymentId = String(
+          payDetails.cf_payment_id || authDetails.cf_payment_id || payDetails.payment_id || ''
+        ).trim();
+        const rawSubStatus = String(
+          subDetails.subscription_status || payload.data?.subscription_status || ''
+        ).trim();
+        const authStatus = String(authDetails.authorization_status || '').trim();
+        const eventTime = String(payload.event_time || '');
+        const uniqueEventKey = `${eventType}_${subscriptionId}_${cfPaymentId || rawSubStatus || authStatus || eventTime}`;
+
+        const procRes = await processVerifiedSubscriptionEvent({
+          ctx,
+          adminAuthHeader,
+          eventKey: uniqueEventKey,
+          input: {
+            eventType,
+            eventTime: eventTime || undefined,
+            subscriptionId,
+            cfSubscriptionId: subDetails.cf_subscription_id ? String(subDetails.cf_subscription_id) : undefined,
+            rawSubscriptionStatus: rawSubStatus || undefined,
+            authorizationStatus: authStatus || undefined,
+            cfPaymentId: cfPaymentId || undefined,
+            paymentAmount: Number(payDetails.payment_amount || authDetails.authorization_amount || 0) || undefined,
+            paymentCurrency: String(payDetails.payment_currency || 'INR'),
+            paymentMethod: String(authDetails.payment_method || payDetails.payment_method || ''),
+            failureReason: String(payDetails.failure_reason || payDetails.payment_message || '')
+          }
+        });
+
+        if (!procRes.ok && procRes.error !== 'SUBSCRIPTION_NOT_FOUND') {
+          return errorResponse('WEBHOOK_PROCESSING_ERROR', procRes.error || 'Failed to process event.', 503);
+        }
+
+        return jsonResponse({
+          status: 'OK',
+          verified: true,
+          alreadyProcessed: procRes.alreadyProcessed,
+          subscriptionStatus: procRes.subscriptionStatus,
+          accessStatus: procRes.accessStatus,
+          invoiceNumber: procRes.invoiceNumber,
+          hardwareOrderId: procRes.hardwareOrderId
+        });
+      } catch (subWhErr: unknown) {
+        return errorResponse(
+          'WEBHOOK_PERSISTENCE_FAILED',
+          subWhErr instanceof Error ? subWhErr.message : 'Unable to persist subscription webhook.',
+          503
+        );
+      }
     }
 
     const orderId = (payload.data?.order?.order_id || '').trim();

@@ -128,3 +128,45 @@ Release 2: standee store and orders; sales CRM; employees; advanced analytics.
 
 ## 18. Part C — Phase Reporting Standard
 - After every phase, report in simple Marathi: what changed, exact commands run with real output, what is NOT tested, owner action items, and rollback steps, then stop and wait for approval.
+
+---
+
+## PART D — SUBSCRIPTION, AUTOPAY, HARDWARE & BILLING SPEC
+
+### 19. Part D §0 — Precedence & Grandfathering
+- Replaces the earlier Section 0 / Section 15 *"one-time only, no auto-renew"* model for **all NEW customers**.
+- **Existing one-time customers** retain their paid validity uninterrupted until their `validUntil` expires (never cut short). After expiry they may subscribe to a recurring AutoPay plan (or renew via manual Super Admin entry).
+- Synchronize policy copy & UX across Section 6, `TermsPage`, `SubscriptionTermsPage`, `RefundPolicyPage`, `PrivacyPolicyPage`, `PricingPage`, `BillingPage`, `SalesCrmPage` (`expiring subscriptions`), and invoice templates.
+
+### 20. Part D §1 — Versioned Recurring Plans
+- Stored in Firestore (`subscription_plans` + `subscription_plan_versions`), never hardcoded on the client; server validates `planId`, version, price, and interval on every call.
+- Default seeded plans (GST-inclusive by default, configurable):
+  1. **Monthly:** ₹299 / every 1 month (`1 MONTH`), AutoPay ON, dynamic QR + NFC included; **Hardware eligibility:** ships after the **2nd successful recurring debit**.
+  2. **Six Months:** ₹1,699 / every 6 months (`6 MONTH`), AutoPay ON, dynamic QR + NFC included; **Hardware eligibility:** ships after verified activation.
+  3. **Annual:** ₹2,999 / every 12 months (`1 YEAR` / `12 MONTH`), AutoPay ON, dynamic QR + NFC included; **Hardware eligibility:** ships after verified activation.
+- **Versioning:** Any change to price, interval, or benefits creates a NEW version + a NEW Cashfree plan (`plan_id`). Existing subscribers remain bound to their subscribed version/Cashfree plan unless explicitly approved by the customer.
+- Super Admin controls: create, edit (as new version), hide, feature, archive, set `maxCycles`, toggle `qrIncluded` / `nfcIncluded`, and configure `hardwareEligibilityRule`.
+
+### 21. Part D §3–4 — Separated State Model, State Machine & Subscribe Flow
+- **Distinct Server Fields:** `paymentStatus`, `mandateStatus`, `subscriptionStatus`, `accessStatus`, `paidThroughDate`, `paymentSource` (`"cashfree_autopay"` | `"manual"`).
+- **Subscription State Machine:** Legal server-enforced transitions across `PENDING`, `AUTHORIZATION_PENDING`, `ACTIVE`, `PAYMENT_FAILED`, `PAST_DUE`, `CANCEL_REQUESTED`, `CANCELLED`, `EXPIRED`, `SUSPENDED`. Illegal transitions are rejected and logged.
+- **Access Computation:** Computed strictly from verified `paidThroughDate`, active grace period (default 7 days), and suspension flag. Failed debits never grant open-ended access; cancellation halts future debits while preserving access through `paidThroughDate`.
+- **Manual Onboarding Integration:** Super Admin manual payments (`paymentSource: "manual"`, no mandate) share the same `customer_entitlements` and sequential GST invoice pipeline, while remaining segregated in financial reports.
+- **Subscribe Flow:** Pricing -> Subscribe -> Auth -> Business Onboarding -> Explicit AutoPay Consent capture (`amount`, frequency, 1st/next debit date, cancellation/refund summary, timestamp, terms version) -> Server Cashfree Subscription creation (idempotent per user/plan/attempt) -> Mandate checkout -> Signed webhook + S2S status verification -> Dashboard. Never activate from browser return URL alone.
+
+### 22. Part D §5–6 — Webhooks, Reconciliation & Failed-Payment Dunning
+- Verify `x-webhook-signature` on **raw** HTTP body using HMAC-SHA256 + `CASHFREE_SECRET_KEY`; reject invalid signatures with `401` and sanitized logs.
+- Persist every event first in `paymentEvents` using a create-only unique key; duplicate deliveries acknowledge `200` cleanly; handle late/out-of-order events safely.
+- Scheduled daily reconciliation + on-demand Super Admin reconciliation compare non-final subscriptions and recent payments with Cashfree S2S APIs and log corrections + alerts.
+- **Dunning:** Configurable grace period (default 7 days) & retry policy (leverage Cashfree automatic UPI AutoPay retries; documented retry API only where supported). Send customer alerts for payment failure, retry scheduled, grace ending, and limited access. After grace ends, `accessStatus` becomes limited and QR follows Section 5 (`direct Google review link` while printed code stays permanently valid).
+
+### 23. Part D §7–10 — Super Admin, Customer My Subscription, Invoices & Hardware
+- **Super Admin (`/super-admin/subscriptions`, MFA + server role):** Live metrics (subscribers, active, pending mandates, failed, cancelled, expired, MRR, ARR, upcoming renewals, failure rate), search/filter/detail timeline, audited & confirmed actions (cancel, request customer-approved plan change, retry eligible debit, suspend/restore, manual extend, add note), billing settings (env, grace, retry, templates — zero secrets).
+- **Customer (`My Subscription`):** Current plan, statuses, mandate details, payment history, sequential GST invoices (and credit notes on reversals/refunds, immutable once issued), hardware order tracking (`Pending` -> `Processing` -> `Dispatched` -> `Delivered` + courier/tracking), cancel AutoPay (confirmed with Cashfree), and customer-approved upgrade/downgrade flow.
+- **Hardware Fulfillment:** Maximum ONE hardware order per subscription enforced via create-only unique key once plan eligibility is met (`activation` for 6m/12m, `2nd paid recurring debit` for Monthly). Validates shipping address + phone; QR code never changes.
+
+### 24. Part D §11–16 — Data, Security, Fault Isolation, Notifications & Testing
+- Firestore collections with `ownerId` + `businessId` and server-only writes on entitlements, payment/mandate statuses, `paymentEvents`, `hardware_orders`, `billing_settings`, `consent_records`, and `admin_audit_logs`; verified via cross-tenant Firestore rules tests.
+- Complete fault isolation from QR scan + review uniqueness modules (proven by dependency-off tests).
+- Deduplicated transactional notifications (Email, and SMS/WhatsApp only if configured) covering full subscription + hardware lifecycle (including 24h bank PDN disclosure).
+- Rollout strictly phased (`D0` Audit & Cashfree verification -> `D1` Data/State/Rules -> `D2` Cashfree & Webhooks -> `D3` Customer Subscribe & My Subscription -> `D4` Super Admin -> `D5` Invoices/Hardware/Notifications -> `D6` Dunning/Reconciliation/E2E) with written owner approval between every phase and before production deploy.

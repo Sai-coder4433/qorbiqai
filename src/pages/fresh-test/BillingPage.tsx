@@ -1,168 +1,96 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
-  CreditCard,
-  Check,
-  ShieldCheck,
-  RefreshCw,
   AlertCircle,
-  Receipt,
-  Clock,
   ArrowRight,
-  Printer,
+  Check,
+  CreditCard,
   Download,
+  ExternalLink,
+  HelpCircle,
   Lock,
-  Sparkles,
-  Calendar,
+  Package,
+  Printer,
+  Receipt,
+  RefreshCw,
+  ShieldAlert,
+  Truck,
   X
 } from 'lucide-react';
 import { useAuth } from '../../lib/auth-context.tsx';
 import { useBusiness } from '../../lib/business-context.tsx';
-import { freshTestApi, SubscriptionData, QorbiqPlanItem } from '../../lib/fresh-test-api.ts';
-import { openCashfreeCheckout } from '../../lib/cashfree.ts';
+import { RecurringPlanItem, freshTestApi } from '../../lib/fresh-test-api.ts';
 import { buildInvoicePdfData, downloadInvoicePdf, openInvoicePdfForPrint } from '../../lib/invoice-pdf.ts';
 
-// Official Plans Configuration
-const OFFICIAL_RENEWAL_PLANS: Record<'qorbiq_6_months' | 'qorbiq_12_months', QorbiqPlanItem> = {
-  qorbiq_6_months: {
-    id: 'qorbiq_6_months',
-    name: 'Qorbiq AI – 6 Months',
-    price: 1800,
-    currency: 'INR',
-    durationDays: 180,
-    billingType: 'One-Time Payment',
-    autoRenew: false,
-    renewal: 'Manual',
-    description: '180 days direct access to Qorbiq AI with zero recurring debits or hidden mandates.',
-    tagline: 'Flexible 6-Month AI review automation.',
-    features: [
-      '180 Days Full Access',
-      'One-Time Payment — No Mandates',
-      'Manual Renewal Only',
-      'Unlimited AI review generation',
-      'Permanent Dynamic QR with server redirect'
-    ]
-  },
-  qorbiq_12_months: {
-    id: 'qorbiq_12_months',
-    name: 'Qorbiq AI – 12 Months',
-    price: 2999,
-    currency: 'INR',
-    durationDays: 365,
-    billingType: 'One-Time Payment',
-    autoRenew: false,
-    renewal: 'Manual',
-    description: '365 days full access to Qorbiq AI with maximum annual savings and zero recurring debit.',
-    tagline: 'Best Value: 1 Full Year access with ₹601 savings.',
-    discount: 16.7,
-    features: [
-      '365 Days (1 Full Year) Access',
-      'One-Time Payment — No Mandates',
-      'Manual Renewal Only',
-      'Save ₹601 vs two 6-month cycles',
-      'Unlimited AI review generation',
-      'Permanent Dynamic QR with server redirect'
-    ]
-  }
-};
+interface MySubData {
+  subscriptions: Array<Record<string, unknown>>;
+  payments: Array<Record<string, unknown>>;
+  invoices: Array<Record<string, unknown>>;
+  creditNotes: Array<Record<string, unknown>>;
+  hardwareOrders: Array<Record<string, unknown>>;
+  recurringPlans: RecurringPlanItem[];
+  support: { email: string; phone: string; gracePeriodDays: number };
+}
+
+function formatDate(raw: unknown): string {
+  if (typeof raw !== 'string' || !raw) return '—';
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
 
 export const BillingPage: React.FC = () => {
   const { user } = useAuth();
-  const { refreshBusinesses, activeBusiness } = useBusiness();
+  const { activeBusiness } = useBusiness();
   const [loading, setLoading] = useState(true);
-  const [subscription, setSubscription] = useState<SubscriptionData | null>(null);
-  const [invoices, setInvoices] = useState<any[]>([]);
-  const [livePlans, setLivePlans] = useState<Record<'qorbiq_6_months' | 'qorbiq_12_months', QorbiqPlanItem>>(
-    OFFICIAL_RENEWAL_PLANS
-  );
+  const [data, setData] = useState<MySubData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
-  // Renewal selection and confirmation state (Requirement 8 & 10)
-  const [selectedRenewalPlan, setSelectedRenewalPlan] = useState<'qorbiq_6_months' | 'qorbiq_12_months'>('qorbiq_12_months');
-  const [confirmingPlan, setConfirmingPlan] = useState<QorbiqPlanItem | null>(null);
-  const [checkoutLoading, setCheckoutLoading] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [successNotice, setSuccessNotice] = useState<string | null>(null);
+  // Cancel AutoPay confirm modal
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelling, setCancelling] = useState(false);
+
+  // Upgrade / Downgrade modal
+  const [targetChangePlan, setTargetChangePlan] = useState<RecurringPlanItem | null>(null);
+  const [changingPlan, setChangingPlan] = useState(false);
+
+  // Shipping address form
+  const [recipientName, setRecipientName] = useState('');
+  const [shipPhone, setShipPhone] = useState('');
+  const [addressLine1, setAddressLine1] = useState('');
+  const [city, setCity] = useState('');
+  const [stateName, setStateName] = useState('Maharashtra');
+  const [pincode, setPincode] = useState('');
+  const [savingAddr, setSavingAddr] = useState(false);
 
   useEffect(() => {
-    loadBilling();
+    loadData();
   }, [activeBusiness?.id]);
 
-  const loadBilling = async () => {
+  const loadData = async () => {
     try {
       setLoading(true);
-      setActionError(null);
-      const [subRes, invRes, plansRes] = await Promise.all([
-        freshTestApi.getSubscription(),
-        freshTestApi.getMyInvoices(),
-        freshTestApi.getOfficialPlans().catch(() => null)
-      ]);
-      setSubscription(subRes.subscription);
-      setInvoices(invRes.invoices || []);
-      if (plansRes?.plans && Array.isArray(plansRes.plans)) {
-        setLivePlans((prev) => {
-          const next = { ...prev };
-          for (const p of plansRes.plans) {
-            if (p?.id === 'qorbiq_6_months' || p?.id === 'qorbiq_12_months') {
-              next[p.id] = { ...next[p.id], ...p };
-            }
-          }
-          return next;
-        });
+      setError(null);
+      const res = (await freshTestApi.getMySubscriptionFull()) as MySubData;
+      setData(res);
+      const primarySub = res.subscriptions?.[0];
+      const addr = (primarySub?.shippingAddress || res.hardwareOrders?.[0]?.shippingAddress) as
+        | Record<string, string>
+        | undefined;
+      if (addr) {
+        setRecipientName(addr.recipientName || '');
+        setShipPhone(addr.phone || '');
+        setAddressLine1(addr.addressLine1 || '');
+        setCity(addr.city || '');
+        setStateName(addr.state || 'Maharashtra');
+        setPincode(addr.pincode || '');
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Unable to load billing details.';
-      console.error('Failed to load billing:', msg);
-      setActionError(msg);
+      setError(err instanceof Error ? err.message : 'Unable to load subscription details.');
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleOpenConfirmModal = (planId: 'qorbiq_6_months' | 'qorbiq_12_months') => {
-    setActionError(null);
-    setConfirmingPlan(livePlans[planId]);
-  };
-
-  const handleProceedWithRenewal = async () => {
-    if (!confirmingPlan) return;
-
-    try {
-      setCheckoutLoading(true);
-      setActionError(null);
-
-      // Create server-side payment intent (Requirement 2, 3, 4)
-      const intent = await freshTestApi.createPaymentIntent({
-        planId: confirmingPlan.id,
-        amount: confirmingPlan.price,
-        durationDays: confirmingPlan.durationDays,
-        shopId: activeBusiness?.id,
-        businessId: activeBusiness?.id,
-        gateway: 'CASHFREE',
-        billingModel: 'ONE_TIME',
-        autoRenew: false
-      });
-
-      if (intent.provider === 'CASHFREE' && intent.paymentSessionId) {
-        await openCashfreeCheckout({
-          paymentSessionId: intent.paymentSessionId,
-          mode: intent.environment || 'sandbox'
-        });
-        return;
-      }
-
-      throw new Error('Cashfree payment session could not be established.');
-    } catch (err: any) {
-      if (err?.message === 'PAYMENT_CANCELLED') {
-        setActionError('Renewal checkout was cancelled. No charge was processed.');
-      } else {
-        const rawMsg = err?.message || '';
-        if (rawMsg.toLowerCase().includes('fetch failed') || rawMsg.toLowerCase().includes('enotfound')) {
-          setActionError('Unable to connect to payment server. Please verify backend server is running and internet access is available.');
-        } else {
-          setActionError(rawMsg || 'Renewal checkout could not be initiated.');
-        }
-      }
-    } finally {
-      setCheckoutLoading(false);
     }
   };
 
@@ -170,362 +98,498 @@ export const BillingPage: React.FC = () => {
     return (
       <div className="py-20 text-center space-y-3 font-sans">
         <RefreshCw className="w-8 h-8 animate-spin text-blue-600 mx-auto" />
-        <p className="text-sm text-slate-500">Loading plan and billing entitlement...</p>
+        <p className="text-sm text-slate-600">Loading subscription, mandate, invoices, and hardware tracking...</p>
       </div>
     );
   }
 
-  const plan6 = livePlans.qorbiq_6_months;
-  const plan12 = livePlans.qorbiq_12_months;
-  const yearlySavings = Math.max(0, plan6.price * 2 - plan12.price);
+  if (error) {
+    return (
+      <div className="max-w-xl mx-auto my-12 p-6 rounded-2xl bg-rose-50 border border-rose-200 text-center space-y-3">
+        <AlertCircle className="w-8 h-8 text-rose-600 mx-auto" />
+        <p className="text-sm font-bold text-rose-900">{error}</p>
+        <button
+          type="button"
+          onClick={loadData}
+          className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
 
-  const rawExpiry =
-    subscription?.currentPeriodEnd ||
-    (subscription as any)?.expiryDate ||
-    (subscription as any)?.endDate ||
-    (subscription as any)?.validUntil;
-  const parsedExpiry = rawExpiry ? new Date(rawExpiry) : null;
-  const expiryDate = parsedExpiry && !Number.isNaN(parsedExpiry.getTime()) ? parsedExpiry : null;
+  const sub =
+    data?.subscriptions.find((s) => activeBusiness?.id && (s.businessId === activeBusiness.id || s.shopId === activeBusiness.id)) ||
+    data?.subscriptions[0] ||
+    null;
 
-  // Calculate status and entitlement
-  const isExpired = subscription
-    ? subscription.status === 'EXPIRED' ||
-      subscription.status === 'expired' ||
-      (expiryDate ? expiryDate.getTime() <= Date.now() : false)
-    : false;
+  const subId = sub ? String(sub.id || sub.subscriptionId || '') : '';
+  const paymentSource = sub
+    ? String(sub.paymentSource || (String(sub.billingType || '').toLowerCase().includes('manual') ? 'manual' : 'legacy_one_time'))
+    : 'none';
+  const subscriptionStatus = sub ? String(sub.subscriptionStatus || sub.status || 'PENDING').toUpperCase() : 'NONE';
+  const mandateStatus = sub ? String(sub.mandateStatus || (paymentSource === 'cashfree_autopay' ? 'PENDING' : 'NONE')).toUpperCase() : 'NONE';
+  const paymentStatus = sub ? String(sub.paymentStatus || 'PAID').toUpperCase() : 'UNPAID';
+  const accessStatus = sub ? String(sub.accessStatus || (subscriptionStatus === 'ACTIVE' ? 'ACTIVE' : 'PENDING')).toUpperCase() : 'NONE';
+  const paidThroughDate = sub ? String(sub.paidThroughDate || sub.validUntil || sub.currentPeriodEnd || '') : '';
+  const nextBillingDate = sub?.nextBillingDate ? String(sub.nextBillingDate) : '';
+  const planPrice = Number(sub?.price || sub?.amount || sub?.amountPaid || 0);
 
-  const isActive =
-    subscription &&
-    !isExpired &&
-    (subscription.status === 'ACTIVE' || subscription.status === 'active' || subscription.status === 'trialing');
+  const hardwareOrder =
+    data?.hardwareOrders.find((h) => subId && h.subscriptionId === subId) || data?.hardwareOrders[0] || null;
+  const lastPayment = data?.payments[0] || null;
+  const recurringPlans = data?.recurringPlans || [];
 
-  const rawStartDate = subscription?.currentPeriodStart || subscription?.createdAt;
-  const parsedStart = rawStartDate ? new Date(rawStartDate) : null;
-  const startDate = parsedStart && !Number.isNaN(parsedStart.getTime()) ? parsedStart : null;
+  const handleConfirmCancelAutopay = async () => {
+    if (!subId) return;
+    try {
+      setCancelling(true);
+      setError(null);
+      const res = await freshTestApi.cancelAutopaySubscription(subId, cancelReason || 'Owner requested cancellation');
+      setShowCancelModal(false);
+      setNotice(String(res.message || 'AutoPay cancelled. Your paid access remains active until expiry.'));
+      await loadData();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Unable to cancel AutoPay with Cashfree.');
+    } finally {
+      setCancelling(false);
+    }
+  };
 
-  const daysRemaining = expiryDate
-    ? Math.max(0, Math.ceil((expiryDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24)))
-    : 0;
+  const handleConfirmPlanChange = async () => {
+    if (!subId || !targetChangePlan) return;
+    try {
+      setChangingPlan(true);
+      setError(null);
+      const res = await freshTestApi.changeSubscriptionPlan({
+        subscriptionId: subId,
+        targetPlanId: targetChangePlan.id,
+        customerApproved: true,
+        approvalNote: 'Customer approved plan change in My Subscription'
+      });
+      if (res.requiresNewMandate) {
+        window.location.href = `/app/pricing?planId=${encodeURIComponent(targetChangePlan.id)}&shopId=${encodeURIComponent(
+          String(sub?.businessId || activeBusiness?.id || '')
+        )}`;
+        return;
+      }
+      setTargetChangePlan(null);
+      setNotice(String(res.message || 'Subscription plan updated cleanly.'));
+      await loadData();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Unable to change plan.');
+    } finally {
+      setChangingPlan(false);
+    }
+  };
 
-  const currentPlanName =
-    subscription?.planName || (subscription?.billingInterval === 'yearly' ? plan12.name : plan6.name);
-  const currentDurationDays =
-    subscription?.durationDays || (subscription?.billingInterval === 'yearly' ? plan12.durationDays : plan6.durationDays);
-  const currentPrice =
-    subscription?.price ||
-    subscription?.amount ||
-    (subscription?.billingInterval === 'yearly' ? plan12.price : plan6.price);
+  const handleSaveShipping = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!subId) return;
+    try {
+      setSavingAddr(true);
+      setError(null);
+      await freshTestApi.saveHardwareShippingAddress(subId, {
+        recipientName: recipientName.trim(),
+        phone: shipPhone.trim(),
+        addressLine1: addressLine1.trim(),
+        city: city.trim(),
+        state: stateName.trim(),
+        pincode: pincode.trim()
+      });
+      setNotice('Hardware shipping address saved.');
+      await loadData();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Could not validate or save shipping address.');
+    } finally {
+      setSavingAddr(false);
+    }
+  };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-8 pb-12 font-sans">
-      {/* Page Title */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-200">
+    <div className="max-w-5xl mx-auto space-y-8 pb-12 font-sans">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight flex items-center gap-2">
             <CreditCard className="w-7 h-7 text-blue-600" />
-            <span>Billing & Access Entitlement</span>
+            <span>My Subscription &amp; Billing</span>
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-1">
-            View your active Qorbiq AI plan, access expiry date, verified invoices, and manual renewals.
+            View separated subscription, mandate, payment, and access statuses, GST invoices, and NFC + QR hardware shipping.
           </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Link
+            to="/pricing"
+            className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5"
+          >
+            <span>Compare Plans</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
         </div>
       </div>
 
-      {successNotice && (
-        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2.5">
+      {notice && (
+        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center gap-2">
           <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>{successNotice}</span>
+          <span>{notice}</span>
         </div>
       )}
 
-      {actionError && (
-        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2.5">
-          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-          <span>{actionError}</span>
-        </div>
-      )}
-
-      {/* Main Plan Status Card */}
-      {subscription ? (
-        <section className="bg-white rounded-3xl p-6 sm:p-8 border-2 border-blue-600 shadow-xl space-y-6 relative overflow-hidden">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-100">
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                {/* Status Badge */}
-                {isActive && (
-                  <span className="text-[10px] font-bold uppercase px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    <span>Active Access ({daysRemaining} Days Left)</span>
-                  </span>
-                )}
-                {isExpired && (
-                  <span className="text-[10px] font-bold uppercase px-3 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 flex items-center gap-1.5">
-                    <Clock className="w-3 h-3 text-rose-600" />
-                    <span>Access Expired · Manual Renewal Required</span>
-                  </span>
-                )}
-
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-                  One-Time Payment
+      {/* Separated State Matrix Card (Part D §3 & §8) */}
+      {sub ? (
+        <section className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-slate-100">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] font-bold uppercase px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                  Subscription: {subscriptionStatus}
                 </span>
-
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-                  Auto Renewal: Disabled
+                <span className="text-[10px] font-bold uppercase px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                  Mandate: {mandateStatus}
                 </span>
-
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-100">
-                  Renewal: Manual
+                <span className="text-[10px] font-bold uppercase px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 border border-slate-200">
+                  Payment: {paymentStatus}
+                </span>
+                <span
+                  className={`text-[10px] font-bold uppercase px-2.5 py-1 rounded-full border ${
+                    accessStatus === 'ACTIVE'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : accessStatus === 'GRACE'
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : 'bg-rose-50 text-rose-700 border-rose-200'
+                  }`}
+                >
+                  Access: {accessStatus}
                 </span>
               </div>
 
-              <h2 className="text-2xl font-black text-slate-900 mt-3">{currentPlanName}</h2>
-              <p className="text-xs text-slate-500 mt-1 max-w-md">
-                Full access to AI review generation, permanent dynamic QR codes, NFC support, and CRM portal.
+              <h2 className="text-2xl font-black text-slate-900">
+                {String(sub.planName || 'Qorbiq AI Plan')}
+              </h2>
+              <p className="text-xs text-slate-500 font-mono">
+                ID: {subId} · Source: {paymentSource}
+                {sub.planVersion ? ` · Version v${sub.planVersion}` : ''}
               </p>
             </div>
 
             <div className="text-left sm:text-right">
               <div className="text-3xl font-black text-slate-900">
-                ₹{currentPrice.toLocaleString()}{' '}
-                <span className="text-xs text-slate-500 font-normal">INR ({currentDurationDays} Days)</span>
+                {planPrice > 0 ? `₹${planPrice.toLocaleString('en-IN')}` : '—'}
               </div>
-              <span className="text-[11px] text-slate-500 block mt-1">
-                {isExpired && expiryDate
-                  ? `Expired on ${expiryDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`
-                  : expiryDate
-                    ? `Access valid until ${expiryDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`
-                    : 'Active access · No expiry date recorded'}
+              <span className="text-xs text-slate-500 block">
+                {paymentSource === 'cashfree_autopay'
+                  ? `Every ${sub.intervalCount || 1} ${String(sub.intervalUnit || 'month').toLowerCase()}`
+                  : paymentSource === 'manual'
+                    ? 'Manual Validity Plan'
+                    : 'Grandfathered Legacy One-Time'}
               </span>
             </div>
           </div>
 
-          {/* Entitlement Details Matrix */}
-          <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs">
             <div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">Plan Name</span>
-              <span className="font-semibold text-slate-900">{currentPlanName}</span>
+              <span className="text-[10px] uppercase font-bold text-slate-500 block">Paid Through</span>
+              <span className="font-bold text-slate-900">{formatDate(paidThroughDate)}</span>
             </div>
             <div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">Access Duration</span>
-              <span className="font-semibold text-slate-900">{currentDurationDays} Days</span>
-            </div>
-            <div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">Start Date</span>
-              <span className="font-semibold text-slate-900">
-                {startDate ? startDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}
+              <span className="text-[10px] uppercase font-bold text-slate-500 block">Next Auto-Debit</span>
+              <span className="font-bold text-slate-900">
+                {paymentSource === 'cashfree_autopay' && subscriptionStatus === 'ACTIVE'
+                  ? formatDate(nextBillingDate || paidThroughDate)
+                  : 'Not scheduled'}
               </span>
             </div>
             <div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">Expiry Date</span>
-              <span className={`font-semibold ${isExpired ? 'text-rose-600' : 'text-slate-900'}`}>
-                {expiryDate ? expiryDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}
+              <span className="text-[10px] uppercase font-bold text-slate-500 block">Last Payment</span>
+              <span className="font-bold text-slate-900">
+                {lastPayment
+                  ? `₹${Number(lastPayment.amount || 0).toLocaleString('en-IN')} (${String(lastPayment.paymentStatus || lastPayment.status || '')})`
+                  : '—'}
               </span>
+            </div>
+            <div>
+              <span className="text-[10px] uppercase font-bold text-slate-500 block">AutoPay Debits</span>
+              <span className="font-bold text-slate-900">{Number(sub.successfulDebitsCount || 0)} completed</span>
             </div>
           </div>
 
-          {/* Expired Warning Banner if applicable */}
-          {isExpired && (
-            <div className="p-4 bg-rose-50 rounded-2xl border border-rose-200 flex items-start gap-3 text-xs text-rose-800">
-              <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+          {paymentSource === 'legacy_one_time' && (
+            <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900">
+              <strong>Legacy Plan Protected:</strong> Your existing one-time validity remains uninterrupted through{' '}
+              <strong>{formatDate(paidThroughDate)}</strong>. You may subscribe to an AutoPay plan anytime after expiry.
+            </div>
+          )}
+
+          {(accessStatus === 'GRACE' || accessStatus === 'LIMITED') && (
+            <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-3 text-xs text-amber-900">
+              <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
               <div>
-                <strong className="block font-bold">Your access period has finished.</strong>
-                <p className="mt-0.5 text-rose-700">
-                  Because auto-renewal is disabled, no recurring debit was attempted. Please select a plan below to renew your access manually.
-                </p>
+                <strong>
+                  {accessStatus === 'GRACE'
+                    ? 'Payment Failed — Grace Period Active:'
+                    : 'Access Limited After Grace Period:'}
+                </strong>{' '}
+                Your printed QR stand continues working cleanly (redirecting customers directly to your Google Review link). Renew or subscribe below to restore AI Review Drafts.
               </div>
             </div>
           )}
+
+          {/* Customer Self-Service Actions */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {paymentSource === 'cashfree_autopay' &&
+                subscriptionStatus !== 'CANCELLED' &&
+                subscriptionStatus !== 'EXPIRED' && (
+                  <button
+                    type="button"
+                    onClick={() => setShowCancelModal(true)}
+                    className="px-4 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold cursor-pointer"
+                  >
+                    Cancel AutoPay
+                  </button>
+                )}
+
+              <Link
+                to="/subscription-terms"
+                className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1"
+              >
+                <span>Subscription Policy</span>
+                <ExternalLink className="w-3 h-3" />
+              </Link>
+              <Link
+                to="/app/support"
+                className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1"
+              >
+                <HelpCircle className="w-3.5 h-3.5" />
+                <span>Support ({data?.support.email || 'chakankarsai@gmail.com'})</span>
+              </Link>
+            </div>
+
+            {(subscriptionStatus === 'CANCELLED' || subscriptionStatus === 'EXPIRED' || paymentSource === 'legacy_one_time') && (
+              <Link
+                to={`/app/pricing?shopId=${encodeURIComponent(String(sub.businessId || activeBusiness?.id || ''))}`}
+                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold"
+              >
+                Start Recurring AutoPay Plan
+              </Link>
+            )}
+          </div>
         </section>
       ) : (
-        /* No Active Subscription */
-        <section className="bg-white rounded-3xl p-8 border border-slate-200 shadow-xs text-center space-y-4">
-          <div className="w-12 h-12 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 mx-auto">
-            <CreditCard className="w-6 h-6" />
-          </div>
-          <div className="space-y-1">
-            <h2 className="text-xl font-bold text-slate-900">No Active Plan Found</h2>
-            <p className="text-xs text-slate-500 max-w-md mx-auto">
-              Select one of our two official one-time payment plans below to activate your business workspace and dynamic QR stand.
-            </p>
+        <section className="bg-white rounded-3xl p-8 border border-slate-200 text-center space-y-4">
+          <CreditCard className="w-10 h-10 text-blue-600 mx-auto" />
+          <h2 className="text-xl font-black text-slate-900">No Active Subscription Yet</h2>
+          <p className="text-xs text-slate-600 max-w-md mx-auto">
+            Subscribe to Monthly (₹299/mo), 6 Months (₹1,699/6m), or Annual (₹2,999/yr) AutoPay to activate your AI review workspace &amp; NFC QR stand.
+          </p>
+          <Link
+            to="/app/pricing"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold"
+          >
+            <span>View Plans</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        </section>
+      )}
+
+      {/* Upgrade / Downgrade Section */}
+      {sub && paymentSource === 'cashfree_autopay' && subscriptionStatus === 'ACTIVE' && recurringPlans.length > 0 && (
+        <section className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 space-y-4">
+          <h3 className="text-base font-black text-slate-900">Upgrade or Switch Plan</h3>
+          <p className="text-xs text-slate-500">
+            Switching plans always requires your explicit approval. Upgrades above your current mandate limit authorize a fresh Cashfree mandate cleanly.
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {recurringPlans.map((p) => {
+              const isCurrent = p.id === sub.planId && p.currentVersion === Number(sub.planVersion || 1);
+              return (
+                <div key={p.id} className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 flex flex-col justify-between gap-3 text-xs">
+                  <div>
+                    <div className="font-bold text-slate-900">{p.name}</div>
+                    <div className="text-lg font-black text-blue-700 mt-1">₹{p.price.toLocaleString('en-IN')}</div>
+                    <div className="text-[11px] text-slate-500">
+                      Every {p.intervalCount} {p.intervalUnit.toLowerCase()} · v{p.currentVersion}
+                    </div>
+                  </div>
+                  {isCurrent ? (
+                    <span className="px-3 py-1.5 rounded-lg bg-emerald-100 text-emerald-800 font-bold text-center">
+                      Current Plan Version
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setTargetChangePlan(p)}
+                      className="px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer"
+                    >
+                      Switch to {p.code}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </section>
       )}
 
-      {/* ============================================================= */}
-      {/* REQUIREMENT 10: MANUAL PLAN RENEWAL SECTION */}
-      {/* ============================================================= */}
-      <section className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-xs space-y-6">
-        <div>
-          <div className="inline-flex items-center gap-1.5 text-blue-600 font-bold text-xs uppercase tracking-wider mb-1">
-            <Calendar className="w-4 h-4" />
-            <span>Manual Plan Renewal</span>
+      {/* Hardware Order Tracking & Shipping Address */}
+      {sub && (
+        <section className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
+                <Truck className="w-5 h-5 text-blue-600" />
+                <span>QR + NFC Stand Hardware Fulfillment</span>
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Monthly plans ship after 2nd successful AutoPay debit; 6-Month &amp; Annual plans ship after activation (1 stand per subscription).
+              </p>
+            </div>
+            {hardwareOrder && (
+              <span className="px-3 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-extrabold uppercase self-start">
+                Status: {String(hardwareOrder.status || 'PENDING')}
+              </span>
+            )}
           </div>
-          <h2 className="text-xl sm:text-2xl font-black text-slate-900">
-            {isExpired ? 'Renew Your Access' : 'Renew or Extend Access'}
-          </h2>
-          <p className="text-xs text-slate-500 mt-1 max-w-2xl leading-relaxed">
-            Choose either plan to renew your business access. Both options are strictly One-Time Payments with zero recurring bank debits.
-          </p>
-        </div>
 
-        {/* The Two Renewal Choices */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Plan 1: 6 Months */}
-          <div
-            onClick={() => setSelectedRenewalPlan('qorbiq_6_months')}
-            className={`p-5 rounded-2xl border-2 transition-all cursor-pointer space-y-4 ${
-              selectedRenewalPlan === 'qorbiq_6_months'
-                ? 'border-blue-600 bg-blue-50/40 shadow-sm ring-1 ring-blue-600/20'
-                : 'border-slate-200 hover:border-slate-300 bg-white'
-            }`}
-          >
-            <div className="flex items-start justify-between">
+          {hardwareOrder ? (
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 bg-blue-100/70 px-2 py-0.5 rounded-full">
-                  Half-Yearly
-                </span>
-                <h3 className="text-lg font-black text-slate-900 mt-1">{plan6.name}</h3>
-                <p className="text-xs text-slate-500">{plan6.durationDays} Days Access · Manual Renewal</p>
+                <span className="text-[10px] uppercase font-bold text-slate-500 block">Order ID</span>
+                <span className="font-mono font-bold text-slate-900">{String(hardwareOrder.id)}</span>
               </div>
-              <div className="text-right">
-                <span className="text-2xl font-black text-slate-900">₹{plan6.price.toLocaleString('en-IN')}</span>
-                <span className="text-[10px] text-slate-500 block font-semibold">INR (One-Time)</span>
+              <div>
+                <span className="text-[10px] uppercase font-bold text-slate-500 block">Fulfillment</span>
+                <span className="font-bold text-slate-900">{String(hardwareOrder.status || 'PENDING')}</span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase font-bold text-slate-500 block">Courier</span>
+                <span className="font-bold text-slate-900">{String(hardwareOrder.courierName || 'Assigning')}</span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase font-bold text-slate-500 block">Tracking ID</span>
+                <span className="font-mono font-bold text-slate-900">{String(hardwareOrder.trackingId || 'Pending')}</span>
               </div>
             </div>
+          ) : (
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center gap-2">
+              <Package className="w-4 h-4 text-slate-500" />
+              <span>
+                Hardware stand order is generated automatically once eligibility is met (debits completed: {Number(sub.successfulDebitsCount || 0)}).
+              </span>
+            </div>
+          )}
 
-            <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between text-xs">
-              <span className="text-slate-600">Auto Renewal: <strong className="text-rose-600">Disabled</strong></span>
+          <form onSubmit={handleSaveShipping} className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-2 border-t border-slate-100">
+            <input
+              type="text"
+              required
+              placeholder="Recipient Name *"
+              value={recipientName}
+              onChange={(e) => setRecipientName(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-slate-200"
+            />
+            <input
+              type="tel"
+              required
+              placeholder="10-digit Delivery Phone *"
+              value={shipPhone}
+              onChange={(e) => setShipPhone(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-slate-200"
+            />
+            <input
+              type="text"
+              required
+              placeholder="6-digit PIN Code *"
+              value={pincode}
+              onChange={(e) => setPincode(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-slate-200"
+            />
+            <input
+              type="text"
+              required
+              placeholder="Shop / Street Address *"
+              value={addressLine1}
+              onChange={(e) => setAddressLine1(e.target.value)}
+              className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200"
+            />
+            <div className="flex gap-2">
+              <input
+                type="text"
+                required
+                placeholder="City *"
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200"
+              />
               <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleOpenConfirmModal('qorbiq_6_months');
-                }}
-                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition-all cursor-pointer shadow-xs"
+                type="submit"
+                disabled={savingAddr}
+                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold shrink-0 cursor-pointer disabled:opacity-50"
               >
-                Renew 6 Months (₹{plan6.price.toLocaleString('en-IN')})
+                {savingAddr ? 'Saving...' : 'Save Address'}
               </button>
             </div>
-          </div>
+          </form>
+        </section>
+      )}
 
-          {/* Plan 2: 12 Months */}
-          <div
-            onClick={() => setSelectedRenewalPlan('qorbiq_12_months')}
-            className={`p-5 rounded-2xl border-2 transition-all cursor-pointer space-y-4 relative ${
-              selectedRenewalPlan === 'qorbiq_12_months'
-                ? 'border-blue-600 bg-blue-50/40 shadow-sm ring-1 ring-blue-600/20'
-                : 'border-slate-200 hover:border-slate-300 bg-white'
-            }`}
-          >
-            <div className="flex items-start justify-between">
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 bg-blue-100/70 px-2 py-0.5 rounded-full">
-                    Yearly
-                  </span>
-                  {yearlySavings > 0 && (
-                    <span className="text-[10px] font-black uppercase text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
-                      Save ₹{yearlySavings.toLocaleString('en-IN')}
-                    </span>
-                  )}
-                </div>
-                <h3 className="text-lg font-black text-slate-900 mt-1">{plan12.name}</h3>
-                <p className="text-xs text-slate-500">{plan12.durationDays} Days Access · Manual Renewal</p>
-              </div>
-              <div className="text-right">
-                <span className="text-2xl font-black text-slate-900">₹{plan12.price.toLocaleString('en-IN')}</span>
-                <span className="text-[10px] text-slate-500 block font-semibold">INR (One-Time)</span>
-              </div>
-            </div>
+      {/* Payment History & Sequential GST Invoices */}
+      <section className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 space-y-4">
+        <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+          <Receipt className="w-4 h-4 text-blue-600" />
+          <span>GST Tax Invoices &amp; Payment History</span>
+        </h3>
 
-            <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between text-xs">
-              <span className="text-slate-600">Auto Renewal: <strong className="text-rose-600">Disabled</strong></span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleOpenConfirmModal('qorbiq_12_months');
-                }}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-all cursor-pointer shadow-xs"
-              >
-                Renew 12 Months (₹{plan12.price.toLocaleString('en-IN')})
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ============================================================= */}
-      {/* REQUIREMENT 9: VERIFIED PAYMENT INVOICES TABLE */}
-      {/* ============================================================= */}
-      <section className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-xs space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-            <Receipt className="w-4 h-4 text-blue-600" />
-            <span>Verified Tax Invoices & Receipts</span>
-          </h3>
-          <span className="text-[11px] font-mono text-emerald-600 font-bold bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-100">
-            Cashfree Verified
-          </span>
-        </div>
-
-        {invoices.length === 0 ? (
-          <p className="text-xs text-slate-500 py-6 text-center">
-            No past billing invoices recorded yet. Invoices are generated only after verified successful payment.
-          </p>
+        {(data?.invoices || []).length === 0 ? (
+          <p className="text-xs text-slate-500 py-4">No verified invoices issued yet.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-slate-100 text-slate-400 font-semibold">
-                  <th className="py-2.5 px-3">Invoice Number</th>
+                <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
+                  <th className="py-2.5 px-3">Invoice #</th>
                   <th className="py-2.5 px-3">Date</th>
-                  <th className="py-2.5 px-3">Plan / Description</th>
-                  <th className="py-2.5 px-3">Amount</th>
+                  <th className="py-2.5 px-3">Plan &amp; Source</th>
+                  <th className="py-2.5 px-3">Amount (GST Split)</th>
                   <th className="py-2.5 px-3">Status</th>
-                  <th className="py-2.5 px-3 text-right">PDF Invoice</th>
+                  <th className="py-2.5 px-3 text-right">PDF</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
-                {invoices.map((inv, idx) => (
-                  <tr key={inv.id || idx} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="py-3 px-3 font-mono font-bold text-blue-600">
-                      {inv.invoiceNumber || inv.id}
-                    </td>
-                    <td className="py-3 px-3 text-slate-500 whitespace-nowrap">
-                      {inv.invoiceDate || inv.issuedAt || inv.createdAt
-                        ? new Date(inv.invoiceDate || inv.issuedAt || inv.createdAt).toLocaleDateString('en-IN', {
-                            day: 'numeric',
-                            month: 'short',
-                            year: 'numeric'
-                          })
-                        : 'Recent'}
-                    </td>
-                    <td className="py-3 px-3 font-medium text-slate-800">
-                      {inv.items?.[0]?.description?.split('(')[0]?.trim() || inv.businessName || 'Qorbiq AI'}
-                    </td>
-                    <td className="py-3 px-3 font-bold text-slate-900">
-                      ₹{(inv.grandTotal ?? inv.totalAmount ?? inv.amount)?.toLocaleString('en-IN')}
+              <tbody className="divide-y divide-slate-100">
+                {(data?.invoices || []).map((inv) => (
+                  <tr key={String(inv.id || inv.invoiceNumber)} className="hover:bg-slate-50">
+                    <td className="py-3 px-3 font-mono font-bold text-slate-900">{String(inv.invoiceNumber || inv.id)}</td>
+                    <td className="py-3 px-3 text-slate-600">{formatDate(inv.issuedAt || inv.createdAt)}</td>
+                    <td className="py-3 px-3">
+                      <span className="font-semibold text-slate-900 block">{String(inv.planName || 'Qorbiq AI')}</span>
+                      <span className="text-[10px] text-slate-500">{String(inv.paymentSource || inv.paymentType || 'verified')}</span>
                     </td>
                     <td className="py-3 px-3">
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        PAID
+                      <strong className="text-slate-900">₹{Number(inv.grandTotal || inv.amount || 0).toLocaleString('en-IN')}</strong>
+                      {Number(inv.gstAmount || 0) > 0 && (
+                        <span className="text-[10px] text-slate-500 block">
+                          Base ₹{Number(inv.subtotal || 0)} + GST ₹{Number(inv.gstAmount || 0)}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3 px-3">
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold text-[10px]">
+                        {String(inv.status || 'PAID')}
                       </span>
                     </td>
                     <td className="py-3 px-3 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
+                      <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() =>
                             openInvoicePdfForPrint(
-                              buildInvoicePdfData(inv as Record<string, unknown>, {
-                                name: user?.displayName || undefined,
-                                email: user?.email || undefined
-                              })
+                              buildInvoicePdfData(inv, { name: user?.displayName || undefined, email: user?.email || undefined })
                             )
                           }
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
-                          title="Print / View Invoice"
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer inline-flex items-center gap-1"
                         >
                           <Printer className="w-3.5 h-3.5" />
                           <span>Print</span>
@@ -534,17 +598,13 @@ export const BillingPage: React.FC = () => {
                           type="button"
                           onClick={() =>
                             downloadInvoicePdf(
-                              buildInvoicePdfData(inv as Record<string, unknown>, {
-                                name: user?.displayName || undefined,
-                                email: user?.email || undefined
-                              })
+                              buildInvoicePdfData(inv, { name: user?.displayName || undefined, email: user?.email || undefined })
                             )
                           }
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition-colors cursor-pointer"
-                          title="Download Verified Tax PDF"
+                          className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold cursor-pointer inline-flex items-center gap-1"
                         >
                           <Download className="w-3.5 h-3.5" />
-                          <span>Download PDF</span>
+                          <span>PDF</span>
                         </button>
                       </div>
                     </td>
@@ -556,103 +616,74 @@ export const BillingPage: React.FC = () => {
         )}
       </section>
 
-      {/* ============================================================= */}
-      {/* REQUIREMENT 8: ORDER CONFIRMATION MODAL BEFORE CHECKOUT */}
-      {/* ============================================================= */}
-      {confirmingPlan && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white rounded-3xl max-w-md w-full border border-slate-200 shadow-2xl p-6 sm:p-8 space-y-6">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-blue-600 text-white font-extrabold flex items-center justify-center text-sm">
-                  Q
-                </div>
-                <h3 className="text-lg font-black text-slate-900">Confirm Plan Renewal</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setConfirmingPlan(null)}
-                disabled={checkoutLoading}
-                className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600 cursor-pointer disabled:opacity-50"
-              >
+      {/* Cancel AutoPay Modal */}
+      {showCancelModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 border border-slate-200 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-black text-slate-900">Cancel AutoPay Mandate?</h3>
+              <button type="button" onClick={() => setShowCancelModal(false)} className="text-slate-400 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
-
-            {actionError && (
-              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-center gap-2 text-xs text-rose-700">
-                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
-                <span>{actionError}</span>
-              </div>
-            )}
-
-            {/* Clear Order Summary (Requirement 8) */}
-            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-3 text-xs">
-              <div className="flex justify-between items-center text-slate-600">
-                <span>Selected Plan:</span>
-                <span className="font-bold text-slate-900">{confirmingPlan.name}</span>
-              </div>
-
-              <div className="flex justify-between items-center text-slate-600">
-                <span>Access Duration:</span>
-                <span className="font-bold text-slate-900">{confirmingPlan.durationDays} Days</span>
-              </div>
-
-              <div className="flex justify-between items-center text-slate-600">
-                <span>Billing Type:</span>
-                <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
-                  One-Time Payment
-                </span>
-              </div>
-
-              <div className="flex justify-between items-center text-slate-600">
-                <span>Auto Renewal:</span>
-                <span className="font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-md">
-                  Disabled (Manual Only)
-                </span>
-              </div>
-
-              <div className="pt-2 border-t border-slate-200 flex justify-between items-baseline">
-                <span className="text-sm font-bold text-slate-900">Total Payable Amount:</span>
-                <span className="text-2xl font-black text-blue-600">
-                  ₹{confirmingPlan.price.toLocaleString()} INR
-                </span>
-              </div>
-            </div>
-
-            <div className="space-y-2">
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Future automatic debits will be halted with Cashfree immediately upon confirmation. Your workspace stays active until{' '}
+              <strong>{formatDate(paidThroughDate)}</strong>. Once cancelled, AutoPay cannot be reactivated without a new checkout.
+            </p>
+            <input
+              type="text"
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              placeholder="Optional reason for cancelling..."
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+            />
+            <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={handleProceedWithRenewal}
-                disabled={checkoutLoading}
-                className="w-full py-3.5 px-4 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer bg-blue-600 hover:bg-blue-700 text-white shadow-md disabled:opacity-50"
+                onClick={() => setShowCancelModal(false)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
               >
-                {checkoutLoading ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Connecting Cashfree Gateway...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Proceed to Cashfree Checkout — ₹{confirmingPlan.price.toLocaleString()}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
-                )}
+                Keep Subscription
               </button>
-
               <button
                 type="button"
-                onClick={() => setConfirmingPlan(null)}
-                disabled={checkoutLoading}
-                className="w-full py-2.5 text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+                disabled={cancelling}
+                onClick={handleConfirmCancelAutopay}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
               >
-                Cancel and return
+                {cancelling ? 'Confirming with Cashfree...' : 'Confirm Cancel AutoPay'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
 
-            <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
-              <Lock className="w-3 h-3 text-slate-400" />
-              <span>Cashfree PG 256-Bit SSL Encrypted Checkout</span>
+      {/* Plan Change Approval Modal */}
+      {targetChangePlan && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 border border-slate-200 shadow-2xl">
+            <h3 className="text-lg font-black text-slate-900">Approve Plan Change</h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              You are approving switching to <strong>{targetChangePlan.name}</strong> (v{targetChangePlan.currentVersion}) at{' '}
+              <strong>₹{targetChangePlan.price.toLocaleString('en-IN')}</strong> per {targetChangePlan.intervalCount}{' '}
+              {targetChangePlan.intervalUnit.toLowerCase()}.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setTargetChangePlan(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={changingPlan}
+                onClick={handleConfirmPlanChange}
+                className="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {changingPlan ? 'Updating...' : 'Approve & Switch Plan'}
+              </button>
             </div>
           </div>
         </div>

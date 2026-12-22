@@ -17,8 +17,9 @@ import {
 } from 'lucide-react';
 
 export const LandingBelowFold: React.FC = () => {
-  const [plan6Price, setPlan6Price] = useState(1800);
-  const [plan12Price, setPlan12Price] = useState(2999);
+  const [monthlyPrice, setMonthlyPrice] = useState(299);
+  const [sixMonthPrice, setSixMonthPrice] = useState(1699);
+  const [annualPrice, setAnnualPrice] = useState(2999);
   const [inquiryName, setInquiryName] = useState('');
   const [inquiryBusiness, setInquiryBusiness] = useState('');
   const [inquiryPhone, setInquiryPhone] = useState('');
@@ -32,13 +33,14 @@ export const LandingBelowFold: React.FC = () => {
   const [inquiryError, setInquiryError] = useState('');
 
   useEffect(() => {
-    fetch('/api/plans', { cache: 'no-store' })
+    fetch('/api/recurring-plans', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: any) => {
         if (Array.isArray(data?.plans)) {
           for (const p of data.plans) {
-            if (p?.id === 'qorbiq_6_months' && typeof p.price === 'number') setPlan6Price(p.price);
-            if (p?.id === 'qorbiq_12_months' && typeof p.price === 'number') setPlan12Price(p.price);
+            if (p?.code === 'MONTHLY' && typeof p.price === 'number') setMonthlyPrice(p.price);
+            if (p?.code === 'SIX_MONTHS' && typeof p.price === 'number') setSixMonthPrice(p.price);
+            if (p?.code === 'ANNUAL' && typeof p.price === 'number') setAnnualPrice(p.price);
           }
         }
       })
@@ -249,36 +251,72 @@ export const LandingBelowFold: React.FC = () => {
         </div>
       </section>
 
-      {/* 4. Official One-Time Pricing (INR 1,800 / 180 Days & INR 2,999 / 365 Days) */}
-      <section className="py-16 px-6 max-w-5xl mx-auto space-y-8">
+      {/* 4. Official Recurring AutoPay Pricing (INR 299 / Monthly, INR 1,699 / 6M, INR 2,999 / Annual) */}
+      <section className="py-16 px-6 max-w-6xl mx-auto space-y-8">
         <div className="text-center space-y-2">
-          <span className="text-xs font-bold uppercase tracking-wider text-blue-600">Simple One-Time Pricing</span>
+          <span className="text-xs font-bold uppercase tracking-wider text-blue-600">Cashfree AutoPay · GST Inclusive</span>
           <h2 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
-            Zero Auto-Renew. Manual Renewal Only.
+            Simple Recurring Plans. Cancel Anytime.
           </h2>
           <p className="text-sm text-slate-600 max-w-xl mx-auto">
-            Every shop gets its own verified plan, GST invoice, and permanent dynamic QR stand via Cashfree.
+            Includes permanent dynamic QR, NFC smart stand entitlement, and sequential GST tax invoices.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          <div className="qorbiq-card-lift bg-white rounded-3xl border border-slate-200 p-8 shadow-sm flex flex-col justify-between space-y-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="qorbiq-card-lift bg-white rounded-3xl border border-slate-200 p-7 shadow-sm flex flex-col justify-between space-y-6">
             <div className="space-y-4">
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">180 Days Validity</span>
-                <h3 className="text-2xl font-black text-slate-900 mt-1">Qorbiq AI – 6 Months</h3>
-                <p className="text-xs text-slate-500 mt-1">One-Time Payment · Auto-Renewal Disabled</p>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Monthly AutoPay</span>
+                <h3 className="text-2xl font-black text-slate-900 mt-1">Qorbiq AI – Monthly</h3>
+                <p className="text-xs text-slate-500 mt-1">NFC Stand ships after 2nd recurring debit</p>
               </div>
               <div className="pt-2 pb-4 border-b border-slate-100">
                 <div className="flex items-baseline gap-1">
-                  <span className="text-4xl font-black text-slate-900">₹{plan6Price.toLocaleString('en-IN')}</span>
-                  <span className="text-sm font-semibold text-slate-500">/ 180 Days</span>
+                  <span className="text-4xl font-black text-slate-900">₹{monthlyPrice.toLocaleString('en-IN')}</span>
+                  <span className="text-sm font-semibold text-slate-500">/ Month</span>
                 </div>
               </div>
               <div className="space-y-2.5 text-xs text-slate-700">
                 {[
                   'Permanent Dynamic QR & NFC link',
-                  'Unique AI review drafts (English, मराठी, हिंदी)',
+                  'Unique AI review drafts (EN, MR, HI)',
+                  'Cancel anytime in My Subscription',
+                  'NFC Stand eligible after 2nd debit'
+                ].map((feat) => (
+                  <div key={feat} className="flex items-center gap-2">
+                    <Check className="w-4 h-4 text-blue-600 shrink-0" />
+                    <span>{feat}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <Link
+              to="/pricing?planId=plan_monthly"
+              className="w-full py-3.5 px-6 rounded-2xl font-bold text-xs sm:text-sm text-center border-2 border-slate-900 text-slate-900 hover:bg-slate-900 hover:text-white transition-colors flex items-center justify-center gap-2"
+            >
+              <span>Subscribe Monthly — ₹{monthlyPrice.toLocaleString('en-IN')}</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+
+          <div className="qorbiq-card-lift bg-white rounded-3xl border border-slate-200 p-7 shadow-sm flex flex-col justify-between space-y-6">
+            <div className="space-y-4">
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">6 Months AutoPay</span>
+                <h3 className="text-2xl font-black text-slate-900 mt-1">Qorbiq AI – 6 Months</h3>
+                <p className="text-xs text-slate-500 mt-1">NFC Stand ships immediately on activation</p>
+              </div>
+              <div className="pt-2 pb-4 border-b border-slate-100">
+                <div className="flex items-baseline gap-1">
+                  <span className="text-4xl font-black text-slate-900">₹{sixMonthPrice.toLocaleString('en-IN')}</span>
+                  <span className="text-sm font-semibold text-slate-500">/ 6 Months</span>
+                </div>
+              </div>
+              <div className="space-y-2.5 text-xs text-slate-700">
+                {[
+                  'Permanent Dynamic QR & NFC link',
+                  'Immediate NFC Stand shipping eligibility',
                   'Funnel & observational keyword analytics',
                   'Sequential downloadable GST invoice'
                 ].map((feat) => (
@@ -290,36 +328,36 @@ export const LandingBelowFold: React.FC = () => {
               </div>
             </div>
             <Link
-              to="/pricing"
+              to="/pricing?planId=plan_six_months"
               className="w-full py-3.5 px-6 rounded-2xl font-bold text-xs sm:text-sm text-center border-2 border-slate-900 text-slate-900 hover:bg-slate-900 hover:text-white transition-colors flex items-center justify-center gap-2"
             >
-              <span>Choose 6 Months — ₹{plan6Price.toLocaleString('en-IN')}</span>
+              <span>Subscribe 6 Months — ₹{sixMonthPrice.toLocaleString('en-IN')}</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
 
-          <div className="qorbiq-card-lift bg-white rounded-3xl border-2 border-blue-600 p-8 shadow-xl flex flex-col justify-between space-y-6 relative overflow-hidden">
+          <div className="qorbiq-card-lift bg-white rounded-3xl border-2 border-blue-600 p-7 shadow-xl flex flex-col justify-between space-y-6 relative overflow-hidden">
             <div className="absolute top-0 right-0 bg-blue-600 text-white font-extrabold text-[10px] uppercase tracking-widest px-4 py-1 rounded-bl-xl">
               Best Value
             </div>
             <div className="space-y-4">
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-blue-600">365 Days Validity</span>
-                <h3 className="text-2xl font-black text-slate-900 mt-1">Qorbiq AI – 12 Months</h3>
-                <p className="text-xs text-slate-500 mt-1">One-Time Payment · Zero Auto-Debit</p>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-blue-600">Annual AutoPay</span>
+                <h3 className="text-2xl font-black text-slate-900 mt-1">Qorbiq AI – Annual</h3>
+                <p className="text-xs text-slate-500 mt-1">Save ₹589/yr · Stand ships on activation</p>
               </div>
               <div className="pt-2 pb-4 border-b border-slate-100">
                 <div className="flex items-baseline gap-1">
-                  <span className="text-4xl font-black text-slate-900">₹{plan12Price.toLocaleString('en-IN')}</span>
-                  <span className="text-sm font-semibold text-slate-500">/ 365 Days</span>
+                  <span className="text-4xl font-black text-slate-900">₹{annualPrice.toLocaleString('en-IN')}</span>
+                  <span className="text-sm font-semibold text-slate-500">/ Year</span>
                 </div>
               </div>
               <div className="space-y-2.5 text-xs text-slate-700">
                 {[
-                  'Full 365 days access per shop',
+                  'Full 12 months access per shop',
                   '3000px Print-Ready PNG & Vector SVG QR',
-                  'Profile suggestions from real customer topics',
-                  'Verified Cashfree checkout + instant activation'
+                  'Immediate NFC Stand shipping eligibility',
+                  'Verified Cashfree AutoPay + GST invoice'
                 ].map((feat) => (
                   <div key={feat} className="flex items-center gap-2">
                     <Check className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -329,10 +367,10 @@ export const LandingBelowFold: React.FC = () => {
               </div>
             </div>
             <Link
-              to="/pricing"
+              to="/pricing?planId=plan_annual"
               className="w-full py-3.5 px-6 rounded-2xl font-bold text-xs sm:text-sm text-center bg-blue-600 hover:bg-blue-700 text-white shadow-md transition-colors flex items-center justify-center gap-2"
             >
-              <span>Choose 12 Months — ₹{plan12Price.toLocaleString('en-IN')}</span>
+              <span>Subscribe Annual — ₹{annualPrice.toLocaleString('en-IN')}</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
@@ -482,8 +520,8 @@ export const LandingBelowFold: React.FC = () => {
               a: 'Never. The Open Google Review flow is identical regardless of rating.'
             },
             {
-              q: 'Are there any automatic recurring charges?',
-              a: `No. Both plans (₹${plan6Price.toLocaleString('en-IN')} for 180 days and ₹${plan12Price.toLocaleString('en-IN')} for 365 days) are strictly one-time manual payments.`
+              q: 'How does AutoPay cancellation & legacy access work?',
+              a: `New subscriptions support AutoPay (₹${monthlyPrice.toLocaleString('en-IN')}/mo, ₹${sixMonthPrice.toLocaleString('en-IN')}/6m, ₹${annualPrice.toLocaleString('en-IN')}/yr) and can be cancelled anytime in My Subscription while keeping paid access until your paid-through date. Existing paid one-time plans stay valid until expiry.`
             }
           ].map((item) => (
             <div key={item.q} className="bg-white p-6 rounded-2xl border border-slate-200 space-y-1.5">

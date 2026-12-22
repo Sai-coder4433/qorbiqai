@@ -202,6 +202,48 @@ export async function handleCrmRoutes(ctx: ApiContext): Promise<Response | null>
       }
     }
 
+    if (url.pathname === '/api/crm/expiring-subscriptions' && request.method === 'GET') {
+      const daysWindow = Math.max(1, Math.min(90, Number(url.searchParams.get('days') || 14)));
+      try {
+        const subs = await runFirestoreQuery({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionId: 'subscriptions',
+          limit: 300,
+          authHeader: ctx.authHeader
+        });
+        const nowMs = Date.now();
+        const horizonMs = nowMs + daysWindow * 86_400_000;
+        const expiring = subs
+          .map((s) => {
+            const validEnd = String(s.paidThroughDate || s.currentPeriodEnd || s.validUntil || '');
+            const endMs = validEnd ? Date.parse(validEnd) : NaN;
+            return {
+              subscriptionId: String(s.id || s.subscriptionId || ''),
+              businessId: String(s.businessId || s.shopId || ''),
+              businessName: String(s.businessName || ''),
+              planName: String(s.planName || ''),
+              paymentSource: String(s.paymentSource || 'legacy_one_time'),
+              subscriptionStatus: String(s.subscriptionStatus || s.status || ''),
+              accessStatus: String(s.accessStatus || ''),
+              paidThroughDate: validEnd,
+              daysLeft: Number.isFinite(endMs) ? Math.ceil((endMs - nowMs) / 86_400_000) : null
+            };
+          })
+          .filter((item) => {
+            const endMs = item.paidThroughDate ? Date.parse(item.paidThroughDate) : NaN;
+            const inDunning = item.subscriptionStatus === 'PAYMENT_FAILED' || item.subscriptionStatus === 'PAST_DUE';
+            const expiringSoon = Number.isFinite(endMs) && endMs <= horizonMs;
+            return inDunning || expiringSoon;
+          });
+
+        return jsonResponse({ subscriptions: expiring, expiringSubscriptions: expiring, daysWindow });
+      } catch (err: unknown) {
+        console.warn('[crm] expiring subscriptions query unavailable:', err instanceof Error ? err.message : 'unknown');
+        return jsonResponse({ expiringSubscriptions: [], daysWindow });
+      }
+    }
+
     if (url.pathname === '/api/crm/notes' && request.method === 'POST') {
       const parsed = await parseValidatedBody(request, CrmNoteCreateSchema);
       if (!parsed.ok) return parsed.response;

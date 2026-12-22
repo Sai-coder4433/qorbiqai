@@ -23,6 +23,7 @@ import type { ApiContext } from '../../_lib/types.ts';
 import { DEFAULT_PLAN_FEATURES, OFFICIAL_PLANS, loadActivePlanConfig } from '../billing/index.ts';
 import { allocateUniqueShopQrSlug } from '../qr/slug.ts';
 import { handleAdminManualRoutes } from './manual.ts';
+import { handleAdminPartDRoutes } from './subscriptions.admin.ts';
 
 async function safeQueryCollection(
   ctx: ApiContext,
@@ -442,31 +443,7 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
     }
   }
 
-  // GET /api/admin/subscriptions
-  if (url.pathname === '/api/admin/subscriptions' && request.method === 'GET') {
-    const adminHeader = await getFirebaseAdminAuthHeader({
-      clientEmail: env.FIREBASE_CLIENT_EMAIL,
-      privateKey: env.FIREBASE_PRIVATE_KEY
-    }).catch(() => null);
-    const [subscriptions, activeConfig] = await Promise.all([
-      safeQueryCollection(ctx, 'subscriptions', 200),
-      loadActivePlanConfig(ctx, adminHeader || ctx.authHeader)
-    ]);
-    return jsonResponse({
-      subscriptions,
-      plan: {
-        id: activeConfig.id,
-        name: activeConfig.name,
-        tagline: activeConfig.tagline,
-        priceMonthly: activeConfig.plans[0].price,
-        priceYearly: activeConfig.plans[1].price,
-        maxAiMonthly: 1000,
-        maxQrCodes: 5,
-        maxBusinesses: 5,
-        features: activeConfig.features
-      }
-    });
-  }
+  // Note: /api/admin/subscriptions is handled by handleAdminPartDRoutes below (MFA + full MRR/ARR/filters telemetry).
 
   // GET /api/admin/payments | POST /api/admin/payments/:id/refund
   if (url.pathname === '/api/admin/payments' && request.method === 'GET') {
@@ -1554,6 +1531,10 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
       message: 'Firebase metadata sync check complete.'
     });
   }
+
+  // Delegate Part D recurring subscriptions, versioned plans, billing settings, and hardware fulfillment
+  const partDRes = await handleAdminPartDRoutes(ctx);
+  if (partDRes) return partDRes;
 
   return errorResponse('ADMIN_ROUTE_NOT_FOUND', `Admin route ${url.pathname} is not implemented.`, 404);
 }

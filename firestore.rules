@@ -295,10 +295,83 @@ service cloud.firestore {
       allow read: if isSuperAdmin() || (
         isAuthenticated() && (
           resource.data.ownerUid == request.auth.uid ||
+          resource.data.ownerId == request.auth.uid ||
           resource.data.userId == request.auth.uid
         )
       );
       allow write: if false;
+    }
+
+    match /subscription_plans/{planId} {
+      allow read: if isSuperAdmin() || (
+        resource.data.visibility == 'PUBLIC' && resource.data.archived != true
+      );
+      allow write: if false; // Server-only versioned plan writes
+    }
+
+    match /subscription_plan_versions/{versionId} {
+      allow read: if true;
+      allow write: if false; // Immutable version snapshots written by server only
+    }
+
+    match /subscription_payments/{paymentId} {
+      allow read: if isSuperAdmin() || (
+        isAuthenticated() && (
+          resource.data.ownerUid == request.auth.uid ||
+          resource.data.ownerId == request.auth.uid
+        )
+      );
+      allow write: if false;
+    }
+
+    match /paymentEvents/{eventId} {
+      allow read: if isSuperAdmin();
+      allow write: if false; // Raw webhook idempotency ledger (server-only create-once)
+    }
+
+    match /customer_entitlements/{entitlementId} {
+      allow read: if isSuperAdmin() || (
+        isAuthenticated() && (
+          resource.data.ownerUid == request.auth.uid ||
+          resource.data.ownerId == request.auth.uid
+        )
+      );
+      allow write: if false;
+    }
+
+    match /hardware_orders/{orderId} {
+      allow read: if isSuperAdmin() || (
+        isAuthenticated() && (
+          resource.data.ownerUid == request.auth.uid ||
+          resource.data.ownerId == request.auth.uid
+        )
+      );
+      allow write: if false; // Server-only unique per-subscription hardware order
+    }
+
+    match /billing_settings/{settingId} {
+      allow read: if isSuperAdmin();
+      allow write: if false; // Server-only billing settings (no secrets stored)
+    }
+
+    match /consent_records/{consentId} {
+      allow read: if isSuperAdmin() || (
+        isAuthenticated() && (
+          resource.data.ownerUid == request.auth.uid ||
+          resource.data.ownerId == request.auth.uid
+        )
+      );
+      allow write: if false; // Server-only AutoPay consent proof
+    }
+
+    match /notifications_log/{notificationId} {
+      allow read: if isSuperAdmin() || (
+        isAuthenticated() && (
+          resource.data.ownerUid == request.auth.uid ||
+          resource.data.ownerId == request.auth.uid
+        )
+      );
+      allow write: if false; // Server-only deduplicated notification ledger
     }
 
     match /credit_accounts/{creditAccountId} {
