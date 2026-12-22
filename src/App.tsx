@@ -4,9 +4,10 @@
  * Owner Dashboard, and Super Admin bundles for < 80 KB gzip initial load.
  */
 
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { lazyWithRetry as lazy } from './lib/lazy-retry.ts';
 
 const CustomerReviewPage = lazy(() =>
   import('./pages/fresh-test/CustomerReviewPage.tsx').then((m) => ({ default: m.CustomerReviewPage }))

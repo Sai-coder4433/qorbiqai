@@ -1,9 +1,10 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense } from 'react';
 import { Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { AuthProvider } from './lib/auth-context.tsx';
 import { BusinessProvider } from './lib/business-context.tsx';
 import { ProtectedRoute } from './components/ProtectedRoute.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { lazyWithRetry as lazy } from './lib/lazy-retry.ts';
 
 // Release 2 feature flag (SPEC.md §7 & §8: hide unfinished Release 2 panels)
 const ENABLE_RELEASE_2 = false;
