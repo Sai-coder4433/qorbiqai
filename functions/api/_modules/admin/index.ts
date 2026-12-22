@@ -22,6 +22,7 @@ import {
 import type { ApiContext } from '../../_lib/types.ts';
 import { DEFAULT_PLAN_FEATURES, OFFICIAL_PLANS, loadActivePlanConfig } from '../billing/index.ts';
 import { handleAdminManualRoutes } from './manual.ts';
+import { handleAdminPartDRoutes } from './subscriptions.admin.ts';
 
 async function safeQueryCollection(
   ctx: ApiContext,
@@ -1539,6 +1540,10 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
       message: 'Firebase metadata sync check complete.'
     });
   }
+
+  // Delegate Part D recurring subscriptions, versioned plans, billing settings, and hardware fulfillment
+  const partDRes = await handleAdminPartDRoutes(ctx);
+  if (partDRes) return partDRes;
 
   return errorResponse('ADMIN_ROUTE_NOT_FOUND', `Admin route ${url.pathname} is not implemented.`, 404);
 }

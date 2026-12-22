@@ -5,6 +5,9 @@ export interface Env {
   APP_BASE_URL?: string;
   CASHFREE_APP_ID?: string;
   CASHFREE_SECRET_KEY?: string;
+  CASHFREE_SANDBOX_APP_ID?: string;
+  CASHFREE_SANDBOX_SECRET_KEY?: string;
+  CASHFREE_SUBSCRIPTIONS_API_VERSION?: string;
   CASHFREE_ENV?: string;
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
@@ -18,6 +21,9 @@ export interface Env {
   DAILY_SHOP_AI_CAP?: string;
   REQUIRE_ADMIN_MFA?: string;
   MANUAL_APPROVAL_THRESHOLD?: string;
+  RESEND_API_KEY?: string;
+  RESEND_FROM_EMAIL?: string;
+  CRON_SECRET?: string;
 }
 
 export type PagesFunction<T = Env> = (context: {
