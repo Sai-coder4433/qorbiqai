@@ -264,6 +264,33 @@ async function runPhase2Tests() {
       return new Response(JSON.stringify({ documents: [] }), { status: 200 });
     }
 
+    if (urlStr.includes('generativelanguage.googleapis.com') && urlStr.includes(':generateContent')) {
+      const reqBody = init?.body ? JSON.parse(String(init.body)) : {};
+      const promptText = String(reqBody?.contents?.[0]?.parts?.[0]?.text || '');
+      const hasJewelleryDesc = promptText.includes('BIS 916 hallmark') || promptText.includes('bridal gold jewellery');
+      const topicsPayload = hasJewelleryDesc
+        ? [
+            { title: 'Gold Purity & BIS Hallmark', description: 'Customer confidence in 916 hallmarked gold jewellery quality' },
+            { title: 'Bridal & Festive Designs', description: 'Variety and artistry in wedding necklaces and traditional sets' },
+            { title: 'Making Charges Transparency', description: 'Clear explanation of weight, wastage, and final billing' },
+            { title: 'Staff Consultation & Patience', description: 'Helpful guidance while comparing traditional and modern ornaments' },
+            { title: 'Custom Jewellery Craftsmanship', description: 'Finishing quality and timely delivery on custom orders' }
+          ]
+        : [
+            { title: 'Specialty Brew Quality', description: 'Freshness and aroma of handcrafted beverages' },
+            { title: 'Welcoming Cafe Seating', description: 'Clean tables and comfortable hangout ambiance' },
+            { title: 'Friendly Barista Service', description: 'Warm greeting and quick recommendations at the counter' },
+            { title: 'Fresh Snack Pairings', description: 'Tasty quick bites and consistent portion value' },
+            { title: 'Smooth Counter Checkout', description: 'Accurate billing and prompt takeaway service' }
+          ];
+      return new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: JSON.stringify({ topics: topicsPayload }) }] } }]
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
     return originalFetch(input, init);
   }) as typeof fetch;
 
@@ -271,7 +298,7 @@ async function runPhase2Tests() {
     const { onRequest } = await import('../functions/api/[[catchall]].ts');
     const { onRequest: qrOnRequest } = await import('../functions/r/[[catchall]].ts');
 
-    const callApi = async (urlPath: string, init: RequestInit = {}) => {
+    const callApi = async (urlPath: string, init: RequestInit = {}, extraEnv: Record<string, string> = {}) => {
       return onRequest({
         request: new Request(`https://staging.qorbiqai.com${urlPath}`, init),
         env: {
@@ -279,7 +306,8 @@ async function runPhase2Tests() {
           FIREBASE_API_KEY: 'test_firebase_key',
           CASHFREE_APP_ID: 'test_app_id',
           CASHFREE_SECRET_KEY: 'test_secret_key',
-          CASHFREE_ENV: 'sandbox'
+          CASHFREE_ENV: 'sandbox',
+          ...extraEnv
         },
         params: {}
       });
@@ -520,6 +548,40 @@ async function runPhase2Tests() {
       return crmDeny.then((r) => {
         assert.equal(r.status, 403, 'Non-admin must get 403 on /api/crm/leads');
       });
+    });
+
+    await test('Description-based Gemini Topic Generation produces 5 shop-specific topics and syncs to QR lookup', async () => {
+      // Without GEMINI_API_KEY, /generate-topics fails cleanly (422) instead of silent generic fallback
+      const missingKeyRes = await callApi('/api/businesses/shop_owned_by_a/generate-topics', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${ownerAToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          businessName: 'Wafgaonkar Laxmi Jewellers',
+          category: 'jewellery_gold',
+          description: 'Trusted bridal gold jewellery showroom with BIS 916 hallmark ornaments and transparent making charges.'
+        })
+      });
+      assert.equal(missingKeyRes.status, 422);
+
+      // With GEMINI_API_KEY, Gemini analyzes the shop description and generates 5 bespoke topics
+      const genRes = await callApi(
+        '/api/businesses/shop_owned_by_a/generate-topics',
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${ownerAToken}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            businessName: 'Wafgaonkar Laxmi Jewellers',
+            category: 'jewellery_gold',
+            description: 'Trusted bridal gold jewellery showroom with BIS 916 hallmark ornaments and transparent making charges.'
+          })
+        },
+        { GEMINI_API_KEY: 'AIzaTestKeyForUnitSpecOnly123456789' }
+      );
+      assert.equal(genRes.status, 200);
+      const genJson = await genRes.json() as { source?: string; topics?: Array<{ title: string; description: string }> };
+      assert.equal(genJson.source, 'gemini');
+      assert.equal(genJson.topics?.length, 5);
+      assert.ok(genJson.topics?.some(t => t.title.includes('BIS Hallmark')));
     });
   } finally {
     globalThis.fetch = originalFetch;

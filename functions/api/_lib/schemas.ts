@@ -58,6 +58,16 @@ export const SaveTopicsSchema = z.object({
   topics: z.array(TopicItemSchema).min(1).max(12)
 });
 
+export const GenerateTopicsSchema = z.object({
+  forceFresh: z.boolean().optional(),
+  businessName: safeOptionalString(140),
+  category: safeOptionalString(80),
+  subcategory: safeOptionalString(80),
+  description: safeOptionalString(2000),
+  city: safeOptionalString(80),
+  excludeTitles: z.array(z.string().trim().min(1).max(100)).max(20).optional()
+});
+
 export const AnalyzeBusinessSchema = z.object({
   businessName: z.string().trim().min(2, 'Business name is required').max(140),
   category: z.string().trim().min(1).max(80),

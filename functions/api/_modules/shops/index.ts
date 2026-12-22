@@ -10,6 +10,7 @@ import { errorResponse, jsonResponse, parseValidatedBody } from '../../_lib/http
 import {
   AnalyzeBusinessSchema,
   DetectCategorySchema,
+  GenerateTopicsSchema,
   SaveBusinessSchema,
   SaveTopicsSchema,
   SuggestCustomFieldsSchema,
@@ -122,30 +123,235 @@ export async function listOwnerShops(ctx: ApiContext, ownerUid: string): Promise
   }
 }
 
-function buildDefaultTopicsForCategory(category: string): Array<{
+export interface GeneratedTopicItem {
   id: string;
   title: string;
   topic: string;
   description: string;
   sortOrder: number;
-}> {
-  const lower = category.toLowerCase();
-  if (lower.includes('food') || lower.includes('cafe') || lower.includes('restaurant')) {
-    return [
-      { id: 'top_1', title: 'Taste & Freshness', topic: 'Taste & Freshness', description: 'Fresh preparation and flavor quality', sortOrder: 1 },
-      { id: 'top_2', title: 'Staff Hospitality', topic: 'Staff Hospitality', description: 'Polite and attentive table or counter service', sortOrder: 2 },
-      { id: 'top_3', title: 'Cleanliness & Seating', topic: 'Cleanliness & Seating', description: 'Clean dining area and hygiene', sortOrder: 3 },
-      { id: 'top_4', title: 'Value for Money', topic: 'Value for Money', description: 'Portion size and fair pricing', sortOrder: 4 },
-      { id: 'top_5', title: 'Quick Service', topic: 'Quick Service', description: 'Prompt order turnaround and billing', sortOrder: 5 }
-    ];
+}
+
+function stripLeadingListPrefix(value: string): string {
+  return value
+    .replace(/^\s*(?:\d+[.):-]+|[-•*]+)\s*/, '')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function sanitizeXmlText(raw: string, maxLen: number): string {
+  return raw
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+interface GeminiTopicsApiResponse {
+  candidates?: Array<{
+    content?: {
+      parts?: Array<{ text?: string }>;
+    };
+  }>;
+}
+
+async function generateAiTopicsWithGemini(params: {
+  apiKey: string;
+  primaryModel?: string;
+  fallbackModel?: string;
+  businessName: string;
+  category: string;
+  subcategory?: string;
+  description: string;
+  city?: string;
+  forceFresh?: boolean;
+  excludeTitles?: string[];
+}): Promise<
+  | { ok: true; topics: GeneratedTopicItem[]; modelUsed: string }
+  | { ok: false; status: number; code: string; message: string }
+> {
+  const cleanKey = (params.apiKey || '').trim();
+  if (!cleanKey || cleanKey === 'MY_GEMINI_API_KEY') {
+    return {
+      ok: false,
+      status: 422,
+      code: 'AI_NOT_CONFIGURED',
+      message: 'GEMINI_API_KEY is not configured. Configure it in Cloudflare Pages secrets to analyze the business description with AI.'
+    };
   }
-  return [
-    { id: 'top_1', title: 'Customer Service & Hospitality', topic: 'Customer Service & Hospitality', description: 'Polite and attentive staff assistance', sortOrder: 1 },
-    { id: 'top_2', title: 'Product Quality & Variety', topic: 'Product Quality & Variety', description: 'Consistent quality and helpful options', sortOrder: 2 },
-    { id: 'top_3', title: 'Cleanliness & Atmosphere', topic: 'Cleanliness & Atmosphere', description: 'Hygienic, welcoming, and organized environment', sortOrder: 3 },
-    { id: 'top_4', title: 'Value for Money & Pricing', topic: 'Value for Money & Pricing', description: 'Transparent and fair pricing', sortOrder: 4 },
-    { id: 'top_5', title: 'Quick Service & Billing', topic: 'Quick Service & Billing', description: 'Fast checkout and smooth process', sortOrder: 5 }
-  ];
+
+  const safeName = sanitizeXmlText(params.businessName || 'Local Business', 140);
+  const safeCat = sanitizeXmlText((params.category || 'Retail').replace(/_/g, ' '), 80);
+  const safeSubcat = sanitizeXmlText((params.subcategory || '').replace(/_/g, ' '), 80);
+  const safeCity = sanitizeXmlText(params.city || '', 80);
+  const safeDesc = sanitizeXmlText(params.description || '', 1800);
+  const excludeList = (params.excludeTitles || [])
+    .map((t) => sanitizeXmlText(t, 80))
+    .filter(Boolean)
+    .slice(0, 12);
+
+  const excludeInstruction =
+    excludeList.length > 0
+      ? `\n- Do NOT reuse or closely paraphrase these previous titles: ${excludeList.join(' | ')}`
+      : '';
+
+  const prompt = `You are an expert business analyst for Qorbiq AI.
+Analyze the customer-facing business profile below — especially the Business Description, Category, Subcategory, Name, and City — and produce EXACTLY 5 concise, authentic customer experience topics ("boxes") that real customers click before drafting a Google review.
+
+STRICT RULES:
+1. Generate EXACTLY 5 items.
+2. Tailor every topic specifically to this business's actual offerings, services, craftsmanship, consultation, hygiene, pricing transparency, ambience, or turnaround described below. Never use mismatched templates (e.g. never output "Product Quality & Taste" for a jewellery store, clinic, salon, or auto shop).
+3. Ground strictly in the supplied description and category — do not invent unverified claims, awards, prices, or services absent from the profile.
+4. "title": 2 to 5 words, Title Case, zero emojis, zero numbering, zero marketing hype.
+5. "description": 6 to 14 words clearly explaining what customer experience this topic covers.
+6. Return STRICT JSON only with shape: {"topics":[{"title":"...","description":"..."}]}${excludeInstruction}
+
+<business_profile>
+<name>${safeName}</name>
+<category>${safeCat}</category>
+<subcategory>${safeSubcat || 'General'}</subcategory>
+<city>${safeCity || 'Not specified'}</city>
+<description>${safeDesc || `${safeName} (${safeCat})`}</description>
+</business_profile>`;
+
+  const primary = (params.primaryModel || '').trim() || 'gemini-3.5-flash-lite';
+  const fallback = (params.fallbackModel || '').trim() || 'gemini-3.1-flash-lite';
+  const models = Array.from(new Set([primary, fallback, 'gemini-2.0-flash']));
+  let lastErrorCode = 'AI_TOPIC_GENERATION_FAILED';
+  let lastErrorMessage = 'Gemini AI could not generate business-specific topics right now. Please retry.';
+
+  for (const model of models) {
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        model
+      )}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            temperature: params.forceFresh ? 0.85 : 0.55,
+            maxOutputTokens: 700
+          }
+        }),
+        signal: AbortSignal.timeout(9000)
+      });
+
+      if (!res.ok) {
+        lastErrorCode = `GEMINI_HTTP_${res.status}`;
+        lastErrorMessage =
+          res.status === 401 || res.status === 403 || res.status === 402
+            ? `Gemini API key or billing error (HTTP ${res.status}). Check Super Admin Gemini settings.`
+            : `Gemini topic analysis temporarily failed (HTTP ${res.status}). Please retry.`;
+        if (res.status === 401 || res.status === 402 || res.status === 403) {
+          return { ok: false, status: 422, code: lastErrorCode, message: lastErrorMessage };
+        }
+        continue;
+      }
+
+      const data = (await res.json()) as GeminiTopicsApiResponse;
+      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const jsonText = rawText
+        .replace(/^```json\s*/i, '')
+        .replace(/^```\s*/i, '')
+        .replace(/```$/i, '')
+        .trim();
+
+      if (!jsonText) continue;
+
+      const parsed = JSON.parse(jsonText) as { topics?: Array<{ title?: unknown; topic?: unknown; description?: unknown }> };
+      const rawItems = Array.isArray(parsed?.topics) ? parsed.topics : [];
+      const seen = new Set<string>();
+      const cleaned: GeneratedTopicItem[] = [];
+
+      for (const item of rawItems) {
+        const rawTitle = typeof item.title === 'string' ? item.title : typeof item.topic === 'string' ? item.topic : '';
+        const title = stripLeadingListPrefix(rawTitle).slice(0, 70);
+        const description = stripLeadingListPrefix(typeof item.description === 'string' ? item.description : '').slice(0, 180);
+        const key = title.toLowerCase();
+        if (!title || title.length < 3 || !description || seen.has(key)) continue;
+        seen.add(key);
+        const sortOrder = cleaned.length + 1;
+        cleaned.push({
+          id: `top_${sortOrder}`,
+          title,
+          topic: title,
+          description,
+          sortOrder
+        });
+        if (cleaned.length === 5) break;
+      }
+
+      if (cleaned.length === 5) {
+        return { ok: true, topics: cleaned, modelUsed: model };
+      }
+      lastErrorCode = 'GEMINI_INCOMPLETE_TOPICS';
+      lastErrorMessage = 'Gemini returned fewer than 5 valid experience topics. Please retry.';
+    } catch (err: unknown) {
+      lastErrorCode = 'GEMINI_REQUEST_ERROR';
+      lastErrorMessage = err instanceof Error ? `Gemini topic analysis error: ${err.message}` : lastErrorMessage;
+    }
+  }
+
+  return { ok: false, status: 422, code: lastErrorCode, message: lastErrorMessage };
+}
+
+function mapTopicsToExperienceCards(topics: Array<{ id?: string; title?: string; topic?: string; description?: string }>): Array<{
+  id: string;
+  title: string;
+  description?: string;
+  icon: string;
+}> {
+  const cards = topics.slice(0, 8).map((t, idx) => ({
+    id: (typeof t.id === 'string' && t.id) || `card_${idx + 1}`,
+    title: (typeof t.title === 'string' && t.title) || (typeof t.topic === 'string' && t.topic) || `Experience ${idx + 1}`,
+    description: typeof t.description === 'string' ? t.description : '',
+    icon: idx === 0 ? 'Smile' : idx === 1 ? 'Sparkles' : idx === 3 ? 'BadgeCheck' : 'Star'
+  }));
+  if (!cards.some((c) => c.title.toLowerCase() === 'something else')) {
+    cards.push({ id: 'card_other', title: 'Something Else', description: 'Share anything else about your experience', icon: 'MessageSquare' });
+  }
+  return cards;
+}
+
+async function syncTopicsToPublicQrConfigs(
+  ctx: ApiContext,
+  bizId: string,
+  topics: Array<{ id?: string; title?: string; topic?: string; description?: string }>
+): Promise<void> {
+  try {
+    const qrs = await runFirestoreQuery({
+      projectId: ctx.projectId,
+      apiKey: ctx.apiKey,
+      collectionId: 'qr_codes',
+      field: 'businessId',
+      value: bizId,
+      limit: 20,
+      authHeader: ctx.authHeader
+    });
+    const cards = mapTopicsToExperienceCards(topics);
+    const nowIso = new Date().toISOString();
+    await Promise.all(
+      qrs
+        .map((q) => (typeof q.uniqueCode === 'string' ? q.uniqueCode.trim() : ''))
+        .filter(Boolean)
+        .map((code) =>
+          patchFirestoreDoc({
+            projectId: ctx.projectId,
+            apiKey: ctx.apiKey,
+            collectionPath: 'public_qr_configs',
+            docId: code,
+            data: { experienceCards: cards, updatedAt: nowIso },
+            authHeader: ctx.authHeader
+          }).catch(() => undefined)
+        )
+    );
+  } catch (err: unknown) {
+    console.warn('[shops] public_qr_configs experienceCards sync skipped:', err instanceof Error ? err.message : 'unknown');
+  }
 }
 
 export async function handleShopRoutes(ctx: ApiContext): Promise<Response | null> {
@@ -248,18 +454,30 @@ export async function handleShopRoutes(ctx: ApiContext): Promise<Response | null
     const parsed = await parseValidatedBody(request, SuggestCustomFieldsSchema);
     if (!parsed.ok) return parsed.response;
 
-    const topics = buildDefaultTopicsForCategory(parsed.data.category);
-    const suggestions = topics.map((t, idx) => ({
+    const aiRes = await generateAiTopicsWithGemini({
+      apiKey: ctx.env.GEMINI_API_KEY || '',
+      primaryModel: ctx.env.GEMINI_MODEL,
+      fallbackModel: ctx.env.GEMINI_FALLBACK_MODEL,
+      businessName: parsed.data.businessName,
+      category: parsed.data.category,
+      description: parsed.data.description || `${parsed.data.businessName} (${parsed.data.category})`,
+      city: parsed.data.city
+    });
+    if (!aiRes.ok) {
+      return errorResponse(aiRes.code, aiRes.message, aiRes.status);
+    }
+
+    const suggestions = aiRes.topics.map((t, idx) => ({
       id: t.id || `sug_${idx + 1}`,
       title: t.title,
       description: t.description,
       category: 'service',
-      reason: 'Category Touchpoint Suggestion — Verify before saving',
+      reason: `Tailored from ${parsed.data.businessName} profile via Gemini (${aiRes.modelUsed})`,
       verified: false,
       source: 'ai'
     }));
 
-    return jsonResponse({ success: true, suggestions });
+    return jsonResponse({ success: true, suggestions, modelUsed: aiRes.modelUsed });
   }
 
   // POST /api/ai/analyze-business
@@ -270,16 +488,30 @@ export async function handleShopRoutes(ctx: ApiContext): Promise<Response | null
     const parsed = await parseValidatedBody(request, AnalyzeBusinessSchema);
     if (!parsed.ok) return parsed.response;
 
-    const { businessName, category, description, city } = parsed.data;
-    const suggestedTopics = buildDefaultTopicsForCategory(category);
+    const { businessName, category, subcategory, description, city } = parsed.data;
+    const aiRes = await generateAiTopicsWithGemini({
+      apiKey: ctx.env.GEMINI_API_KEY || '',
+      primaryModel: ctx.env.GEMINI_MODEL,
+      fallbackModel: ctx.env.GEMINI_FALLBACK_MODEL,
+      businessName,
+      category,
+      subcategory,
+      description,
+      city
+    });
+    if (!aiRes.ok) {
+      return errorResponse(aiRes.code, aiRes.message, aiRes.status);
+    }
+
     const locationNote = city ? ` in ${city}` : '';
     return jsonResponse({
       success: true,
       businessName,
       category,
-      summary: `${businessName} operates in ${category}${locationNote}. ${description.trim().slice(0, 220)}`,
-      recommendedTopics: suggestedTopics,
-      supportedLanguages: ['English', 'Marathi', 'Hindi']
+      summary: `${businessName} operates in ${category.replace(/_/g, ' ')}${locationNote}. ${description.trim().slice(0, 220)}`,
+      recommendedTopics: aiRes.topics,
+      supportedLanguages: ['English', 'Marathi', 'Hindi'],
+      modelUsed: aiRes.modelUsed
     });
   }
 
@@ -426,11 +658,11 @@ export async function handleShopRoutes(ctx: ApiContext): Promise<Response | null
     if (!ownership.ok) return ownership.response;
 
     if (request.method === 'GET') {
-      const savedTopics = Array.isArray(ownership.shop.topics) ? ownership.shop.topics : null;
-      const category = typeof ownership.shop.category === 'string' ? ownership.shop.category : 'Retail';
+      const savedTopics = Array.isArray(ownership.shop.topics) ? ownership.shop.topics : [];
       return jsonResponse({
         success: true,
-        topics: savedTopics && savedTopics.length > 0 ? savedTopics : buildDefaultTopicsForCategory(category)
+        topics: savedTopics,
+        source: savedTopics.length > 0 ? 'saved' : 'empty'
       });
     }
 
@@ -443,9 +675,10 @@ export async function handleShopRoutes(ctx: ApiContext): Promise<Response | null
         apiKey: ctx.apiKey,
         collectionPath: 'businesses',
         docId: bizId,
-        data: { topics: parsed.data.topics, updatedAt: new Date().toISOString() },
+        data: { topics: parsed.data.topics, aiTopicsGenerated: true, updatedAt: new Date().toISOString() },
         authHeader: ctx.authHeader
       });
+      await syncTopicsToPublicQrConfigs(ctx, bizId, parsed.data.topics);
     } catch (err: unknown) {
       console.warn('[shops] topics patch skipped:', err instanceof Error ? err.message : 'unknown');
     }
@@ -467,10 +700,85 @@ export async function handleShopRoutes(ctx: ApiContext): Promise<Response | null
     const ownership = await verifyShopOwnership(ctx, bizId, { allowPendingOwnPrefix: true });
     if (!ownership.ok) return ownership.response;
 
-    const category = typeof ownership.shop.category === 'string' ? ownership.shop.category : 'Retail';
+    let bodyInput: Partial<ReturnType<typeof GenerateTopicsSchema.parse>> = {};
+    try {
+      const rawText = await request.text();
+      if (rawText.trim()) {
+        const rawJson: unknown = JSON.parse(rawText);
+        const parsed = GenerateTopicsSchema.safeParse(rawJson);
+        if (!parsed.success) {
+          return errorResponse('VALIDATION_ERROR', 'Invalid topic generation parameters.', 400);
+        }
+        bodyInput = parsed.data;
+      }
+    } catch {
+      return errorResponse('INVALID_JSON', 'Invalid JSON body.', 400);
+    }
+
+    const shop = ownership.shop;
+    const businessName = (bodyInput.businessName || (typeof shop.businessName === 'string' ? shop.businessName : '')).trim() || 'Local Business';
+    const category = (bodyInput.category || (typeof shop.category === 'string' ? shop.category : '')).trim() || 'Retail';
+    const subcategory = (bodyInput.subcategory || (typeof shop.subcategory === 'string' ? shop.subcategory : '')).trim();
+    const description = (bodyInput.description || (typeof shop.description === 'string' ? shop.description : '')).trim();
+    const city = (bodyInput.city || (typeof shop.city === 'string' ? shop.city : '')).trim();
+    const forceFresh = Boolean(bodyInput.forceFresh);
+
+    const savedExistingTitles = Array.isArray(shop.topics)
+      ? shop.topics
+          .map((t: unknown) => {
+            if (typeof t !== 'object' || t === null) return '';
+            const rec = t as Record<string, unknown>;
+            return typeof rec.title === 'string' ? rec.title : typeof rec.topic === 'string' ? rec.topic : '';
+          })
+          .filter(Boolean)
+      : [];
+
+    const excludeTitles =
+      bodyInput.excludeTitles && bodyInput.excludeTitles.length > 0
+        ? bodyInput.excludeTitles
+        : forceFresh
+        ? savedExistingTitles
+        : [];
+
+    const aiRes = await generateAiTopicsWithGemini({
+      apiKey: ctx.env.GEMINI_API_KEY || '',
+      primaryModel: ctx.env.GEMINI_MODEL,
+      fallbackModel: ctx.env.GEMINI_FALLBACK_MODEL,
+      businessName,
+      category,
+      subcategory,
+      description,
+      city,
+      forceFresh,
+      excludeTitles
+    });
+
+    if (!aiRes.ok) {
+      return errorResponse(aiRes.code, aiRes.message, aiRes.status);
+    }
+
+    try {
+      await patchFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'businesses',
+        docId: bizId,
+        data: {
+          topics: aiRes.topics,
+          aiTopicsGenerated: true,
+          updatedAt: new Date().toISOString()
+        },
+        authHeader: ctx.authHeader
+      });
+    } catch (err: unknown) {
+      console.warn('[shops] generated topics persistence skipped:', err instanceof Error ? err.message : 'unknown');
+    }
+
     return jsonResponse({
       success: true,
-      topics: buildDefaultTopicsForCategory(category)
+      source: 'gemini',
+      modelUsed: aiRes.modelUsed,
+      topics: aiRes.topics
     });
   }
 
