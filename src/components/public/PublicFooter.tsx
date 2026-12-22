@@ -15,7 +15,6 @@ import {
   FileCheck2,
   Lock
 } from 'lucide-react';
-import { freshTestApi } from '../../lib/fresh-test-api.ts';
 
 interface ComplianceData {
   brandName: string;
@@ -49,7 +48,8 @@ export const PublicFooter: React.FC = () => {
   });
 
   useEffect(() => {
-    freshTestApi.getPublicComplianceSettings()
+    fetch('/api/public/compliance-settings')
+      .then((r) => (r.ok ? r.json() : null))
       .then((res: any) => {
         if (res?.complianceSettings) {
           setCompliance(res.complianceSettings);
@@ -101,8 +101,8 @@ export const PublicFooter: React.FC = () => {
                   <span>GSTIN: <span className="font-mono text-slate-300">{compliance.gstin}</span></span>
                 </div>
               ) : (
-                <div className="flex items-center gap-2 text-slate-500 text-[11px]">
-                  <FileCheck2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                <div className="flex items-center gap-2 text-slate-400 text-[11px]">
+                  <FileCheck2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   <span>Operating under applicable small business / composition threshold.</span>
                 </div>
               )}
@@ -207,7 +207,7 @@ export const PublicFooter: React.FC = () => {
                 <li className="flex items-start gap-2">
                   <Mail className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-500 block">Support Email</span>
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Support Email</span>
                     <a
                       href={`mailto:${compliance.supportEmail}`}
                       className="text-slate-200 hover:text-white font-medium hover:underline break-all"
@@ -221,7 +221,7 @@ export const PublicFooter: React.FC = () => {
                 <li className="flex items-start gap-2">
                   <Phone className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-500 block">Helpline</span>
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Helpline</span>
                     <a
                       href={`tel:${compliance.supportPhone.replace(/\s+/g, '')}`}
                       className="text-slate-200 hover:text-white font-medium hover:underline"
@@ -235,7 +235,7 @@ export const PublicFooter: React.FC = () => {
                 <li className="flex items-start gap-2">
                   <MapPin className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-500 block">Operating Office</span>
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Operating Office</span>
                     <span className="text-slate-300 leading-snug block">
                       {compliance.address}{compliance.city ? `, ${compliance.city}` : ''}{compliance.state ? `, ${compliance.state}` : ''}{compliance.pinCode ? ` - ${compliance.pinCode}` : ''}
                     </span>
@@ -245,7 +245,7 @@ export const PublicFooter: React.FC = () => {
                 <li className="flex items-start gap-2">
                   <MapPin className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-500 block">Location</span>
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Location</span>
                     <span className="text-slate-300 leading-snug block">
                       {[compliance.city, compliance.state, compliance.country].filter(Boolean).join(', ')}
                     </span>
@@ -256,7 +256,7 @@ export const PublicFooter: React.FC = () => {
                 <li className="flex items-start gap-2">
                   <Clock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-500 block">Business Hours</span>
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Business Hours</span>
                     <span className="text-slate-300">{compliance.supportHours}</span>
                   </div>
                 </li>
@@ -266,12 +266,12 @@ export const PublicFooter: React.FC = () => {
         </div>
 
         {/* Bottom Bar: Copyright & Platform Disclaimers */}
-        <div className="pt-8 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+        <div className="pt-8 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-slate-400">
           <div className="space-y-1 text-center md:text-left">
             <p>
               &copy; {currentYear} {compliance.brandName || 'Qorbiq AI'}. All rights reserved.
             </p>
-            <p className="text-[11px] text-slate-500 leading-relaxed max-w-2xl">
+            <p className="text-[11px] text-slate-400 leading-relaxed max-w-2xl">
               Disclaimer: Google, Google Business Profile, and the Google logo are registered trademarks of Google LLC. Qorbiq AI is an independent software tool and is not affiliated with, endorsed by, or sponsored by Google LLC.
             </p>
           </div>

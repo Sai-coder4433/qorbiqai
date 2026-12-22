@@ -419,7 +419,7 @@ export const CustomerReviewPage: React.FC = () => {
               <div className="space-y-3 pt-3 border-t border-slate-100">
                 <div>
                   <label className="block text-xs font-bold text-slate-800 mb-1.5">
-                    Your Rating <span className="text-slate-400 font-normal">(optional — choose freely)</span>
+                    Your Rating <span className="text-slate-600 font-normal">(optional — choose freely)</span>
                   </label>
                   <div className="flex items-center gap-1.5">
                     {[1, 2, 3, 4, 5].map((star) => (
@@ -454,7 +454,7 @@ export const CustomerReviewPage: React.FC = () => {
                     placeholder="What did you order or use? Share what went well or what could improve in your own words."
                     className="w-full p-4 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all resize-none leading-relaxed"
                   />
-                  <p className="text-[11px] text-slate-400 mt-1">
+                  <p className="text-[11px] text-slate-600 mt-1">
                     AI drafts solely from your real words and never adds unverified facts.
                   </p>
                 </div>
@@ -516,7 +516,7 @@ export const CustomerReviewPage: React.FC = () => {
                         }`}
                       >
                         <span className="text-xs font-bold leading-tight">{l.label}</span>
-                        <span className={`text-[10px] mt-0.5 ${reviewLength === l.id ? 'text-blue-100' : 'text-slate-400'}`}>
+                        <span className={`text-[10px] mt-0.5 ${reviewLength === l.id ? 'text-white/95' : 'text-slate-600'}`}>
                           {l.desc}
                         </span>
                       </button>
@@ -737,7 +737,7 @@ export const CustomerReviewPage: React.FC = () => {
                   <span>Copy &amp; Open Google Review</span>
                   <ExternalLink className="w-4 h-4 opacity-80" />
                 </button>
-                <p className="text-[11px] text-center text-slate-400">
+                <p className="text-[11px] text-center text-slate-600">
                   Your review is copied automatically — just paste it on Google.
                 </p>
 
@@ -746,7 +746,7 @@ export const CustomerReviewPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setShowResetModal(true)}
-                    className="text-xs text-slate-400 hover:text-slate-600 flex items-center gap-1.5 cursor-pointer py-1 transition-colors"
+                    className="text-xs text-slate-600 hover:text-slate-800 flex items-center gap-1.5 cursor-pointer py-1 transition-colors"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Start Over With Fresh Experience</span>
@@ -759,7 +759,7 @@ export const CustomerReviewPage: React.FC = () => {
 
         {/* Minimal Customer Notice (Section 21) */}
         <footer className="text-center px-4 py-2 space-y-1">
-          <p className="text-[11px] text-slate-400">
+          <p className="text-[11px] text-slate-600">
             Reviews are submitted by customers directly on Google. ReviewFlow AI is a writing assistant.
           </p>
         </footer>

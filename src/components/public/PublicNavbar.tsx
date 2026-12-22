@@ -46,7 +46,7 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({ activePage }) => {
                 SaaS
               </span>
             </div>
-            <span className="text-[10px] text-slate-400 font-semibold tracking-wide block -mt-0.5">
+            <span className="text-[10px] text-slate-600 font-semibold tracking-wide block -mt-0.5">
               Reputation & Review Management
             </span>
           </div>

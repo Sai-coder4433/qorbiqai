@@ -2,10 +2,12 @@ import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { QrCode, ArrowRight, Sparkles, Check, ExternalLink } from 'lucide-react';
 import { PublicNavbar } from '../components/public/PublicNavbar.tsx';
-import { PublicFooter } from '../components/public/PublicFooter.tsx';
 
 const LandingBelowFold = lazy(() =>
   import('../components/public/LandingBelowFold.tsx').then((m) => ({ default: m.LandingBelowFold }))
+);
+const PublicFooter = lazy(() =>
+  import('../components/public/PublicFooter.tsx').then((m) => ({ default: m.PublicFooter }))
 );
 
 type LandingLang = 'en' | 'mr' | 'hi';
@@ -191,11 +193,10 @@ export const LandingPage: React.FC = () => {
       </section>
 
       {/* Lazy-Loaded Below-the-Fold Sections */}
-      <Suspense fallback={<div className="py-12 text-center text-xs text-slate-400">Loading details...</div>}>
+      <Suspense fallback={<div className="py-12 text-center text-xs text-slate-600">Loading details...</div>}>
         <LandingBelowFold />
+        <PublicFooter />
       </Suspense>
-
-      <PublicFooter />
     </div>
   );
 };
