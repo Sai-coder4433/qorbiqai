@@ -1,5 +1,6 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { AlertCircle, RefreshCw, Store, CreditCard, ShieldAlert } from 'lucide-react';
+import { attemptStaleChunkReload, isChunkLoadError } from '../lib/lazy-retry.ts';
 
 interface Props {
   children: ReactNode;
@@ -26,6 +27,9 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('[ErrorBoundary caught error]:', error, errorInfo);
+    if (isChunkLoadError(error) && attemptStaleChunkReload()) {
+      return;
+    }
     this.setState({ error, errorInfo });
   }
 
