@@ -237,7 +237,7 @@ export async function handleCrmRoutes(ctx: ApiContext): Promise<Response | null>
             return inDunning || expiringSoon;
           });
 
-        return jsonResponse({ expiringSubscriptions: expiring, daysWindow });
+        return jsonResponse({ subscriptions: expiring, expiringSubscriptions: expiring, daysWindow });
       } catch (err: unknown) {
         console.warn('[crm] expiring subscriptions query unavailable:', err instanceof Error ? err.message : 'unknown');
         return jsonResponse({ expiringSubscriptions: [], daysWindow });

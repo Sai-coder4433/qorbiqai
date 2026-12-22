@@ -211,7 +211,7 @@ export const PrivacyPolicyPage: React.FC = () => {
                 5. Subscription and Transaction Metadata
               </h2>
               <p>
-                When you purchase a Qorbiq AI Monthly (₹299/mo) or Yearly (₹2,999/yr) subscription, we store:
+                When you purchase a Qorbiq AI Monthly (₹299/mo), 6 Months (₹1,699/6m), or Annual (₹2,999/yr) AutoPay plan (or hold a grandfathered one-time plan), we store:
               </p>
               <ul className="list-disc pl-5 space-y-1">
                 <li>Unique invoice numbers (e.g. QOR-2026-0001), transaction timestamp, amount paid (INR), and tax amounts.</li>

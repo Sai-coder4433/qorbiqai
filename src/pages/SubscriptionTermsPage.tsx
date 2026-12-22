@@ -85,14 +85,14 @@ export const SubscriptionTermsPage: React.FC = () => {
             <span>Available Subscription Tiers</span>
           </h2>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {/* Monthly */}
             <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
               <div className="flex justify-between items-start">
                 <div>
                   <h3 className="font-extrabold text-sm text-slate-900">Qorbiq AI Monthly</h3>
                   <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mt-0.5">
-                    Monthly Billing Interval
+                    Every 1 Month · AutoPay
                   </span>
                 </div>
                 <div className="text-right">
@@ -101,20 +101,39 @@ export const SubscriptionTermsPage: React.FC = () => {
                 </div>
               </div>
               <p className="text-[11px] text-slate-600 leading-relaxed">
-                Access all implemented Qorbiq AI business reputation management features for 30 consecutive calendar days. Renews automatically each month until cancelled.
+                Full AI + Dynamic QR access billed monthly via Cashfree AutoPay. NFC + QR Stand eligible after the 2nd successful recurring debit. Cancel anytime; access continues until paid-through date.
+              </p>
+            </div>
+
+            {/* 6 Months */}
+            <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+              <div className="flex justify-between items-start">
+                <div>
+                  <h3 className="font-extrabold text-sm text-slate-900">Qorbiq AI 6 Months</h3>
+                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mt-0.5">
+                    Every 6 Months · AutoPay
+                  </span>
+                </div>
+                <div className="text-right">
+                  <span className="text-xl font-black text-slate-900">₹1,699</span>
+                  <span className="text-slate-400 text-[10px] block">/ 6 months</span>
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                Half-yearly recurring AutoPay plan. Dynamic QR + NFC Smart Stand eligible immediately after verified activation. Legacy paid one-time plans retain full existing validity until expiry.
               </p>
             </div>
 
             {/* Yearly */}
             <div className="p-5 rounded-2xl bg-blue-50/60 border border-blue-200 space-y-3 relative overflow-hidden">
               <div className="absolute top-2 right-2 px-2 py-0.5 bg-blue-600 text-white text-[9px] font-black rounded-full uppercase tracking-wider">
-                Best Value — Save 16.4%
+                Best Value — Save ₹589
               </div>
               <div className="flex justify-between items-start">
                 <div>
-                  <h3 className="font-extrabold text-sm text-blue-950">Qorbiq AI Yearly</h3>
+                  <h3 className="font-extrabold text-sm text-blue-950">Qorbiq AI Annual</h3>
                   <span className="text-[10px] text-blue-600 font-bold uppercase tracking-wider block mt-0.5">
-                    Yearly Billing Interval
+                    Every 12 Months · AutoPay
                   </span>
                 </div>
                 <div className="text-right">
@@ -123,7 +142,7 @@ export const SubscriptionTermsPage: React.FC = () => {
                 </div>
               </div>
               <p className="text-[11px] text-blue-900/80 leading-relaxed">
-                Full 365-day access. Equivalent comparison: 12 monthly payments of ₹299 = ₹3,588. Yearly plan costs ₹2,999, saving you ₹589 (~16.4%) per year.
+                Full 365-day AutoPay cycle (saves ₹589 vs 12 monthly debits of ₹299). Dynamic QR + NFC Stand ships immediately after verified activation.
               </p>
             </div>
           </div>

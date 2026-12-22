@@ -198,6 +198,32 @@ export interface QorbiqPlanItem {
   discount?: number;
 }
 
+export interface RecurringPlanItem {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+  tagline: string;
+  price: number;
+  currency: 'INR';
+  intervalUnit: 'MONTH' | 'YEAR';
+  intervalCount: number;
+  durationDays: number;
+  autoPay: boolean;
+  qrIncluded: boolean;
+  nfcIncluded: boolean;
+  gstInclusive: boolean;
+  gstRatePct: number;
+  maxCycles: number;
+  hardwareEligibilityRule: 'AFTER_ACTIVATION' | 'AFTER_SECOND_RECURRING_DEBIT';
+  visibility: 'PUBLIC' | 'HIDDEN';
+  featured: boolean;
+  archived: boolean;
+  currentVersion: number;
+  cashfreePlanId: string;
+  features: string[];
+}
+
 export interface PlanDefinition {
   id: string;
   name: string;
@@ -1737,5 +1763,172 @@ export const freshTestApi = {
       body: JSON.stringify({ reason })
     });
     return await parseJsonResponse(res, 'Failed to submit deletion request');
+  },
+
+  // PART D: Recurring AutoPay Subscriptions & Hardware
+  async getRecurringPlans(): Promise<{
+    plans: RecurringPlanItem[];
+    termsVersion: string;
+    environment: 'sandbox' | 'production';
+    gracePeriodDays: number;
+    taxRegistered: boolean;
+  }> {
+    const res = await fetch('/api/recurring-plans', { cache: 'no-store' });
+    return await parseJsonResponse(res, 'Failed to load subscription plans');
+  },
+
+  async createRecurringSubscription(payload: {
+    planId: string;
+    businessId?: string;
+    shopId?: string;
+    customerName: string;
+    customerEmail: string;
+    customerPhone: string;
+    idempotencyKey?: string;
+    autopayConsentAccepted: true;
+    consentTermsVersion?: string;
+    shippingAddress?: Record<string, unknown>;
+  }) {
+    const res = await fetch('/api/subscriptions/create', {
+      method: 'POST',
+      headers: await getAuthHeaders(),
+      body: JSON.stringify(payload)
+    });
+    return await parseJsonResponse(res, 'Failed to initiate AutoPay subscription');
+  },
+
+  async verifyRecurringSubscription(subscriptionId: string) {
+    const res = await fetch('/api/subscriptions/verify', {
+      method: 'POST',
+      headers: await getAuthHeaders(),
+      body: JSON.stringify({ subscriptionId })
+    });
+    return await parseJsonResponse(res, 'Failed to verify subscription status');
+  },
+
+  async cancelAutopaySubscription(subscriptionId: string, reason?: string) {
+    const res = await fetch('/api/subscriptions/cancel', {
+      method: 'POST',
+      headers: await getAuthHeaders(),
+      body: JSON.stringify({ subscriptionId, reason })
+    });
+    return await parseJsonResponse(res, 'Failed to cancel AutoPay subscription');
+  },
+
+  async changeSubscriptionPlan(params: {
+    subscriptionId: string;
+    targetPlanId: string;
+    customerApproved: boolean;
+    approvalNote?: string;
+  }) {
+    const res = await fetch('/api/subscriptions/change-plan', {
+      method: 'POST',
+      headers: await getAuthHeaders(),
+      body: JSON.stringify(params)
+    });
+    return await parseJsonResponse(res, 'Failed to change subscription plan');
+  },
+
+  async getMySubscriptionFull() {
+    const res = await fetch('/api/my-subscription', { headers: await getAuthHeaders(), cache: 'no-store' });
+    return await parseJsonResponse(res, 'Failed to fetch my subscription details');
+  },
+
+  async saveHardwareShippingAddress(subscriptionId: string, address: Record<string, string>) {
+    const res = await fetch('/api/hardware-orders/address', {
+      method: 'POST',
+      headers: await getAuthHeaders(),
+      body: JSON.stringify({ subscriptionId, address })
+    });
+    return await parseJsonResponse(res, 'Failed to save shipping address');
+  },
+
+  async adminGetSubscriptions(params?: { q?: string; status?: string; source?: string; page?: number }) {
+    const qs = new URLSearchParams();
+    if (params?.q) qs.set('q', params.q);
+    if (params?.status) qs.set('status', params.status);
+    if (params?.source) qs.set('source', params.source);
+    if (params?.page) qs.set('page', String(params.page));
+    const res = await fetch(`/api/admin/subscriptions?${qs.toString()}`, {
+      headers: await getAuthHeaders(),
+      cache: 'no-store'
+    });
+    return await parseJsonResponse(res, 'Failed to fetch subscriptions');
+  },
+
+  async adminGetSubscriptionDetail(subId: string) {
+    const res = await fetch(`/api/admin/subscriptions/${encodeURIComponent(subId)}`, {
+      headers: await getAuthHeaders(),
+      cache: 'no-store'
+    });
+    return await parseJsonResponse(res, 'Failed to fetch subscription detail');
+  },
+
+  async adminRunSubscriptionAction(subId: string, payload: Record<string, unknown>) {
+    const res = await fetch(`/api/admin/subscriptions/${encodeURIComponent(subId)}/action`, {
+      method: 'POST',
+      headers: await getAuthHeaders(),
+      body: JSON.stringify(payload)
+    });
+    return await parseJsonResponse(res, 'Failed to run admin subscription action');
+  },
+
+  async adminReconcileSubscriptions() {
+    const res = await fetch('/api/admin/subscriptions/reconcile', {
+      method: 'POST',
+      headers: await getAuthHeaders()
+    });
+    return await parseJsonResponse(res, 'Reconciliation failed');
+  },
+
+  async adminGetRecurringPlans() {
+    const res = await fetch('/api/admin/recurring-plans', {
+      headers: await getAuthHeaders(),
+      cache: 'no-store'
+    });
+    return await parseJsonResponse(res, 'Failed to load recurring plans');
+  },
+
+  async adminSaveRecurringPlan(plan: Record<string, unknown>) {
+    const res = await fetch('/api/admin/recurring-plans', {
+      method: 'POST',
+      headers: await getAuthHeaders(),
+      body: JSON.stringify(plan)
+    });
+    return await parseJsonResponse(res, 'Failed to save recurring plan');
+  },
+
+  async adminGetBillingSettings() {
+    const res = await fetch('/api/admin/billing-settings', {
+      headers: await getAuthHeaders(),
+      cache: 'no-store'
+    });
+    return await parseJsonResponse(res, 'Failed to load billing settings');
+  },
+
+  async adminSaveBillingSettings(settings: Record<string, unknown>) {
+    const res = await fetch('/api/admin/billing-settings', {
+      method: 'PUT',
+      headers: await getAuthHeaders(),
+      body: JSON.stringify(settings)
+    });
+    return await parseJsonResponse(res, 'Failed to save billing settings');
+  },
+
+  async adminGetHardwareOrders() {
+    const res = await fetch('/api/admin/hardware-orders', {
+      headers: await getAuthHeaders(),
+      cache: 'no-store'
+    });
+    return await parseJsonResponse(res, 'Failed to load hardware orders');
+  },
+
+  async adminUpdateHardwareOrder(orderId: string, payload: Record<string, unknown>) {
+    const res = await fetch(`/api/admin/hardware-orders/${encodeURIComponent(orderId)}`, {
+      method: 'PATCH',
+      headers: await getAuthHeaders(),
+      body: JSON.stringify(payload)
+    });
+    return await parseJsonResponse(res, 'Failed to update hardware order');
   }
 };
