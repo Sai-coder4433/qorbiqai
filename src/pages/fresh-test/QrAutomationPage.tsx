@@ -45,7 +45,7 @@ import { useBusiness } from '../../lib/business-context.tsx';
 
 export const QrAutomationPage: React.FC = () => {
   const { shopId: routeShopId } = useParams<{ shopId?: string }>();
-  const { activeBusiness } = useBusiness();
+  const { activeBusiness, refreshActiveBusiness } = useBusiness();
   const targetShopId = routeShopId || activeBusiness?.id || '';
   // State: Business Setup
   const [business, setBusiness] = useState<BusinessData | null>(null);
@@ -107,8 +107,31 @@ export const QrAutomationPage: React.FC = () => {
       if (sub) setSubscription(sub);
 
       if (qrs.length > 0) {
-        setQrCode(qrs[0]);
-        renderQrImages(qrs[0].destinationUrl);
+        const preferredCode = biz?.uniqueQrCode || biz?.uniqueCode || '';
+        const selected =
+          (preferredCode ? qrs.find((q) => q.uniqueCode === preferredCode) : null) ||
+          qrs.find((q) => q.uniqueCode && !q.uniqueCode.startsWith('code_')) ||
+          qrs[qrs.length - 1];
+        setQrCode(selected);
+        renderQrImages(getQorbiqQrUrl(selected, biz));
+      } else if (biz?.uniqueQrCode || biz?.uniqueCode) {
+        const fallbackCode = biz.uniqueQrCode || biz.uniqueCode || '';
+        const synthQr: QrCodeData = {
+          id: `qr_${biz.id}`,
+          businessId: biz.id,
+          ownerUid: biz.ownerUid || '',
+          label: 'Primary Dynamic Stand',
+          uniqueCode: fallbackCode,
+          destinationUrl: biz.googleReviewUrl || '',
+          status: 'ACTIVE',
+          createdAt: biz.createdAt || new Date().toISOString(),
+          updatedAt: biz.updatedAt || new Date().toISOString()
+        };
+        setQrCode(synthQr);
+        setQrCodes([synthQr]);
+        renderQrImages(getQorbiqQrUrl(synthQr, biz));
+      } else {
+        setQrCode(null);
       }
 
       // 3. Load Analytics
@@ -116,6 +139,21 @@ export const QrAutomationPage: React.FC = () => {
     } catch (err: any) {
       console.warn('Initialization note:', err.message);
     }
+  };
+
+  const getQorbiqQrUrl = (qr?: Partial<QrCodeData> | null, bizOverride?: BusinessData | null): string => {
+    const bizObj = bizOverride || business || activeBusiness;
+    const code =
+      (qr?.uniqueCode && qr.uniqueCode.trim()) ||
+      (bizObj as any)?.uniqueQrCode ||
+      bizObj?.uniqueCode ||
+      '';
+    if (!code) return '';
+    const origin =
+      typeof window !== 'undefined' && !window.location.origin.includes('localhost')
+        ? window.location.origin
+        : 'https://qorbiqai.com';
+    return `${origin}/r/${code}`;
   };
 
   const refreshAnalytics = async (bizIdParam?: string) => {
@@ -157,21 +195,31 @@ export const QrAutomationPage: React.FC = () => {
     setBusinessSuccess(null);
 
     try {
-      const saved = await freshTestApi.saveBusiness({
-        businessName: businessName.trim(),
-        logoUrl: logoUrl.trim() || undefined,
-        googleReviewUrl: googleReviewUrl.trim(),
-        location: location.trim() || undefined
-      });
+      const effectiveId = business?.id || targetShopId || undefined;
+      const saved = await freshTestApi.saveBusiness(
+        {
+          id: effectiveId,
+          businessName: businessName.trim(),
+          logoUrl: logoUrl.trim() || undefined,
+          googleReviewUrl: googleReviewUrl.trim(),
+          location: location.trim() || undefined
+        },
+        effectiveId
+      );
       setBusiness(saved);
       setBusinessSuccess('Business setup saved successfully!');
+      await refreshActiveBusiness().catch(() => {});
 
-      // If QR exists, re-sync safely without letting a sync error overwrite save success
+      // Keep QR preview encoding Qorbiq permanent /r/ route
       try {
-        const qr = await freshTestApi.getQrCode();
-        if (qr) {
-          setQrCode(qr);
-          renderQrImages(qr.destinationUrl);
+        const list = await freshTestApi.getQrCodes(saved.id || effectiveId);
+        const preferred =
+          list.find((q) => q.uniqueCode === (saved.uniqueQrCode || qrCode?.uniqueCode)) ||
+          list[0] ||
+          qrCode;
+        if (preferred) {
+          setQrCode(preferred);
+          renderQrImages(getQorbiqQrUrl(preferred, saved));
         }
       } catch (qrSyncErr) {
         console.warn('QR sync note:', qrSyncErr);
@@ -189,15 +237,22 @@ export const QrAutomationPage: React.FC = () => {
     setQrError(null);
 
     try {
+      const effectiveId = business?.id || targetShopId || undefined;
+      let latestBiz = business;
       // Auto-save business settings first if filled in the form
       if (businessName.trim() && googleReviewUrl.trim()) {
-        const saved = await freshTestApi.saveBusiness({
-          businessName: businessName.trim(),
-          logoUrl: logoUrl.trim() || undefined,
-          googleReviewUrl: googleReviewUrl.trim(),
-          location: location.trim() || undefined
-        });
+        const saved = await freshTestApi.saveBusiness(
+          {
+            id: effectiveId,
+            businessName: businessName.trim(),
+            logoUrl: logoUrl.trim() || undefined,
+            googleReviewUrl: googleReviewUrl.trim(),
+            location: location.trim() || undefined
+          },
+          effectiveId
+        );
         setBusiness(saved);
+        latestBiz = saved;
       } else if (!business || !business.googleReviewUrl) {
         setQrError('Please save your Business Setup and Google Review URL before generating a QR code.');
         setGeneratingQr(false);
@@ -206,15 +261,17 @@ export const QrAutomationPage: React.FC = () => {
 
       const generated = await freshTestApi.generateQrCode(
         'Primary Dynamic Stand',
-        business?.id,
-        business?.googleReviewUrl || googleReviewUrl.trim(),
-        business?.businessName || businessName.trim()
+        latestBiz?.id || effectiveId,
+        latestBiz?.googleReviewUrl || googleReviewUrl.trim(),
+        latestBiz?.businessName || businessName.trim(),
+        true
       );
       setQrCode(generated);
-      const list = await freshTestApi.getQrCodes(business?.id);
+      const list = await freshTestApi.getQrCodes(latestBiz?.id || effectiveId);
       setQrCodes(list);
-      await renderQrImages(generated.destinationUrl);
-      refreshAnalytics();
+      await renderQrImages(getQorbiqQrUrl(generated, latestBiz));
+      await refreshActiveBusiness().catch(() => {});
+      refreshAnalytics(latestBiz?.id || effectiveId);
     } catch (err: any) {
       setQrError(err.message || 'Failed to generate QR code');
     } finally {
@@ -230,18 +287,19 @@ export const QrAutomationPage: React.FC = () => {
     setCreatingQr(true);
     setQrError(null);
     try {
+      const effectiveId = business?.id || targetShopId || undefined;
       const created = await freshTestApi.createQrCode(
         label,
-        business?.id,
+        effectiveId,
         business?.googleReviewUrl || googleReviewUrl.trim(),
         business?.businessName || businessName.trim()
       );
-      const list = await freshTestApi.getQrCodes(business?.id);
+      const list = await freshTestApi.getQrCodes(effectiveId);
       setQrCodes(list);
       setQrCode(created);
-      await renderQrImages(created.destinationUrl);
+      await renderQrImages(getQorbiqQrUrl(created));
       setShowNewQrModal(false);
-      refreshAnalytics();
+      refreshAnalytics(effectiveId);
     } catch (err: any) {
       setQrError(err.message || 'Failed to create QR stand');
     } finally {
@@ -253,12 +311,12 @@ export const QrAutomationPage: React.FC = () => {
     const nextStatus = currentStatus === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
     try {
       await freshTestApi.updateQrCode(id, { status: nextStatus });
-      const list = await freshTestApi.getQrCodes();
+      const list = await freshTestApi.getQrCodes(business?.id || targetShopId || undefined);
       setQrCodes(list);
       if (qrCode?.id === id) {
         setQrCode({ ...qrCode, status: nextStatus });
       }
-      refreshAnalytics();
+      refreshAnalytics(business?.id || targetShopId || undefined);
     } catch (err: any) {
       alert(err.message || 'Failed to update status');
     }
@@ -266,13 +324,14 @@ export const QrAutomationPage: React.FC = () => {
 
   const handleSelectActiveQr = (qr: QrCodeData) => {
     setQrCode(qr);
-    renderQrImages(qr.destinationUrl);
+    renderQrImages(getQorbiqQrUrl(qr));
   };
 
   const handleCopyQrLink = async () => {
-    if (!qrCode) return;
+    const url = getQorbiqQrUrl(qrCode);
+    if (!url) return;
     try {
-      await navigator.clipboard.writeText(qrCode.destinationUrl);
+      await navigator.clipboard.writeText(url);
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2500);
     } catch (err) {
@@ -284,7 +343,7 @@ export const QrAutomationPage: React.FC = () => {
   const [downloadingSvg, setDownloadingSvg] = useState(false);
 
   const handleDownloadPng = async (customUrl?: string, customLabel?: string) => {
-    const url = customUrl || qrCode?.destinationUrl;
+    const url = customUrl || getQorbiqQrUrl(qrCode);
     if (!url) return;
     try {
       setDownloadingHdPng(true);
@@ -299,7 +358,7 @@ export const QrAutomationPage: React.FC = () => {
   };
 
   const handleDownloadSvg = async (customUrl?: string, customLabel?: string) => {
-    const url = customUrl || qrCode?.destinationUrl;
+    const url = customUrl || getQorbiqQrUrl(qrCode);
     if (!url) return;
     try {
       setDownloadingSvg(true);
@@ -314,8 +373,9 @@ export const QrAutomationPage: React.FC = () => {
   };
 
   const handleTestScan = () => {
-    if (!qrCode) return;
-    window.open(qrCode.destinationUrl, '_blank', 'noopener,noreferrer');
+    const url = getQorbiqQrUrl(qrCode);
+    if (!url) return;
+    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   const handleScannerResult = (scannedUrl: string) => {
@@ -570,10 +630,10 @@ export const QrAutomationPage: React.FC = () => {
                 <div className="space-y-3 flex-1 text-center sm:text-left">
                   <div>
                     <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-                      Permanent Redirect URL
+                      Permanent Qorbiq QR URL
                     </span>
                     <p className="font-mono text-xs text-blue-600 break-all select-all font-medium mt-0.5">
-                      {qrCode.destinationUrl}
+                      {getQorbiqQrUrl(qrCode)}
                     </p>
                   </div>
 
@@ -614,7 +674,7 @@ export const QrAutomationPage: React.FC = () => {
                       <span>Permanent Dynamic QR • Zero Expiry</span>
                     </div>
                     <p className="text-[11px] text-emerald-700 leading-relaxed">
-                      Physical QR encodes permanent ReviewFlow route (<span className="font-mono">{qrCode.destinationUrl}</span>). If you change your Google link later, this QR keeps working automatically without reprinting.
+                      Physical QR encodes permanent Qorbiq AI route (<span className="font-mono">{getQorbiqQrUrl(qrCode)}</span>). If you change your Google link later, this QR keeps working automatically without reprinting.
                     </p>
                   </div>
                 </div>
@@ -722,7 +782,7 @@ export const QrAutomationPage: React.FC = () => {
                             </span>
                           )}
                         </div>
-                        <span className="text-[11px] text-slate-400 font-mono">{q.destinationUrl}</span>
+                        <span className="text-[11px] text-slate-400 font-mono">{getQorbiqQrUrl(q)}</span>
                       </td>
                       <td className="py-3 px-4 font-mono font-medium text-slate-600">{q.uniqueCode}</td>
                       <td className="py-3 px-4">
@@ -752,7 +812,7 @@ export const QrAutomationPage: React.FC = () => {
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleDownloadPng(q.destinationUrl, q.label)}
+                            onClick={() => handleDownloadPng(getQorbiqQrUrl(q), q.label)}
                             className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs cursor-pointer flex items-center gap-0.5"
                             title="Download 3000x3000px Ultra HD PNG"
                           >
@@ -761,7 +821,7 @@ export const QrAutomationPage: React.FC = () => {
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleDownloadSvg(q.destinationUrl, q.label)}
+                            onClick={() => handleDownloadSvg(getQorbiqQrUrl(q), q.label)}
                             className="p-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg text-xs cursor-pointer flex items-center gap-0.5"
                             title="Download lossless vector SVG"
                           >
@@ -771,7 +831,7 @@ export const QrAutomationPage: React.FC = () => {
                           <button
                             type="button"
                             onClick={async () => {
-                              await navigator.clipboard.writeText(q.destinationUrl);
+                              await navigator.clipboard.writeText(getQorbiqQrUrl(q));
                               alert('Copied URL for ' + q.label);
                             }}
                             className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs cursor-pointer"
