@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   QrCode,
@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 
 export const LandingBelowFold: React.FC = () => {
+  const [plan6Price, setPlan6Price] = useState(1800);
+  const [plan12Price, setPlan12Price] = useState(2999);
   const [inquiryName, setInquiryName] = useState('');
   const [inquiryBusiness, setInquiryBusiness] = useState('');
   const [inquiryPhone, setInquiryPhone] = useState('');
@@ -28,6 +30,20 @@ export const LandingBelowFold: React.FC = () => {
   const [inquiryLoading, setInquiryLoading] = useState(false);
   const [inquirySubmitted, setInquirySubmitted] = useState(false);
   const [inquiryError, setInquiryError] = useState('');
+
+  useEffect(() => {
+    fetch('/api/plans', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: any) => {
+        if (Array.isArray(data?.plans)) {
+          for (const p of data.plans) {
+            if (p?.id === 'qorbiq_6_months' && typeof p.price === 'number') setPlan6Price(p.price);
+            if (p?.id === 'qorbiq_12_months' && typeof p.price === 'number') setPlan12Price(p.price);
+          }
+        }
+      })
+      .catch(() => undefined);
+  }, []);
 
   const handleInquirySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -249,7 +265,7 @@ export const LandingBelowFold: React.FC = () => {
               </div>
               <div className="pt-2 pb-4 border-b border-slate-100">
                 <div className="flex items-baseline gap-1">
-                  <span className="text-4xl font-black text-slate-900">₹1,800</span>
+                  <span className="text-4xl font-black text-slate-900">₹{plan6Price.toLocaleString('en-IN')}</span>
                   <span className="text-sm font-semibold text-slate-500">/ 180 Days</span>
                 </div>
               </div>
@@ -271,7 +287,7 @@ export const LandingBelowFold: React.FC = () => {
               to="/pricing"
               className="w-full py-3.5 px-6 rounded-2xl font-bold text-xs sm:text-sm text-center border-2 border-slate-900 text-slate-900 hover:bg-slate-900 hover:text-white transition-colors flex items-center justify-center gap-2"
             >
-              <span>Choose 6 Months — ₹1,800</span>
+              <span>Choose 6 Months — ₹{plan6Price.toLocaleString('en-IN')}</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
@@ -288,7 +304,7 @@ export const LandingBelowFold: React.FC = () => {
               </div>
               <div className="pt-2 pb-4 border-b border-slate-100">
                 <div className="flex items-baseline gap-1">
-                  <span className="text-4xl font-black text-slate-900">₹2,999</span>
+                  <span className="text-4xl font-black text-slate-900">₹{plan12Price.toLocaleString('en-IN')}</span>
                   <span className="text-sm font-semibold text-slate-500">/ 365 Days</span>
                 </div>
               </div>
@@ -310,7 +326,7 @@ export const LandingBelowFold: React.FC = () => {
               to="/pricing"
               className="w-full py-3.5 px-6 rounded-2xl font-bold text-xs sm:text-sm text-center bg-blue-600 hover:bg-blue-700 text-white shadow-md transition-colors flex items-center justify-center gap-2"
             >
-              <span>Choose 12 Months — ₹2,999</span>
+              <span>Choose 12 Months — ₹{plan12Price.toLocaleString('en-IN')}</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
@@ -461,7 +477,7 @@ export const LandingBelowFold: React.FC = () => {
             },
             {
               q: 'Are there any automatic recurring charges?',
-              a: 'No. Both plans (₹1,800 for 180 days and ₹2,999 for 365 days) are strictly one-time manual payments.'
+              a: `No. Both plans (₹${plan6Price.toLocaleString('en-IN')} for 180 days and ₹${plan12Price.toLocaleString('en-IN')} for 365 days) are strictly one-time manual payments.`
             }
           ].map((item) => (
             <div key={item.q} className="bg-white p-6 rounded-2xl border border-slate-200 space-y-1.5">

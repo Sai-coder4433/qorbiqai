@@ -563,7 +563,11 @@ export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | n
       privateKey: env.FIREBASE_PRIVATE_KEY
     }).catch(() => null);
     const activeConfig = await loadActivePlanConfig(ctx, adminHeader || undefined);
-    return jsonResponse({ plans: activeConfig.plans, currentVersion: activeConfig.currentVersion });
+    return jsonResponse(
+      { plans: activeConfig.plans, currentVersion: activeConfig.currentVersion },
+      200,
+      { 'Cache-Control': 'no-store' }
+    );
   }
 
   // GET /api/plans/reviewflow_unlimited (legacy plan config alias used by BusinessesPage)
@@ -573,20 +577,24 @@ export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | n
       privateKey: env.FIREBASE_PRIVATE_KEY
     }).catch(() => null);
     const activeConfig = await loadActivePlanConfig(ctx, adminHeader || undefined);
-    return jsonResponse({
-      success: true,
-      plan: {
-        id: activeConfig.id,
-        name: activeConfig.name,
-        tagline: activeConfig.tagline,
-        monthlyPrice: activeConfig.plans[0].price,
-        yearlyPrice: activeConfig.plans[1].price,
-        currency: activeConfig.currency,
-        features: activeConfig.features,
-        currentVersion: activeConfig.currentVersion,
-        discount: activeConfig.discount
-      }
-    });
+    return jsonResponse(
+      {
+        success: true,
+        plan: {
+          id: activeConfig.id,
+          name: activeConfig.name,
+          tagline: activeConfig.tagline,
+          monthlyPrice: activeConfig.plans[0].price,
+          yearlyPrice: activeConfig.plans[1].price,
+          currency: activeConfig.currency,
+          features: activeConfig.features,
+          currentVersion: activeConfig.currentVersion,
+          discount: activeConfig.discount
+        }
+      },
+      200,
+      { 'Cache-Control': 'no-store' }
+    );
   }
 
   // GET /api/config/cashfree (public App ID + environment only)

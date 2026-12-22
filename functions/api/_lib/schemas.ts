@@ -128,9 +128,15 @@ export const ReviewDraftSchema = z
   .refine(
     (d) => {
       const text = (d.customerText || d.customerFeedback || d.customerExperience || '').trim();
-      return text.length >= 3;
+      const rawTopics = d.selectedTopics ?? d.topics ?? d.cardTitles ?? d.selectedExperienceCards ?? [];
+      const topicCount = Array.isArray(rawTopics)
+        ? rawTopics.filter((t) => typeof t === 'string' && t.trim().length > 0).length
+        : typeof rawTopics === 'string'
+          ? rawTopics.split(',').map((t) => t.trim()).filter(Boolean).length
+          : 0;
+      return text.length >= 3 || topicCount >= 1;
     },
-    { message: 'Please describe your own genuine experience (at least 3 characters) to draft a review.' }
+    { message: 'Please select at least 1 topic box or describe your visit (at least 3 characters) to draft a review.' }
   );
 
 export const CreatePaymentIntentSchema = z.object({

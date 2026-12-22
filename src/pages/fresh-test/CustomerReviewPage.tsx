@@ -111,10 +111,11 @@ export const CustomerReviewPage: React.FC = () => {
   // Core Generation & Regeneration Handler (Fail-closed Uniqueness Gate)
   const handleGenerateDraft = async (isRegen = false) => {
     const trimmedInput = customerText.trim();
+    const hasTopicBoxes = selectedCardIds.length > 0;
 
-    if (!trimmedInput || trimmedInput.length < 3) {
+    if ((!trimmedInput || trimmedInput.length < 3) && !hasTopicBoxes) {
       setGenerationError(
-        'Please write at least a short note about your genuine visit (3+ characters) before drafting with AI, or open Google Review directly below.'
+        'Please select at least 1 topic box above or write a short note (3+ characters) before drafting with AI, or open Google Review directly below.'
       );
       return;
     }
@@ -322,7 +323,7 @@ export const CustomerReviewPage: React.FC = () => {
   }
 
   const selectedCards = experienceCards.filter(c => selectedCardIds.includes(c.id));
-  const canGenerate = customerText.trim().length >= 3 && !generating && !isRegenerating;
+  const canGenerate = (customerText.trim().length >= 3 || selectedCardIds.length > 0) && !generating && !isRegenerating;
 
   return (
     <div key="ready" className="min-h-screen bg-slate-50 text-slate-900 flex flex-col items-center justify-start p-4 sm:p-6 font-sans antialiased">
@@ -451,7 +452,8 @@ export const CustomerReviewPage: React.FC = () => {
                     htmlFor="customerExperienceInput"
                     className="block text-xs font-bold text-slate-800 mb-1"
                   >
-                    Tell us about your visit <span className="text-rose-600 font-normal">*</span>
+                    Tell us about your visit{' '}
+                    <span className="text-slate-600 font-normal">(optional if topics selected)</span>
                   </label>
                   <textarea
                     id="customerExperienceInput"
@@ -555,11 +557,11 @@ export const CustomerReviewPage: React.FC = () => {
                   </div>
                 )}
 
-                {customerText.trim().length < 3 && (
+                {customerText.trim().length < 3 && selectedCardIds.length === 0 && (
                   <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-start gap-2">
                     <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                     <span>
-                      Please write a short line about your visit in <strong>Tell us about your visit</strong> above (3+ characters) to unlock <strong>Generate Review</strong>.
+                      Select at least 1 topic box above or write a short line in <strong>Tell us about your visit</strong> to unlock <strong>Generate Review</strong>.
                     </span>
                   </div>
                 )}

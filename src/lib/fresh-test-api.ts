@@ -630,7 +630,7 @@ export const freshTestApi = {
 
   /** Get all official Qorbiq AI One-Time payment plans */
   async getOfficialPlans(): Promise<{ plans: QorbiqPlanItem[]; mainPlan: any }> {
-    const res = await fetch('/api/plans');
+    const res = await fetch('/api/plans', { cache: 'no-store' });
     const data = await parseJsonResponse(res, 'Failed to load official plans');
     return {
       plans: data.plans || [],

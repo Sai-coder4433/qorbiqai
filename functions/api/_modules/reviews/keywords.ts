@@ -35,7 +35,7 @@ export const CANONICAL_KEYWORDS: ReadonlyArray<CanonicalKeywordDef> = [
   { key: 'billing_speed', label: 'Quick Billing', aliases: ['billing', 'bill', 'quick', 'quickly', 'fast', 'झटपट', 'त्वरित', 'जल्दी', 'बिल'] },
   { key: 'cleanliness', label: 'Cleanliness & Hygiene', aliases: ['clean', 'cleanliness', 'hygiene', 'hygienic', 'svachh', 'swachh', 'स्वच्छ', 'स्वच्छता', 'साफ', 'सफाई'] },
   { key: 'ambience', label: 'Ambience & Seating', aliases: ['ambience', 'ambiance', 'seating', 'atmosphere', 'decor', 'वातावरण', 'बैठक'] },
-  { key: 'pricing_value', label: 'Value & Pricing', aliases: ['price', 'pricing', 'charge', 'charges', 'cost', 'worth', 'किंमत', 'दाम', 'स्वस्त', 'सस्ता'] },
+  { key: 'pricing_value', label: 'Value & Pricing', aliases: ['value', 'money', 'price', 'pricing', 'charge', 'charges', 'cost', 'worth', 'किंमत', 'दाम', 'स्वस्त', 'सस्ता'] },
   { key: 'parking', label: 'Parking', aliases: ['parking', 'पार्किंग'] },
   { key: 'packaging_delivery', label: 'Packaging & Delivery', aliases: ['packing', 'packaging', 'parcel', 'delivery', 'takeaway', 'पॅकिंग', 'पार्सल'] },
   { key: 'doctor_care', label: 'Care & Consultation', aliases: ['doctor', 'treatment', 'checkup', 'prescription', 'medicine', 'डॉक्टर', 'उपचार', 'औषध'] },

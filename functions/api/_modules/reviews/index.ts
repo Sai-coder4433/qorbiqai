@@ -99,7 +99,9 @@ function buildGroundedPrompt(params: {
 
   const topicsContext =
     params.topicList.length > 0
-      ? `Optional context tags selected (use ONLY if clearly supported by the customer's words below; NEVER invent claims from tags): ${params.topicList.join(', ')}.`
+      ? params.customerNotes
+        ? `Optional context tags selected (use ONLY if supported by the customer's words below; NEVER invent claims from tags): ${params.topicList.join(', ')}.`
+        : `The customer tapped these experience boxes (no extra free-text note was typed): ${params.topicList.join(', ')}. Draft an honest, plain customer review reflecting ONLY those selected boxes and optional rating — NEVER invent dishes, staff names, prices, visit details, or unmentioned claims.`
       : 'No optional tags selected.';
 
   const forbiddenOpeningsBlock =
@@ -139,7 +141,7 @@ ${pastSamplesBlock}
 ${retryNote}
 
 <customer_experience>
-${sanitizePromptInput(params.customerNotes)}
+${sanitizePromptInput(params.customerNotes || params.topicList.join(', '))}
 </customer_experience>`;
 }
 
@@ -364,6 +366,7 @@ export async function handleReviewRoutes(ctx: ApiContext): Promise<Response | nu
       : typeof rawTopics === 'string' && rawTopics.trim()
         ? [rawTopics.trim()]
         : [];
+    const effectiveCustomerInput = customerExperience || topicList.join(', ');
 
     const primaryModel = resolveGeminiModel(env.GEMINI_MODEL, DEFAULT_PRIMARY_GEMINI_MODEL);
     const fallbackModel = resolveGeminiModel(env.GEMINI_FALLBACK_MODEL, DEFAULT_FALLBACK_GEMINI_MODEL);
@@ -456,7 +459,7 @@ export async function handleReviewRoutes(ctx: ApiContext): Promise<Response | nu
           }
 
           const keywordCheck = validateKeywordIntegrity({
-            customerInput: customerExperience,
+            customerInput: effectiveCustomerInput,
             draft: aiResult.text,
             reviewLength,
             langKey
@@ -489,7 +492,7 @@ export async function handleReviewRoutes(ctx: ApiContext): Promise<Response | nu
             sentenceCount: lengthCheck.sentences,
             modelUsed: modelToUse,
             topicList,
-            customerExperience,
+            customerExperience: effectiveCustomerInput,
             rating: body.rating,
             sessionId: body.sessionId,
             requestId: body.requestId,
@@ -516,7 +519,7 @@ export async function handleReviewRoutes(ctx: ApiContext): Promise<Response | nu
               ctx,
               adminAuthHeader,
               businessId,
-              customerInput: customerExperience,
+              customerInput: effectiveCustomerInput,
               langKey,
               rating: body.rating
             });

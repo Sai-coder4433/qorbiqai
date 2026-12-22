@@ -299,7 +299,7 @@ export const PricingPage: React.FC = () => {
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              6 Months (₹1,800 INR)
+              6 Months (₹{plan6.price.toLocaleString('en-IN')} INR)
             </button>
             <button
               type="button"
@@ -310,10 +310,12 @@ export const PricingPage: React.FC = () => {
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <span>12 Months (₹2,999 INR)</span>
-              <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                Save ₹601
-              </span>
+              <span>12 Months (₹{plan12.price.toLocaleString('en-IN')} INR)</span>
+              {plan6.price * 2 > plan12.price && (
+                <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                  Save ₹{(plan6.price * 2 - plan12.price).toLocaleString('en-IN')}
+                </span>
+              )}
             </button>
           </div>
         </div>
@@ -364,7 +366,7 @@ export const PricingPage: React.FC = () => {
                 <span className="text-xs font-semibold text-slate-400">/ 180 Days</span>
               </div>
               <span className="text-[11px] text-slate-500 mt-1 block">
-                Single one-time payment of ₹1,800 · No automatic debits · Manual renewal
+                Single one-time payment of ₹{plan6.price.toLocaleString('en-IN')} · No automatic debits · Manual renewal
               </span>
             </div>
 
@@ -413,7 +415,7 @@ export const PricingPage: React.FC = () => {
               onClick={() => handleInitiateOrder(plan6)}
               className="w-full py-3.5 px-4 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer bg-blue-600 hover:bg-blue-700 text-white shadow-md hover:scale-[1.01]"
             >
-              <span>Choose 6 Months — ₹1,800 INR</span>
+              <span>Choose 6 Months — ₹{plan6.price.toLocaleString('en-IN')} INR</span>
               <ArrowRight className="w-4 h-4" />
             </button>
             <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400">
@@ -437,7 +439,11 @@ export const PricingPage: React.FC = () => {
           <div className="absolute top-5 right-5">
             <span className="inline-flex items-center gap-1 bg-emerald-500 text-white font-black text-[10px] uppercase tracking-wider px-3 py-1 rounded-full shadow-xs">
               <Sparkles className="w-3 h-3" />
-              <span>Best Value · Save ₹601</span>
+              <span>
+                {plan6.price * 2 > plan12.price
+                  ? `Best Value · Save ₹${(plan6.price * 2 - plan12.price).toLocaleString('en-IN')}`
+                  : 'Best Value · 365 Days'}
+              </span>
             </span>
           </div>
 
@@ -465,7 +471,11 @@ export const PricingPage: React.FC = () => {
                 <span className="text-xs font-semibold text-slate-400">/ 365 Days</span>
               </div>
               <span className="text-[11px] text-slate-500 mt-1 block">
-                Single one-time payment of ₹2,999 · Save ₹601 vs two 6-month cycles · No mandates
+                Single one-time payment of ₹{plan12.price.toLocaleString('en-IN')}{' '}
+                {plan6.price * 2 > plan12.price
+                  ? `· Save ₹${(plan6.price * 2 - plan12.price).toLocaleString('en-IN')} vs two 6-month cycles `
+                  : ''}
+                · No mandates
               </span>
             </div>
 
@@ -514,7 +524,7 @@ export const PricingPage: React.FC = () => {
               onClick={() => handleInitiateOrder(plan12)}
               className="w-full py-3.5 px-4 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer bg-blue-600 hover:bg-blue-700 text-white shadow-md hover:scale-[1.01]"
             >
-              <span>Choose 12 Months — ₹2,999 INR</span>
+              <span>Choose 12 Months — ₹{plan12.price.toLocaleString('en-IN')} INR</span>
               <ArrowRight className="w-4 h-4" />
             </button>
             <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400">

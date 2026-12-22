@@ -71,6 +71,9 @@ export const BillingPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [subscription, setSubscription] = useState<SubscriptionData | null>(null);
   const [invoices, setInvoices] = useState<any[]>([]);
+  const [livePlans, setLivePlans] = useState<Record<'qorbiq_6_months' | 'qorbiq_12_months', QorbiqPlanItem>>(
+    OFFICIAL_RENEWAL_PLANS
+  );
 
   // Renewal selection and confirmation state (Requirement 8 & 10)
   const [selectedRenewalPlan, setSelectedRenewalPlan] = useState<'qorbiq_6_months' | 'qorbiq_12_months'>('qorbiq_12_months');
@@ -87,12 +90,24 @@ export const BillingPage: React.FC = () => {
     try {
       setLoading(true);
       setActionError(null);
-      const [subRes, invRes] = await Promise.all([
+      const [subRes, invRes, plansRes] = await Promise.all([
         freshTestApi.getSubscription(),
-        freshTestApi.getMyInvoices()
+        freshTestApi.getMyInvoices(),
+        freshTestApi.getOfficialPlans().catch(() => null)
       ]);
       setSubscription(subRes.subscription);
       setInvoices(invRes.invoices || []);
+      if (plansRes?.plans && Array.isArray(plansRes.plans)) {
+        setLivePlans((prev) => {
+          const next = { ...prev };
+          for (const p of plansRes.plans) {
+            if (p?.id === 'qorbiq_6_months' || p?.id === 'qorbiq_12_months') {
+              next[p.id] = { ...next[p.id], ...p };
+            }
+          }
+          return next;
+        });
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Unable to load billing details.';
       console.error('Failed to load billing:', msg);
@@ -104,7 +119,7 @@ export const BillingPage: React.FC = () => {
 
   const handleOpenConfirmModal = (planId: 'qorbiq_6_months' | 'qorbiq_12_months') => {
     setActionError(null);
-    setConfirmingPlan(OFFICIAL_RENEWAL_PLANS[planId]);
+    setConfirmingPlan(livePlans[planId]);
   };
 
   const handleProceedWithRenewal = async () => {
@@ -160,29 +175,46 @@ export const BillingPage: React.FC = () => {
     );
   }
 
+  const plan6 = livePlans.qorbiq_6_months;
+  const plan12 = livePlans.qorbiq_12_months;
+  const yearlySavings = Math.max(0, plan6.price * 2 - plan12.price);
+
+  const rawExpiry =
+    subscription?.currentPeriodEnd ||
+    (subscription as any)?.expiryDate ||
+    (subscription as any)?.endDate ||
+    (subscription as any)?.validUntil;
+  const parsedExpiry = rawExpiry ? new Date(rawExpiry) : null;
+  const expiryDate = parsedExpiry && !Number.isNaN(parsedExpiry.getTime()) ? parsedExpiry : null;
+
   // Calculate status and entitlement
   const isExpired = subscription
     ? subscription.status === 'EXPIRED' ||
       subscription.status === 'expired' ||
-      new Date(subscription.currentPeriodEnd).getTime() <= Date.now()
+      (expiryDate ? expiryDate.getTime() <= Date.now() : false)
     : false;
 
-  const isActive = subscription && !isExpired && (subscription.status === 'ACTIVE' || subscription.status === 'active' || subscription.status === 'trialing');
-
-  const expiryDate = subscription?.currentPeriodEnd
-    ? new Date(subscription.currentPeriodEnd)
-    : null;
+  const isActive =
+    subscription &&
+    !isExpired &&
+    (subscription.status === 'ACTIVE' || subscription.status === 'active' || subscription.status === 'trialing');
 
   const rawStartDate = subscription?.currentPeriodStart || subscription?.createdAt;
-  const startDate = rawStartDate ? new Date(rawStartDate) : null;
+  const parsedStart = rawStartDate ? new Date(rawStartDate) : null;
+  const startDate = parsedStart && !Number.isNaN(parsedStart.getTime()) ? parsedStart : null;
 
   const daysRemaining = expiryDate
     ? Math.max(0, Math.ceil((expiryDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24)))
     : 0;
 
-  const currentPlanName = subscription?.planName || (subscription?.billingInterval === 'yearly' ? 'Qorbiq AI – 12 Months' : 'Qorbiq AI – 6 Months');
-  const currentDurationDays = subscription?.durationDays || (subscription?.billingInterval === 'yearly' ? 365 : 180);
-  const currentPrice = subscription?.price || subscription?.amount || (subscription?.billingInterval === 'yearly' ? 2999 : 1800);
+  const currentPlanName =
+    subscription?.planName || (subscription?.billingInterval === 'yearly' ? plan12.name : plan6.name);
+  const currentDurationDays =
+    subscription?.durationDays || (subscription?.billingInterval === 'yearly' ? plan12.durationDays : plan6.durationDays);
+  const currentPrice =
+    subscription?.price ||
+    subscription?.amount ||
+    (subscription?.billingInterval === 'yearly' ? plan12.price : plan6.price);
 
   return (
     <div className="max-w-4xl mx-auto space-y-8 pb-12 font-sans">
@@ -258,9 +290,11 @@ export const BillingPage: React.FC = () => {
                 <span className="text-xs text-slate-500 font-normal">INR ({currentDurationDays} Days)</span>
               </div>
               <span className="text-[11px] text-slate-500 block mt-1">
-                {isExpired
-                  ? `Expired on ${expiryDate?.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`
-                  : `Access valid until ${expiryDate?.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`}
+                {isExpired && expiryDate
+                  ? `Expired on ${expiryDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`
+                  : expiryDate
+                    ? `Access valid until ${expiryDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`
+                    : 'Active access · No expiry date recorded'}
               </span>
             </div>
           </div>
@@ -350,11 +384,11 @@ export const BillingPage: React.FC = () => {
                 <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 bg-blue-100/70 px-2 py-0.5 rounded-full">
                   Half-Yearly
                 </span>
-                <h3 className="text-lg font-black text-slate-900 mt-1">Qorbiq AI – 6 Months</h3>
-                <p className="text-xs text-slate-500">180 Days Access · Manual Renewal</p>
+                <h3 className="text-lg font-black text-slate-900 mt-1">{plan6.name}</h3>
+                <p className="text-xs text-slate-500">{plan6.durationDays} Days Access · Manual Renewal</p>
               </div>
               <div className="text-right">
-                <span className="text-2xl font-black text-slate-900">₹1,800</span>
+                <span className="text-2xl font-black text-slate-900">₹{plan6.price.toLocaleString('en-IN')}</span>
                 <span className="text-[10px] text-slate-500 block font-semibold">INR (One-Time)</span>
               </div>
             </div>
@@ -369,7 +403,7 @@ export const BillingPage: React.FC = () => {
                 }}
                 className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition-all cursor-pointer shadow-xs"
               >
-                Renew 6 Months (₹1,800)
+                Renew 6 Months (₹{plan6.price.toLocaleString('en-IN')})
               </button>
             </div>
           </div>
@@ -389,15 +423,17 @@ export const BillingPage: React.FC = () => {
                   <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 bg-blue-100/70 px-2 py-0.5 rounded-full">
                     Yearly
                   </span>
-                  <span className="text-[10px] font-black uppercase text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
-                    Save ₹601
-                  </span>
+                  {yearlySavings > 0 && (
+                    <span className="text-[10px] font-black uppercase text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
+                      Save ₹{yearlySavings.toLocaleString('en-IN')}
+                    </span>
+                  )}
                 </div>
-                <h3 className="text-lg font-black text-slate-900 mt-1">Qorbiq AI – 12 Months</h3>
-                <p className="text-xs text-slate-500">365 Days Access · Manual Renewal</p>
+                <h3 className="text-lg font-black text-slate-900 mt-1">{plan12.name}</h3>
+                <p className="text-xs text-slate-500">{plan12.durationDays} Days Access · Manual Renewal</p>
               </div>
               <div className="text-right">
-                <span className="text-2xl font-black text-slate-900">₹2,999</span>
+                <span className="text-2xl font-black text-slate-900">₹{plan12.price.toLocaleString('en-IN')}</span>
                 <span className="text-[10px] text-slate-500 block font-semibold">INR (One-Time)</span>
               </div>
             </div>
@@ -412,7 +448,7 @@ export const BillingPage: React.FC = () => {
                 }}
                 className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-all cursor-pointer shadow-xs"
               >
-                Renew 12 Months (₹2,999)
+                Renew 12 Months (₹{plan12.price.toLocaleString('en-IN')})
               </button>
             </div>
           </div>

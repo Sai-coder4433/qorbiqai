@@ -333,14 +333,33 @@ async function runPhase3Tests() {
       assert.equal(json.draft, undefined);
     });
 
-    await test('Honesty guard: Topic chips without customer words returns 400 validation error', async () => {
+    await test('Honesty guard: Completely empty input without customer words or topics returns 400 validation error', async () => {
       const res = await callReviewApi({
         businessName: 'Test Shop',
         businessId: 'shop_honest',
-        selectedTopics: ['Customer Service', 'Cleanliness'],
+        selectedTopics: [],
         customerText: ''
       });
       assert.equal(res.status, 400);
+    });
+
+    await test('Topic-box-only input unlocks draft generation while enforcing keyword honesty', async () => {
+      geminiQueue = [
+        { status: 200, text: 'Great coffee and pizza here.' },
+        { status: 200, text: 'The store maintained neat cleanliness and offered fair pricing for our visit.' }
+      ];
+      geminiCallCount = 0;
+      const res = await callReviewApi({
+        businessName: 'Test Shop',
+        businessId: 'shop_topic_only',
+        reviewLength: 'short',
+        selectedTopics: ['Cleanliness & Ambience', 'Value for Money'],
+        customerText: ''
+      });
+      assert.equal(res.status, 200);
+      assert.equal(geminiCallCount, 2);
+      const json = (await res.json()) as { draft?: string };
+      assert.equal(json.draft, 'The store maintained neat cleanliness and offered fair pricing for our visit.');
     });
 
     await test('FAIL CLOSED: Gemini 500 across 3 attempts returns 503 and zero static template draft', async () => {
