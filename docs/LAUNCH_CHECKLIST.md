@@ -14,10 +14,13 @@ Every launch gate item has a designated **Owner** and verified **Status / Result
 | Phase 3 AI Uniqueness Gate + CI Reservation Guard | Engineering | `npm run test:phase3` (23/23 incl. CI guard, metrics & topic-box-only honesty) | PASS (Local) |
 | Phase C2 Multilingual Keywords & Stuffing Detector | Engineering | `npx tsx tests/phase-c2-keywords.test.ts` (5/5) | PASS (Local) |
 | Phase C3 Manual Onboarding, MFA & Credit Notes | Engineering | `npx tsx tests/phase-c3-manual-admin.test.ts` (6/6) | PASS (Local) |
-| Phase 4 Panels, Scope & `/r/:code` Bundle Perf | Engineering | `npm run test:phase4` (7/7, Customer chunk 6.47 KB gzip) | PASS (Local) |
+| Phase 4 Panels, Scope & `/r/:code` Bundle Perf | Engineering | `npm run test:phase4` (7/7, Customer chunk 6.55 KB gzip; index.css 14.09 KB gzip; -25 legacy pages) | PASS (Local) |
 | Phase 5 Hardening, Rate Limits & Dynamic Plans | Engineering | `npm run test:phase5` (12/12) | PASS (Local) |
+| Phase D1 Billing Model, State Machine & Rules | Engineering | `npx tsx tests/phase-d1-billing-model.test.ts` (8/8) | PASS (Local) |
+| Part D E2E AutoPay, Webhooks, Dunning, Versioning & Fault Isolation | Engineering | `npx tsx tests/phase-d2-d6-autopay.test.ts` (9/9, mock Cashfree + in-mem Firestore) | PASS (Local) |
+| Owner Export/Delete, Admin System Health & Legacy Cleanup | Engineering | `GET /api/auth/export-data`, `POST /api/auth/delete-request`, `GET /api/admin/system-health` | PASS (Local) |
 | Cashfree, Security Regression & Standee Admin Suites | Engineering | `npm test` (47/47 & 43/43) + `super-admin-billing-standee.test.ts` (54/54) | PASS (Local) |
-| Firestore Rules Production Deploy | Engineering / Owner | `firebase deploy --only firestore:rules --project localos-ai-prod-saas` | PASS (Live Prod) |
+| Firestore Rules Production Deploy (incl. Part D collections) | Engineering / Owner | `firebase deploy --only firestore:rules --project localos-ai-prod-saas` | PENDING APPROVAL (`feat/part-d-autopay` uncommitted to prod) |
 
 ---
 
@@ -25,12 +28,14 @@ Every launch gate item has a designated **Owner** and verified **Status / Result
 | Item | Owner | Command / Evidence | Status |
 | :--- | :--- | :--- | :--- |
 | 500 Concurrent QR Scans + 100 Concurrent Review Gens | Engineering | `npx tsx tests/phase-c6-launch-load.test.ts` (3/3) | PASS (Edge Worker Sim) |
+| Page 11 Live 500-Draft Staging Firestore Duplicate Test | Engineering / Owner | Requires dedicated Staging Firebase REST credentials | NOT TESTED (Needs Staging Firestore) |
 | QR Error-Correction H PNG & SVG Decode Check | Engineering | `qrcode` + `fast-png` + `jsqr` roundtrip in `phase-c6-launch-load.test.ts` | PASS (Local) |
 | Enable PITR (7d), Delete Protection & Daily/Weekly Backups | Engineering / Owner | `firebase firestore:databases:update` + `backups:schedules:create` (`88d97676`, `dfbee9f8`) on `localos-ai-prod-saas` | PASS (Live Prod) |
 | Live English / Marathi / Hindi AI + Topic-Only Drafts & Telemetry | Engineering | `POST https://qorbiqai.com/api/ai/review-draft` (`attempts: 1`, `ai_daily_metrics/2026-12-22` HTTP 200) | PASS (Live API EN/MR/HI) |
 | Lighthouse 4G Audit (Landing Perf 90+, Acc 95+, SEO 95+, LCP < 2.5s) | Engineering | `https://qorbiqai.com/` -> **Perf 98, Acc 100, SEO 100, LCP 2.00s, CLS 0** (`https://qorbiqai.com/r/code_cGCE5A96` -> **Perf 84, Acc 100, SEO 100, CLS 0**) | PASS (Landing Target Met) |
 | Separate Staging Firebase + Cloudflare Env | Product Owner | Provision `localos-ai-staging` (`gcloud` CLI not installed; only prod project exists) | PENDING OWNER ACTION |
-| Live Cashfree Checkout + Webhook + Invoice E2E (UI) | Product Owner + Eng | `/api/plans` live sync fixed (`no-store`); interactive browser checkout needs logged-in browser | NOT TESTED (Needs Owner UI Checkout) |
+| Live Cashfree AutoPay Sandbox API (§2a–2h) + Webhook + GST Invoice E2E | Product Owner + Eng | `.env` currently has only Production Cashfree keys (`CASHFREE_SANDBOX_APP_ID` / `CASHFREE_SANDBOX_SECRET_KEY` missing) | NOT TESTED (Needs Cashfree Sandbox Keys) |
+| Live Notification Emails (`RESEND_API_KEY`) & Daily Cron (`CRON_SECRET`) | Product Owner + Eng | `POST /api/internal/reconcile-subscriptions` & email delivery verified in mock tests only | NOT TESTED (Secrets not set in prod/staging) |
 | Live Manual Customer Onboarding + MFA Enrollment | Product Owner + Eng | `chakankarsai@gmail.com` checked via SA (`mfaEnrolledCount: 0`); enroll MFA before setting `REQUIRE_ADMIN_MFA=true` | NOT TESTED (Needs Owner MFA Enroll) |
 | Real Backup Restore Drill on Staging (Record Duration) | Product Owner + Eng | First daily/weekly snapshot pending; requires `gcloud` + separate restricted bucket + staging DB | NOT TESTED (Needs Staging GCP) |
 

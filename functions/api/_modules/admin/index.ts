@@ -442,31 +442,7 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
     }
   }
 
-  // GET /api/admin/subscriptions
-  if (url.pathname === '/api/admin/subscriptions' && request.method === 'GET') {
-    const adminHeader = await getFirebaseAdminAuthHeader({
-      clientEmail: env.FIREBASE_CLIENT_EMAIL,
-      privateKey: env.FIREBASE_PRIVATE_KEY
-    }).catch(() => null);
-    const [subscriptions, activeConfig] = await Promise.all([
-      safeQueryCollection(ctx, 'subscriptions', 200),
-      loadActivePlanConfig(ctx, adminHeader || ctx.authHeader)
-    ]);
-    return jsonResponse({
-      subscriptions,
-      plan: {
-        id: activeConfig.id,
-        name: activeConfig.name,
-        tagline: activeConfig.tagline,
-        priceMonthly: activeConfig.plans[0].price,
-        priceYearly: activeConfig.plans[1].price,
-        maxAiMonthly: 1000,
-        maxQrCodes: 5,
-        maxBusinesses: 5,
-        features: activeConfig.features
-      }
-    });
-  }
+  // Note: /api/admin/subscriptions is handled by handleAdminPartDRoutes below (MFA + full MRR/ARR/filters telemetry).
 
   // GET /api/admin/payments | POST /api/admin/payments/:id/refund
   if (url.pathname === '/api/admin/payments' && request.method === 'GET') {

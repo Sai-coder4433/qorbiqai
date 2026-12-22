@@ -3,6 +3,7 @@
  * Billing Settings & Hardware Fulfillment APIs (MFA + Server RBAC + Audited).
  */
 
+import { requireSuperAdminMfa } from '../../_lib/auth.ts';
 import { getFirebaseAdminAuthHeader } from '../../_lib/firebase-admin.ts';
 import {
   AtomicWriteOperation,
@@ -68,6 +69,9 @@ async function auditAdminEvent(
 }
 
 export async function handleAdminPartDRoutes(ctx: ApiContext): Promise<Response | null> {
+  const mfaErr = await requireSuperAdminMfa(ctx);
+  if (mfaErr) return mfaErr;
+
   const { url, request, env } = ctx;
   const adminHeader = await getFirebaseAdminAuthHeader({
     clientEmail: env.FIREBASE_CLIENT_EMAIL,
