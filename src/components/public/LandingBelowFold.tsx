@@ -97,30 +97,33 @@ export const LandingBelowFold: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {[
               {
-                step: '1',
+                step: '01',
                 title: 'Scan Permanent QR or Tap NFC',
                 desc: 'Customer scans your table stand without downloading any app. Links never expire or need reprinting.'
               },
               {
-                step: '2',
+                step: '02',
                 title: 'Write Real Experience in Any Language',
                 desc: 'Customer writes a short note in English, Marathi, or Hindi. Server Uniqueness Gate reserves a distinct draft.'
               },
               {
-                step: '3',
+                step: '03',
                 title: 'Auto-Copy & Open Google Review',
                 desc: 'Customer edits if they wish, taps Copy & Open Google Review, and publishes their review directly on Google.'
               }
             ].map((item) => (
               <div
                 key={item.step}
-                className="qorbiq-card-lift p-6 rounded-3xl bg-slate-50 border border-slate-200/80 space-y-3"
+                className="qorbiq-card-lift p-6 sm:p-7 rounded-3xl bg-gradient-to-b from-slate-50 to-white border border-slate-200/90 shadow-xs space-y-3.5"
               >
-                <div className="w-10 h-10 rounded-2xl bg-blue-600 text-white font-black text-base flex items-center justify-center">
-                  {item.step}
+                <div className="inline-flex items-center gap-2">
+                  <span className="w-10 h-10 rounded-2xl bg-slate-950 text-white font-black text-sm flex items-center justify-center shadow-xs">
+                    {item.step}
+                  </span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-blue-600">Step</span>
                 </div>
                 <h3 className="font-bold text-base text-slate-900">{item.title}</h3>
-                <p className="text-xs text-slate-600 leading-relaxed">{item.desc}</p>
+                <p className="text-xs sm:text-[13px] text-slate-600 leading-relaxed">{item.desc}</p>
               </div>
             ))}
           </div>
@@ -190,13 +193,14 @@ export const LandingBelowFold: React.FC = () => {
       </section>
 
       {/* 3. Analytics & Keyword Insights Preview (Observational Only) */}
-      <section className="py-16 px-6 max-w-6xl mx-auto">
-        <div className="bg-slate-900 text-white rounded-3xl p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
-          <div className="space-y-4">
+      <section className="py-16 px-4 sm:px-6 max-w-6xl mx-auto">
+        <div className="relative overflow-hidden bg-slate-950 text-white rounded-3xl p-6 sm:p-10 lg:p-12 grid grid-cols-1 lg:grid-cols-2 gap-8 items-center shadow-2xl border border-slate-800">
+          <div className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-blue-600/20 blur-3xl" />
+          <div className="relative space-y-4">
             <span className="text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-blue-500/20 text-blue-300 border border-blue-400/30 inline-block">
               Owner Analytics Preview
             </span>
-            <h2 className="text-2xl sm:text-3xl font-black tracking-tight">
+            <h2 className="text-2xl sm:text-3xl font-black tracking-tight leading-tight">
               Track Scans, Copies &amp; What Customers Talk About
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
@@ -207,30 +211,32 @@ export const LandingBelowFold: React.FC = () => {
             </p>
           </div>
 
-          <div className="bg-slate-800/80 border border-slate-700 rounded-2xl p-5 space-y-4 text-xs">
+          <div className="relative bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4 text-xs shadow-inner">
             <div className="flex items-center justify-between text-slate-300 font-semibold">
               <span className="flex items-center gap-1.5">
                 <BarChart3 className="w-4 h-4 text-blue-400" />
                 <span>Sample Dashboard Funnel</span>
               </span>
-              <span className="text-[10px] text-slate-400">Preview Layout</span>
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+                Preview Layout
+              </span>
             </div>
             <div className="grid grid-cols-3 gap-2.5 text-center">
-              <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-700">
+              <div className="p-3 rounded-xl bg-slate-950/90 border border-slate-800">
                 <div className="text-[10px] text-slate-400">Step 1</div>
                 <div className="font-bold text-white mt-0.5">QR Scans</div>
               </div>
-              <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-700">
+              <div className="p-3 rounded-xl bg-slate-950/90 border border-slate-800">
                 <div className="text-[10px] text-slate-400">Step 2</div>
                 <div className="font-bold text-blue-300 mt-0.5">AI Drafts</div>
               </div>
-              <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-700">
+              <div className="p-3 rounded-xl bg-slate-950/90 border border-slate-800">
                 <div className="text-[10px] text-slate-400">Step 3</div>
                 <div className="font-bold text-emerald-300 mt-0.5">Google Clicks</div>
               </div>
             </div>
             <div className="flex flex-wrap gap-1.5 pt-1">
-              {['Taste & Flavor', 'Quick Billing', 'Staff & Service', 'Cleanliness'].map((tag) => (
+              {['Quality & Purity', 'Quick Billing', 'Staff Guidance', 'Cleanliness'].map((tag) => (
                 <span
                   key={tag}
                   className="px-2.5 py-1 rounded-lg bg-blue-500/15 text-blue-200 border border-blue-400/20 text-[11px]"
