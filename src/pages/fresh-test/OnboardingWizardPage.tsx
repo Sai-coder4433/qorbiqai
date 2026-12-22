@@ -255,10 +255,12 @@ export const OnboardingWizardPage: React.FC = () => {
       }
 
       // If topics exist in DB already, load them
+      let hasExistingTopics = false;
       try {
         const topicsRes = await freshTestApi.getBusinessTopics(bizIdToUse);
         if (topicsRes.topics && topicsRes.topics.length >= 5) {
           setTopics(topicsRes.topics.map(t => ({ id: t.id, topic: t.title, description: t.description })));
+          hasExistingTopics = true;
         }
       } catch {
         // Topics not yet generated
@@ -269,6 +271,15 @@ export const OnboardingWizardPage: React.FC = () => {
         setStep(2);
       } else if (b.onboardingStatus === 'TOPICS_REVIEW' || b.aiTopicsGenerated) {
         setStep(3);
+        if (!hasExistingTopics) {
+          void triggerTopicGeneration(bizIdToUse, false, {
+            businessName: b.businessName || '',
+            category: b.category || 'jewellery_gold',
+            subcategory: b.subcategory || '',
+            description: b.description || '',
+            city: b.city || ''
+          });
+        }
       } else if (b.onboardingStatus === 'QR_NFC_SETUP') {
         setStep(4);
       } else {
@@ -404,20 +415,30 @@ export const OnboardingWizardPage: React.FC = () => {
     await triggerTopicGeneration(savedBiz.id, false);
   };
 
-  const DEFAULT_FALLBACK_TOPICS: TopicItem[] = [
-    { id: 'topic_1', topic: 'Customer Service & Hospitality', description: 'Polite, prompt, and courteous assistance' },
-    { id: 'topic_2', topic: 'Product Quality & Taste', description: 'Consistently delicious food and fresh ingredients' },
-    { id: 'topic_3', topic: 'Cleanliness & Ambience', description: 'Clean, comfortable, and family-friendly seating atmosphere' },
-    { id: 'topic_4', topic: 'Value for Money', description: 'Fair portion sizes and reasonable prices' },
-    { id: 'topic_5', topic: 'Quick Service & Takeaway', description: 'Short wait times and neat packaging' }
-  ];
-
-  const triggerTopicGeneration = async (bizId: string, forceFresh: boolean) => {
+  const triggerTopicGeneration = async (
+    bizId: string,
+    forceFresh: boolean,
+    profileOverride?: {
+      businessName?: string;
+      category?: string;
+      subcategory?: string;
+      description?: string;
+      city?: string;
+    }
+  ) => {
     try {
       setGeneratingTopics(true);
       setTopicsError(null);
 
-      const res = await freshTestApi.generateBusinessTopics(bizId, forceFresh);
+      const res = await freshTestApi.generateBusinessTopics(bizId, {
+        forceFresh,
+        businessName: (profileOverride?.businessName ?? businessName).trim(),
+        category: profileOverride?.category ?? category,
+        subcategory: profileOverride?.subcategory ?? subcategory,
+        description: (profileOverride?.description ?? description).trim(),
+        city: (profileOverride?.city ?? city).trim(),
+        excludeTitles: forceFresh ? topics.map(t => t.topic).filter(Boolean) : undefined
+      });
       if (res && res.topics && res.topics.length >= 5) {
         setTopics(res.topics.map(t => ({
           id: t.id,
@@ -425,15 +446,10 @@ export const OnboardingWizardPage: React.FC = () => {
           description: t.description
         })));
       } else {
-        if (topics.length < 5) {
-          setTopics(DEFAULT_FALLBACK_TOPICS);
-        }
+        setTopicsError('AI could not generate 5 tailored topics from your description yet. Click Retry.');
       }
     } catch (err: any) {
-      console.warn('[Onboarding] Topic generation fallback:', err);
-      if (topics.length < 5) {
-        setTopics(DEFAULT_FALLBACK_TOPICS);
-      }
+      setTopicsError(err?.message || 'Unable to analyze business description with Gemini AI. Please click Retry.');
     } finally {
       setGeneratingTopics(false);
     }
@@ -535,15 +551,27 @@ export const OnboardingWizardPage: React.FC = () => {
           onboardingCompleted: false
         });
 
+        const mappedCards = [
+          ...topics.map((t, idx) => ({
+            id: t.id || `card_${idx + 1}`,
+            title: t.topic,
+            description: t.description,
+            icon: idx === 0 ? 'Smile' : idx === 1 ? 'Sparkles' : 'BadgeCheck'
+          })),
+          { id: 'card_other', title: 'Something Else', icon: 'MessageSquare' }
+        ];
+
         await syncPublicQrConfigToFirestore({
           uniqueCode: stableCode,
           businessId: currentBusinessId,
           ownerUid: user.uid,
           businessName: businessName.trim(),
+          category,
           googleReviewUrl: googleReviewUrl.trim(),
           dynamicUrl: dynamicUrl,
           status: 'ACTIVE',
-          nfcStatus: 'ACTIVE'
+          nfcStatus: 'ACTIVE',
+          experienceCards: mappedCards
         });
 
         await syncQrCodeToFirestore({
@@ -608,15 +636,27 @@ export const OnboardingWizardPage: React.FC = () => {
           updatedAt: new Date().toISOString()
         });
 
+        const mappedCards = [
+          ...topics.map((t, idx) => ({
+            id: t.id || `card_${idx + 1}`,
+            title: t.topic,
+            description: t.description,
+            icon: idx === 0 ? 'Smile' : idx === 1 ? 'Sparkles' : 'BadgeCheck'
+          })),
+          { id: 'card_other', title: 'Something Else', icon: 'MessageSquare' }
+        ];
+
         await syncPublicQrConfigToFirestore({
           uniqueCode: businessCode,
           businessId: currentBusinessId,
           ownerUid: user.uid,
           businessName: businessName,
+          category,
           googleReviewUrl: googleReviewUrl.trim(),
           dynamicUrl: dynamicUrl,
           status: 'ACTIVE',
-          nfcStatus: 'ACTIVE'
+          nfcStatus: 'ACTIVE',
+          experienceCards: mappedCards
         });
 
         await syncQrCodeToFirestore({
@@ -1091,7 +1131,7 @@ export const OnboardingWizardPage: React.FC = () => {
             <div>
               <h2 className="text-lg font-bold text-slate-900">Step 3 — Customer Experience Topics</h2>
               <p className="text-xs text-slate-500 mt-1">
-                Gemini analyzed your saved business record and generated 7–8 experience touchpoints for customer reviews.
+                Gemini analyzed your business description and category to generate 5 tailored experience boxes for customer reviews.
               </p>
             </div>
             <button
@@ -1124,7 +1164,7 @@ export const OnboardingWizardPage: React.FC = () => {
                 Gemini AI is analyzing {businessName} ({category.replace(/_/g, ' ')})...
               </p>
               <p className="text-[11px] text-slate-400">
-                Generating 7–8 business-specific customer experience touchpoints without emojis or marketing fluff.
+                Generating 5 business-specific customer experience boxes from your description without emojis or marketing fluff.
               </p>
             </div>
           ) : (

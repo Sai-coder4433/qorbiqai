@@ -299,10 +299,12 @@ export async function syncPublicQrConfigToFirestore(config: {
   businessId: string;
   ownerUid: string;
   businessName: string;
+  category?: string;
   googleReviewUrl: string;
   dynamicUrl: string;
   status: 'ACTIVE' | 'PAUSED' | 'DISABLED';
   nfcStatus?: 'ACTIVE' | 'DISABLED';
+  experienceCards?: Array<{ id: string; title: string; description?: string; icon?: string }>;
 }) {
   if (!db) return;
   try {

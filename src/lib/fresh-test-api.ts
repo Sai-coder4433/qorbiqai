@@ -771,11 +771,34 @@ export const freshTestApi = {
     return await parseJsonResponse(res, 'Failed to load experience topics');
   },
 
-  async generateBusinessTopics(businessId: string, forceFresh?: boolean): Promise<{ success: boolean; topics: Array<{ id: string; title: string; description: string; sortOrder: number }> }> {
+  async generateBusinessTopics(
+    businessId: string,
+    options?: boolean | {
+      forceFresh?: boolean;
+      businessName?: string;
+      category?: string;
+      subcategory?: string;
+      description?: string;
+      city?: string;
+      excludeTitles?: string[];
+    }
+  ): Promise<{ success: boolean; source?: string; modelUsed?: string; topics: Array<{ id: string; title: string; description: string; sortOrder: number }> }> {
+    const payload =
+      typeof options === 'boolean'
+        ? { forceFresh: options }
+        : {
+            forceFresh: Boolean(options?.forceFresh),
+            ...(options?.businessName ? { businessName: options.businessName } : {}),
+            ...(options?.category ? { category: options.category } : {}),
+            ...(options?.subcategory ? { subcategory: options.subcategory } : {}),
+            ...(options?.description ? { description: options.description } : {}),
+            ...(options?.city ? { city: options.city } : {}),
+            ...(options?.excludeTitles && options.excludeTitles.length > 0 ? { excludeTitles: options.excludeTitles } : {})
+          };
     const res = await fetch(`/api/businesses/${encodeURIComponent(businessId)}/generate-topics`, {
       method: 'POST',
       headers: await getAuthHeaders(),
-      body: JSON.stringify({ forceFresh: Boolean(forceFresh) })
+      body: JSON.stringify(payload)
     });
     return await parseJsonResponse(res, 'Failed to generate experience topics');
   },
