@@ -33,8 +33,12 @@ interface PaymentRecord {
   gateway?: string;
   amount: number;
   currency: string;
-  status: 'PENDING' | 'AUTHORIZED' | 'PAID' | 'FAILED' | 'REFUNDED' | 'CANCELLED';
+  status: 'PENDING' | 'AUTHORIZED' | 'PAID' | 'FAILED' | 'REFUNDED' | 'REVERSED' | 'CANCELLED';
+  type?: string;
   paymentType: string;
+  mode?: string;
+  referenceNumber?: string;
+  creditNoteNumber?: string;
   planId: string;
   planName?: string;
   billingInterval?: 'monthly' | 'yearly';
@@ -63,31 +67,67 @@ interface PaymentRecord {
 export const SuperAdminPaymentsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [summary, setSummary] = useState<{
+    cashfreeTotal: number;
+    cashfreeCount: number;
+    manualTotal: number;
+    manualCount: number;
+    reversedTotal: number;
+  }>({ cashfreeTotal: 0, cashfreeCount: 0, manualTotal: 0, manualCount: 0, reversedTotal: 0 });
+  const [sourceFilter, setSourceFilter] = useState<'ALL' | 'CASHFREE' | 'MANUAL'>('ALL');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [purchaseTypeFilter, setPurchaseTypeFilter] = useState('ALL');
   const [refundingId, setRefundingId] = useState<string | null>(null);
+  const [reversingId, setReversingId] = useState<string | null>(null);
   const [refundReason, setRefundReason] = useState('');
   const [processingRefund, setProcessingRefund] = useState(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   useEffect(() => {
     loadPayments();
-  }, []);
+  }, [sourceFilter]);
 
   const loadPayments = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/admin/payments', {
+      const res = await fetch(`/api/admin/payments?type=${sourceFilter}`, {
         headers: await getAuthHeaders()
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to load payments');
       setPayments(data.payments || []);
+      if (data.summary) setSummary(data.summary);
     } catch (err) {
       console.error('Error loading payments:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleReversePayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reversingId) return;
+    try {
+      setProcessingRefund(true);
+      const res = await fetch(`/api/admin/payments/${reversingId}/reverse`, {
+        method: 'POST',
+        headers: await getAuthHeaders(),
+        body: JSON.stringify({ reason: refundReason })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || data.error || 'Failed to reverse payment');
+      setActionNotice(
+        `Payment ${reversingId} reversed. Credit Note ${data.creditNoteNumber || ''} issued.`
+      );
+      setReversingId(null);
+      setRefundReason('');
+      await loadPayments();
+      setTimeout(() => setActionNotice(null), 5000);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Error reversing payment');
+    } finally {
+      setProcessingRefund(false);
     }
   };
 
@@ -186,6 +226,22 @@ export const SuperAdminPaymentsPage: React.FC = () => {
       {/* Summary KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Cashfree Online</span>
+          <div className="text-2xl font-black text-blue-600">₹{summary.cashfreeTotal.toLocaleString()}</div>
+          <div className="text-[10px] text-slate-500 font-medium pt-1">
+            {summary.cashfreeCount} verified Cashfree transactions
+          </div>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Manual Offline</span>
+          <div className="text-2xl font-black text-emerald-600">₹{summary.manualTotal.toLocaleString()}</div>
+          <div className="text-[10px] text-slate-500 font-medium pt-1">
+            {summary.manualCount} manual cash/UPI/bank entries (immutable)
+          </div>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-1">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Revenue Collected</span>
           <div className="text-2xl font-black text-slate-900">₹{totalCollected.toLocaleString()}</div>
           <div className="text-[10px] text-slate-500 font-medium pt-1">
@@ -194,30 +250,10 @@ export const SuperAdminPaymentsPage: React.FC = () => {
         </div>
 
         <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-1">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">6 Months Plan (₹1,800)</span>
-          <div className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <span className="text-blue-600">{payments.filter(p => p.planId === 'qorbiq_6_months' || p.amount === 1800).length} Paid</span>
-          </div>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Reversed &amp; Credit Notes</span>
+          <div className="text-2xl font-black text-rose-600">₹{(summary.reversedTotal || totalRefunded).toLocaleString()}</div>
           <div className="text-[10px] text-slate-500 font-medium pt-1">
-            One-Time Payment (180 Days Access)
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-1">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">12 Months Plan (₹2,999)</span>
-          <div className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <span className="text-emerald-600">{payments.filter(p => p.planId === 'qorbiq_12_months' || p.amount === 2999).length} Paid</span>
-          </div>
-          <div className="text-[10px] text-slate-500 font-medium pt-1">
-            One-Time Payment (365 Days Access)
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-1">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Refunds & Disputed</span>
-          <div className="text-2xl font-black text-rose-600">₹{totalRefunded.toLocaleString()}</div>
-          <div className="text-[10px] text-slate-500 font-medium pt-1">
-            {payments.filter(p => p.status === 'REFUNDED').length} refunded audits
+            {payments.filter(p => p.status === 'REFUNDED' || p.status === 'REVERSED').length} reversed/refunded audits
           </div>
         </div>
       </div>
@@ -236,6 +272,24 @@ export const SuperAdminPaymentsPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {/* Source Separation (Part C §3) */}
+          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+            {(['ALL', 'CASHFREE', 'MANUAL'] as const).map((src) => (
+              <button
+                key={src}
+                type="button"
+                onClick={() => setSourceFilter(src)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                  sourceFilter === src
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {src === 'ALL' ? 'All Sources' : src === 'CASHFREE' ? 'Cashfree' : 'Manual'}
+              </button>
+            ))}
+          </div>
+
           {/* Purchase Type Filter */}
           <div className="flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-slate-400" />
@@ -468,12 +522,18 @@ export const SuperAdminPaymentsPage: React.FC = () => {
                           {p.status === 'PAID' && (
                             <button
                               onClick={() => {
-                                setRefundingId(p.id);
+                                if (p.type === 'manual' || p.paymentType === 'manual' || p.gateway === 'MANUAL') {
+                                  setReversingId(p.id);
+                                } else {
+                                  setRefundingId(p.id);
+                                }
                                 setRefundReason('');
                               }}
                               className="px-2.5 py-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg transition-colors cursor-pointer"
                             >
-                              Refund
+                              {p.type === 'manual' || p.paymentType === 'manual' || p.gateway === 'MANUAL'
+                                ? 'Reverse + Credit Note'
+                                : 'Refund'}
                             </button>
                           )}
                         </div>
@@ -486,6 +546,52 @@ export const SuperAdminPaymentsPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Reversal + Credit Note Modal (Manual Immutable Guard) */}
+      {reversingId && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-slate-200">
+            <div className="flex items-center gap-2 text-rose-600 font-bold text-sm">
+              <RotateCcw className="w-4 h-4" />
+              <span>Reverse Manual Payment &amp; Issue Credit Note</span>
+            </div>
+            <p className="text-xs text-slate-600">
+              Manual payment <span className="font-mono font-bold">{reversingId}</span> is immutable and cannot be edited or deleted. Reversing it issues a sequential Credit Note (<span className="font-mono">CN-YYYY-XXXX</span>) and cancels the original invoice.
+            </p>
+            <form onSubmit={handleReversePayment} className="space-y-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                  Reversal Reason *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Incorrect reference / amount correction"
+                  value={refundReason}
+                  onChange={e => setRefundReason(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-hidden focus:border-rose-500"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setReversingId(null)}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:bg-slate-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={processingRefund}
+                  className="px-4 py-1.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+                >
+                  {processingRefund ? 'Issuing Credit Note...' : 'Reverse & Issue Credit Note'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Refund Modal */}
       {refundingId && (

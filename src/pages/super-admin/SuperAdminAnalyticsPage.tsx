@@ -1,10 +1,35 @@
 import React, { useState, useEffect } from 'react';
-import { BarChart3, TrendingUp, Sparkles, QrCode, ExternalLink, RefreshCw } from 'lucide-react';
-import { freshTestApi } from '../../lib/fresh-test-api.ts';
+import { BarChart3, RefreshCw, Save, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { freshTestApi, getAuthHeaders } from '../../lib/fresh-test-api.ts';
+
+interface AdminKeywordRow {
+  keywordKey: string;
+  label: string;
+  category: string;
+  count: number;
+  english: number;
+  marathi: number;
+  hindi: number;
+}
+
+interface CategoryKeywordList {
+  category: string;
+  keywords: string[];
+}
 
 export const SuperAdminAnalyticsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [overview, setOverview] = useState<any>(null);
+  const [keywordStats, setKeywordStats] = useState<{
+    keywords: AdminKeywordRow[];
+    stuffingHits: number;
+    categoryKeywords: CategoryKeywordList[];
+  }>({ keywords: [], stuffingHits: 0, categoryKeywords: [] });
+  const [catName, setCatName] = useState('restaurant');
+  const [catKeywordsText, setCatKeywordsText] = useState('Tea / Chai, Food & Snacks, Taste & Freshness, Cleanliness & Hygiene');
+  const [savingCat, setSavingCat] = useState(false);
+  const [catNotice, setCatNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     loadData();
@@ -13,20 +38,75 @@ export const SuperAdminAnalyticsPage: React.FC = () => {
   const loadData = async () => {
     try {
       setLoading(true);
-      const data = await freshTestApi.getAdminOverview();
+      setError(null);
+      const [data, kwRes] = await Promise.all([
+        freshTestApi.getAdminOverview(),
+        fetch('/api/admin/keywords', { headers: await getAuthHeaders() })
+          .then(async (r) => (r.ok ? await r.json() : null))
+          .catch(() => null)
+      ]);
       setOverview(data);
-    } catch (e) {
-      console.error(e);
+      if (kwRes) {
+        setKeywordStats({
+          keywords: kwRes.keywords || [],
+          stuffingHits: Number(kwRes.stuffingHits || 0),
+          categoryKeywords: kwRes.categoryKeywords || []
+        });
+      }
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Unable to load platform analytics.');
     } finally {
       setLoading(false);
     }
   };
 
-  if (loading || !overview) {
+  const handleSaveCategoryKeywords = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      setSavingCat(true);
+      setCatNotice(null);
+      const list = catKeywordsText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const res = await fetch('/api/admin/keywords/categories', {
+        method: 'PUT',
+        headers: await getAuthHeaders(),
+        body: JSON.stringify({ category: catName.trim(), keywords: list })
+      });
+      if (!res.ok) throw new Error(`Save failed (HTTP ${res.status})`);
+      setCatNotice(`Saved ${list.length} reference keywords for ${catName}.`);
+      await loadData();
+    } catch (err: unknown) {
+      setCatNotice(err instanceof Error ? err.message : 'Failed to save category list');
+    } finally {
+      setSavingCat(false);
+    }
+  };
+
+  if (loading) {
     return (
       <div className="py-20 text-center">
         <RefreshCw className="w-8 h-8 animate-spin text-blue-600 mx-auto" />
         <p className="text-xs text-slate-500 mt-2">Loading platform analytics...</p>
+      </div>
+    );
+  }
+
+  if (error || !overview) {
+    return (
+      <div className="p-6 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 space-y-3">
+        <div className="flex items-center gap-2 font-bold text-sm">
+          <AlertCircle className="w-5 h-5" />
+          <span>Failed to load analytics</span>
+        </div>
+        <p className="text-xs">{error}</p>
+        <button
+          onClick={loadData}
+          className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer"
+        >
+          Retry
+        </button>
       </div>
     );
   }
@@ -135,6 +215,100 @@ export const SuperAdminAnalyticsPage: React.FC = () => {
               </div>
             </div>
           ))}
+        </div>
+      </div>
+      {/* Part C §2: Super Admin Keyword Analytics & Stuffing Detector */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2 bg-white border border-slate-200 rounded-3xl p-6 space-y-4 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Keyword Analytics Across Shops</h2>
+              <p className="text-xs text-slate-500">
+                Aggregated sharded topic counts by category and language (zero customer PII/raw text).
+              </p>
+            </div>
+            <span className="px-3 py-1 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold self-start">
+              Stuffing Detector Hits: {keywordStats.stuffingHits}
+            </span>
+          </div>
+
+          {keywordStats.keywords.length === 0 ? (
+            <div className="py-8 text-center text-xs text-slate-400">
+              No keyword trend counters recorded yet.
+            </div>
+          ) : (
+            <div className="overflow-x-auto max-h-80">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider font-bold text-[10px] sticky top-0">
+                  <tr>
+                    <th className="py-2 px-3">Keyword</th>
+                    <th className="py-2 px-3">Category</th>
+                    <th className="py-2 px-3 text-right">Total</th>
+                    <th className="py-2 px-3 text-right">En / Mr / Hi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {keywordStats.keywords.slice(0, 30).map((kw) => (
+                    <tr key={`${kw.category}_${kw.keywordKey}`}>
+                      <td className="py-2 px-3 font-bold text-slate-900">{kw.label}</td>
+                      <td className="py-2 px-3 capitalize text-slate-600">{kw.category.replace(/_/g, ' ')}</td>
+                      <td className="py-2 px-3 text-right font-mono font-bold text-blue-700">{kw.count}</td>
+                      <td className="py-2 px-3 text-right font-mono text-[11px] text-slate-500">
+                        {kw.english} / {kw.marathi} / {kw.hindi}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-3xl p-6 space-y-4 shadow-xs">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">Curate Category Keywords</h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Observational reference dictionary per category (never injected into customer drafts).
+            </p>
+          </div>
+          <form onSubmit={handleSaveCategoryKeywords} className="space-y-3">
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Category</label>
+              <input
+                type="text"
+                value={catName}
+                onChange={(e) => setCatName(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
+                Keywords (comma separated)
+              </label>
+              <textarea
+                rows={4}
+                value={catKeywordsText}
+                onChange={(e) => setCatKeywordsText(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono"
+                required
+              />
+            </div>
+            {catNotice && (
+              <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>{catNotice}</span>
+              </div>
+            )}
+            <button
+              type="submit"
+              disabled={savingCat}
+              className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{savingCat ? 'Saving...' : 'Save Category List'}</span>
+            </button>
+          </form>
         </div>
       </div>
     </div>

@@ -78,3 +78,53 @@ Release 2: standee store and orders; sales CRM; employees; advanced analytics.
 - Error tracking, structured logs, uptime checks, alerts for payment failures, AI failures, error rate and spend.
 - CI blocks merge on: typecheck, lint, unit, integration, rules tests, e2e, build.
 - One-command rollback. Feature flags for risky changes.
+
+## 11. Part C — Review Uniqueness Enforcement & Admin Telemetry
+- Uniqueness Gate and atomic database reservation are mandatory across every generation path; zero static templates or fallback pools; fail closed if AI or the gate fails.
+- Track daily admin telemetry: duplicate rejections, retry counts, and fail-closed occurrences per day (surfaced in Super Admin AI Usage / Overview).
+- Enforce a CI test that fails the build if any generation code path can return a draft without atomic reservation in Firestore.
+
+## 12. Part C — Keyword Intelligence (Observational Analytics Only)
+- **Strict Grounding:** NEVER inject, suggest, or require keywords in customer reviews. Reject any AI draft where a keyword appears that was absent from the customer's input, or where a keyword is repeated unnaturally (stuffing detector).
+- **Neutral Customer Prompts:** Customer review page may show neutral prompts (e.g. "What did you order or use?") but never "mention X".
+- **Privacy-Preserving Extraction:** Extract keywords from the customer's own input across English, Marathi, and Hindi (handling spelling and script variants). Store ONLY aggregated sharded counters per shop, per day, and per keyword (plus rating sum/count and language split) — NEVER store raw customer text in keyword analytics.
+- **Owner Dashboard ("What customers talk about"):** Top keywords, count, 7/30-day trend, average rating associated with each keyword, and language split.
+- **Profile Suggestions:** Generate Google Business Profile description and services wording suggestions from the shop's real top keywords for owner review and manual copy. Label clearly: *"Insights only — no Google ranking guarantee."*
+- **Super Admin Keyword Analytics:** Usage per keyword across shops and categories, trends, stuffing-detector hits, and curated category keyword lists.
+- **Optional (Release 2):** Public shop page `/s/{slug}` with real business info only and `schema.org/LocalBusiness` structured data (no fake reviews or fabricated numbers).
+
+## 13. Part C — Super Admin Manual Customer & Shop Onboarding
+- Requires Super Admin authentication with **MFA** (`amr` / MFA claim verification).
+- **4-Step Atomic Wizard:**
+  1. **Owner:** Find existing owner or create owner record and send official Firebase password-setup/invite link. Never create or share passwords.
+  2. **Shop:** Name, category, address, validated Google Review URL, logo, supported languages, topics; generates immutable permanent `/r/{code}` QR code.
+  3. **Plan & Payment:** 180 or 365 days; mode (`cash`, `upi`, `bank_transfer`, `cheque`, `other`); amount; GST breakdown; payment date; reference number; proof upload; reason; optional sales employee attribution.
+  4. **Review & Confirm:** Single atomic server transaction creates payment record (`type: "manual"`), sequential GST invoice, activates shop validity from the chosen start date, writes immutable audit log, and triggers invoice/invite emails.
+- **Strict Guardrails:** Manual payment/invoice records are immutable (no edit/delete); corrections require a reversal + credit note. Duplicate-check on payment reference number. Optional second-admin approval threshold above a configurable amount. Reports strictly separate Cashfree vs manual payments. Every action records `adminUid`, timestamp, and reason.
+- **Additional Lifecycle Actions:** Extend/renew validity, pause/resume shop, reissue physical QR stand (keeping the exact same `uniqueCode`), read-only owner dashboard view, and invoice export (CSV/PDF).
+
+## 14. Part C — Admin & Owner Panel Completeness
+- Every screen in Super Admin and Owner panels must operate end-to-end on real server/Firestore data with explicit loading, empty, error, and permission-denied states, search, filters, and server/client pagination.
+- Keep unfinished Release 2 modules hidden per Section 8 (`ENABLE_RELEASE_2`).
+
+## 15. Part C — Premium Landing Page
+- Premium SaaS design (non-template aesthetic, built using the `frontend-design` skill where available).
+- **Sections:** Hero with live QR-to-review demo animation; 3-step How It Works; animated feature cards; Languages (English, Marathi, Hindi); Analytics & Keyword Insights preview; Supported business categories; Pricing (INR 1,800 / 180 Days & INR 2,999 / 365 Days, One-Time Payment, No Auto-Renew); FAQ; Contact form; Footer with legal links.
+- **Motion & Performance:** Scroll reveals, hover lift, animated counters, gradient accents; respect `prefers-reduced-motion`; animate only `transform` and `opacity`. Mobile-first, below-the-fold lazy loading, Lighthouse targets (Performance 90+, Accessibility 95+, SEO 95+), LCP < 2.5s on 4G. Landing code must NEVER load on `/r/:code`.
+- **Content Integrity:** Zero fake testimonials, fake customer counts, fake logos, fake ratings, or Google ranking/rating guarantees. State clearly that customers post their own reviews directly on Google.
+- **Localization & SEO:** English, Marathi, and Hindi text support; per-page titles, meta tags, Open Graph, `sitemap.xml`, `robots.txt`, structured data.
+
+## 16. Part C — Security, Database & Backups
+- Server-side auth, ownership verification, deny-by-default rules, rate limits + Turnstile on public endpoints, Cloudflare secrets only, Admin MFA, immutable audit logs.
+- Enable Firestore PITR + daily/weekly scheduled backups (verify current GCP/Firebase limits in official docs) + weekly export to a separate restricted bucket + documented & timed restore drill on staging.
+- Separate staging and production Firebase/Cloudflare environments with monitoring, uptime checks, and alerts for errors, payment failures, AI failures, and spend.
+- Fault isolation: QR scan and direct Google Review redirect must keep working even when AI, analytics, email, or admin subsystems fail.
+
+## 17. Part C — Launch Gates & Checklist
+- **Gate 1 (Code Complete):** CI green, security checklist passed, Firestore rules tests passed, uniqueness suite passed against real Firestore.
+- **Gate 2 (Staging):** Full E2E in English/Marathi/Hindi, Cashfree sandbox payment + webhook + invoice, manual customer onboarding flow, real backup restore drill, load test (500 concurrent QR scans + 100 concurrent review generations), QR PNG/SVG/PDF decode verification.
+- **Gate 3 (Pilot):** 3–5 real consenting shops for 7 days with daily funnel, error, duplicate-rejection, and AI-failure monitoring.
+- **Gate 4 (Launch):** Zero P0/P1 open, tested one-command rollback, owner 48-hour standby, completed `docs/LAUNCH_CHECKLIST.md` with owner and result for every item.
+
+## 18. Part C — Phase Reporting Standard
+- After every phase, report in simple Marathi: what changed, exact commands run with real output, what is NOT tested, owner action items, and rollback steps, then stop and wait for approval.

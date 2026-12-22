@@ -9,6 +9,7 @@ export interface VerifiedAuthUser {
   email: string;
   role: 'SUPER_ADMIN' | 'SALES_TEAM' | 'SUPPORT' | 'CLIENT';
   emailVerified: boolean;
+  mfaVerified: boolean;
 }
 
 export interface AuthVerificationResult {
@@ -114,6 +115,11 @@ interface FirebaseJwtPayload {
   email_verified?: boolean;
   role?: string;
   admin?: boolean;
+  amr?: string[];
+  firebase?: {
+    sign_in_second_factor?: string;
+    sign_in_provider?: string;
+  };
 }
 
 export async function verifyFirebaseBearerToken(
@@ -189,6 +195,11 @@ export async function verifyFirebaseBearerToken(
       role = 'SUPPORT';
     }
 
+    const mfaVerified = Boolean(
+      payload.firebase?.sign_in_second_factor ||
+        (Array.isArray(payload.amr) && payload.amr.includes('mfa'))
+    );
+
     return {
       ok: true,
       status: 200,
@@ -196,7 +207,8 @@ export async function verifyFirebaseBearerToken(
         uid: payload.sub,
         email: (payload.email || '').toLowerCase().trim(),
         role,
-        emailVerified: Boolean(payload.email_verified)
+        emailVerified: Boolean(payload.email_verified),
+        mfaVerified
       }
     };
   } catch {
@@ -229,6 +241,22 @@ export async function requireSuperAdmin(ctx: ApiContext): Promise<Response | nul
   if (authErr) return authErr;
   if (!ctx.authUser || ctx.authUser.role !== 'SUPER_ADMIN') {
     return errorResponse('FORBIDDEN', 'Super Admin access is required for this endpoint.', 403);
+  }
+  return null;
+}
+
+/**
+ * Enforces SUPER_ADMIN role plus MFA verification when `REQUIRE_ADMIN_MFA === 'true'`.
+ */
+export async function requireSuperAdminMfa(ctx: ApiContext): Promise<Response | null> {
+  const adminErr = await requireSuperAdmin(ctx);
+  if (adminErr) return adminErr;
+  if (ctx.env.REQUIRE_ADMIN_MFA === 'true' && !ctx.authUser?.mfaVerified) {
+    return errorResponse(
+      'MFA_REQUIRED',
+      'Multi-Factor Authentication (MFA) is required for privileged manual onboarding and billing actions.',
+      403
+    );
   }
   return null;
 }

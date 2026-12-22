@@ -353,6 +353,41 @@ service cloud.firestore {
       allow read, write: if isSuperAdmin();
     }
 
+    match /ai_daily_metrics/{dateKey} {
+      allow read: if isSuperAdmin();
+      allow write: if false; // Server-only uniqueness & telemetry counters
+    }
+
+    match /shop_keyword_stats/{statId} {
+      allow read: if isSuperAdmin() || (isAuthenticated() && ('businessId' in resource.data && ownsShop(resource.data.businessId)));
+      allow write: if false; // Server-only sharded aggregated counters (no raw text)
+    }
+
+    match /keyword_daily_stats/{statId} {
+      allow read: if isSuperAdmin();
+      allow write: if false; // Server-only sharded aggregated counters
+    }
+
+    match /category_keywords/{categoryId} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
+
+    match /payment_references/{refId} {
+      allow read: if isSuperAdmin();
+      allow write: if false; // Server-only atomic duplicate reference guard
+    }
+
+    match /credit_notes/{noteId} {
+      allow read: if isSuperAdmin() || (
+        isAuthenticated() && (
+          resource.data.userId == request.auth.uid ||
+          resource.data.ownerUid == request.auth.uid
+        )
+      );
+      allow write: if false; // Server-only reversal credit notes
+    }
+
     // =========================================================
     // 8. LEADS, EMPLOYEES, INVOICES, HARDWARE & ADDRESSES
     // =========================================================

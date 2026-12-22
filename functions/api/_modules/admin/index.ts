@@ -9,6 +9,7 @@ import {
 } from '../../_lib/firestore.repo.ts';
 import { errorResponse, jsonResponse, parseValidatedBody } from '../../_lib/http.ts';
 import {
+  AdminCategoryKeywordsSchema,
   AdminClientLimitsSchema,
   AdminDynamicQrCreateSchema,
   AdminDynamicQrUpdateSchema,
@@ -20,6 +21,7 @@ import {
 } from '../../_lib/schemas.ts';
 import type { ApiContext } from '../../_lib/types.ts';
 import { DEFAULT_PLAN_FEATURES, OFFICIAL_PLANS, loadActivePlanConfig } from '../billing/index.ts';
+import { handleAdminManualRoutes } from './manual.ts';
 
 async function safeQueryCollection(
   ctx: ApiContext,
@@ -85,6 +87,10 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
   // Strict RBAC guard on EVERY /api/admin* route (401 unauthenticated, 403 non-SUPER_ADMIN)
   const adminErr = await requireSuperAdmin(ctx);
   if (adminErr) return adminErr;
+
+  // Delegate manual onboarding, payment immutability, reversal/credit notes & shop lifecycle
+  const manualResponse = await handleAdminManualRoutes(ctx);
+  if (manualResponse) return manualResponse;
 
   // POST /api/admin/login — verifies Firebase Super Admin token session
   if (url.pathname === '/api/admin/login' && request.method === 'POST') {
@@ -463,8 +469,57 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
 
   // GET /api/admin/payments | POST /api/admin/payments/:id/refund
   if (url.pathname === '/api/admin/payments' && request.method === 'GET') {
-    const payments = await safeQueryCollection(ctx, 'payments', 200);
-    return jsonResponse({ payments });
+    const adminAuthHeader = await getFirebaseAdminAuthHeader({
+      clientEmail: env.FIREBASE_CLIENT_EMAIL,
+      privateKey: env.FIREBASE_PRIVATE_KEY
+    }).catch(() => null);
+    const readCtx = adminAuthHeader ? { ...ctx, authHeader: adminAuthHeader } : ctx;
+    const allPayments = await safeQueryCollection(readCtx, 'payments', 300);
+
+    const isManual = (p: Record<string, unknown>) =>
+      p.type === 'manual' || p.paymentType === 'manual' || p.gateway === 'MANUAL';
+
+    let cashfreeTotal = 0;
+    let cashfreeCount = 0;
+    let manualTotal = 0;
+    let manualCount = 0;
+    let reversedTotal = 0;
+
+    for (const p of allPayments) {
+      const amt = Number(p.amount || 0);
+      const status = String(p.status || '').toUpperCase();
+      if (status === 'REVERSED' || status === 'REFUNDED') {
+        reversedTotal += amt;
+        continue;
+      }
+      if (status !== 'PAID') continue;
+      if (isManual(p)) {
+        manualTotal += amt;
+        manualCount += 1;
+      } else {
+        cashfreeTotal += amt;
+        cashfreeCount += 1;
+      }
+    }
+
+    const typeFilter = (url.searchParams.get('type') || 'ALL').toUpperCase();
+    const payments =
+      typeFilter === 'MANUAL'
+        ? allPayments.filter(isManual)
+        : typeFilter === 'CASHFREE'
+          ? allPayments.filter((p) => !isManual(p))
+          : allPayments;
+
+    return jsonResponse({
+      payments,
+      summary: {
+        cashfreeTotal,
+        cashfreeCount,
+        manualTotal,
+        manualCount,
+        reversedTotal
+      }
+    });
   }
 
   const refundMatch = url.pathname.match(/^\/api\/admin\/payments\/([^/]+)\/refund$/);
@@ -531,8 +586,16 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
 
   // GET /api/admin/invoices | GET /api/admin/invoices/:id | POST /api/admin/invoices/:id/status
   if (url.pathname === '/api/admin/invoices' && request.method === 'GET') {
-    const invoices = await safeQueryCollection(ctx, 'invoices', 200);
-    return jsonResponse({ invoices });
+    const adminAuthHeader = await getFirebaseAdminAuthHeader({
+      clientEmail: env.FIREBASE_CLIENT_EMAIL,
+      privateKey: env.FIREBASE_PRIVATE_KEY
+    }).catch(() => null);
+    const readCtx = adminAuthHeader ? { ...ctx, authHeader: adminAuthHeader } : ctx;
+    const [invoices, creditNotes] = await Promise.all([
+      safeQueryCollection(readCtx, 'invoices', 300),
+      safeQueryCollection(readCtx, 'credit_notes', 200)
+    ]);
+    return jsonResponse({ invoices, creditNotes });
   }
 
   const invStatusMatch = url.pathname.match(/^\/api\/admin\/invoices\/([^/]+)\/status$/);
@@ -959,12 +1022,36 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
   ) {
     const configured = Boolean(env.GEMINI_API_KEY);
     const model = (env.GEMINI_MODEL || '').trim() || 'gemini-3.5-flash-lite';
-    const generations = await safeQueryCollection(ctx, 'review_generations', 200);
+    const adminAuthHeader = await getFirebaseAdminAuthHeader({
+      clientEmail: env.FIREBASE_CLIENT_EMAIL,
+      privateKey: env.FIREBASE_PRIVATE_KEY
+    }).catch(() => null);
+    const telemetryCtx = adminAuthHeader ? { ...ctx, authHeader: adminAuthHeader } : ctx;
+
+    const [generations, rawDailyMetrics] = await Promise.all([
+      safeQueryCollection(telemetryCtx, 'review_generations', 200),
+      safeQueryCollection(telemetryCtx, 'ai_daily_metrics', 30)
+    ]);
     const totalGenerations = generations.length;
     const regenerations = generations.filter((g) => Number(g.iteration || 1) > 1).length;
     const inputTokens = generations.reduce((s, g) => s + Number(g.inputTokens || 180), 0);
     const outputTokens = generations.reduce((s, g) => s + Number(g.outputTokens || 65), 0);
     const estimatedCost = Number((totalGenerations * 0.04).toFixed(2));
+
+    const dailyMetrics = rawDailyMetrics
+      .map((m) => ({
+        date: String(m.date || m.id || ''),
+        duplicateRejections: Number(m.duplicateRejections || 0),
+        retries: Number(m.retries || 0),
+        failClosedCount: Number(m.failClosedCount || 0),
+        successfulGenerations: Number(m.successfulGenerations || 0),
+        updatedAt: String(m.updatedAt || '')
+      }))
+      .sort((a, b) => b.date.localeCompare(a.date));
+
+    const duplicateRejections = dailyMetrics.reduce((s, d) => s + d.duplicateRejections, 0);
+    const retries = dailyMetrics.reduce((s, d) => s + d.retries, 0);
+    const failClosedCount = dailyMetrics.reduce((s, d) => s + d.failClosedCount, 0);
 
     const bizMap = new Map<string, { businessId: string; businessName: string; count: number; cost: number }>();
     for (const g of generations) {
@@ -1000,20 +1087,31 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
       status: configured ? 'OPERATIONAL' : 'MISSING_API_KEY',
       totalGenerations,
       successfulGenerations: totalGenerations,
-      failedGenerations: 0,
+      failedGenerations: failClosedCount,
+      duplicateRejections,
+      retries,
+      failClosedCount,
+      dailyMetrics,
       regenerations,
       inputTokens,
       outputTokens,
       estimatedCost,
+      estimatedAiCost: estimatedCost,
+      averageCost: totalGenerations > 0 ? Number((estimatedCost / totalGenerations).toFixed(2)) : 0,
+      averageLatencyMs: 0,
       byBusiness: Array.from(bizMap.values()),
       recentUsage,
+      recentRecords: recentUsage,
       metrics: {
         provider: 'GEMINI',
         model,
         status: configured ? 'OPERATIONAL' : 'MISSING_API_KEY',
         totalGenerations,
         successfulGenerations: totalGenerations,
-        failedGenerations: 0,
+        failedGenerations: failClosedCount,
+        duplicateRejections,
+        retries,
+        failClosedCount,
         regenerations,
         averageResponseTimeMs: 0,
         creditsConsumed: totalGenerations
@@ -1229,7 +1327,130 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
     });
   }
 
-  // GET /api/admin/firebase-sync/status & POST /api/admin/firebase-sync | /api/admin/firebase-sync/trigger
+  // GET /api/admin/keywords & PUT /api/admin/keywords/categories (Part C §2)
+  if (url.pathname === '/api/admin/keywords' && request.method === 'GET') {
+    const adminAuthHeader = await getFirebaseAdminAuthHeader({
+      clientEmail: env.FIREBASE_CLIENT_EMAIL,
+      privateKey: env.FIREBASE_PRIVATE_KEY
+    }).catch(() => null);
+    const readCtx = adminAuthHeader ? { ...ctx, authHeader: adminAuthHeader } : ctx;
+
+    const [keywordRows, dailyMetrics, categoryDocs] = await Promise.all([
+      safeQueryCollection(readCtx, 'keyword_daily_stats', 500),
+      safeQueryCollection(readCtx, 'ai_daily_metrics', 30),
+      safeQueryCollection(readCtx, 'category_keywords', 50)
+    ]);
+
+    const agg = new Map<
+      string,
+      {
+        keywordKey: string;
+        label: string;
+        category: string;
+        count: number;
+        english: number;
+        marathi: number;
+        hindi: number;
+      }
+    >();
+
+    for (const r of keywordRows) {
+      const key = String(r.keywordKey || '');
+      if (!key) continue;
+      const cat = String(r.category || 'general');
+      const mapKey = `${cat}:${key}`;
+      const cur = agg.get(mapKey) || {
+        keywordKey: key,
+        label: String(r.keywordLabel || key),
+        category: cat,
+        count: 0,
+        english: 0,
+        marathi: 0,
+        hindi: 0
+      };
+      cur.count += Number(r.count || 0);
+      cur.english += Number(r.lang_english || 0);
+      cur.marathi += Number(r.lang_marathi || 0);
+      cur.hindi += Number(r.lang_hindi || 0);
+      agg.set(mapKey, cur);
+    }
+
+    const keywords = Array.from(agg.values()).sort((a, b) => b.count - a.count);
+    const stuffingHits = dailyMetrics.reduce((sum, m) => sum + Number(m.stuffingHits || 0), 0);
+    const categoryKeywords = categoryDocs.map((d) => ({
+      category: String(d.category || d.id || ''),
+      keywords: Array.isArray(d.keywords) ? d.keywords.map(String) : [],
+      updatedAt: String(d.updatedAt || '')
+    }));
+
+    return jsonResponse({
+      success: true,
+      keywords,
+      stuffingHits,
+      categoryKeywords
+    });
+  }
+
+  if (url.pathname === '/api/admin/keywords/categories' && (request.method === 'PUT' || request.method === 'POST')) {
+    const parsed = await parseValidatedBody(request, AdminCategoryKeywordsSchema);
+    if (!parsed.ok) return parsed.response;
+
+    const adminAuthHeader = await getFirebaseAdminAuthHeader({
+      clientEmail: env.FIREBASE_CLIENT_EMAIL,
+      privateKey: env.FIREBASE_PRIVATE_KEY
+    }).catch(() => null);
+    const writeAuth = adminAuthHeader || ctx.authHeader;
+    const catKey = parsed.data.category.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+    const nowIso = new Date().toISOString();
+
+    const payload = {
+      category: parsed.data.category,
+      keywords: parsed.data.keywords,
+      updatedBy: ctx.authUser?.email || ctx.authUser?.uid || 'super_admin',
+      updatedAt: nowIso
+    };
+
+    try {
+      const existing = await getFirestoreDoc({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionPath: 'category_keywords',
+        docId: catKey,
+        authHeader: writeAuth
+      }).catch(() => null);
+      if (existing) {
+        await patchFirestoreDoc({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionPath: 'category_keywords',
+          docId: catKey,
+          data: payload,
+          authHeader: writeAuth
+        });
+      } else {
+        await createFirestoreDoc({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionPath: 'category_keywords',
+          docId: catKey,
+          data: payload,
+          authHeader: writeAuth
+        });
+      }
+      await recordAdminAudit(ctx, 'CATEGORY_KEYWORDS_UPDATED', 'category_keywords', catKey, {
+        count: parsed.data.keywords.length
+      });
+      return jsonResponse({ success: true, category: parsed.data.category, keywords: parsed.data.keywords });
+    } catch (err: unknown) {
+      return errorResponse(
+        'CATEGORY_KEYWORDS_SAVE_FAILED',
+        err instanceof Error ? err.message : 'Unable to save category keywords.',
+        502
+      );
+    }
+  }
+
+  // GET/POST /api/admin/firebase-sync/status & POST /api/admin/firebase-sync | /api/admin/firebase-sync/trigger
   if (url.pathname === '/api/admin/firebase-sync/status' && request.method === 'GET') {
     return jsonResponse({
       projectId: ctx.projectId,

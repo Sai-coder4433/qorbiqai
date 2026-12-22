@@ -55,7 +55,7 @@ export async function getFirebaseAdminAuthHeader(params: {
   const headerB64 = base64UrlEncodeJson({ alg: 'RS256', typ: 'JWT' });
   const claimB64 = base64UrlEncodeJson({
     iss: clientEmail,
-    scope: 'https://www.googleapis.com/auth/datastore',
+    scope: 'https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/identitytoolkit',
     aud: 'https://oauth2.googleapis.com/token',
     iat: nowSec,
     exp: nowSec + 3600

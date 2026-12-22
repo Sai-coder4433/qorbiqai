@@ -451,7 +451,7 @@ export const CustomerReviewPage: React.FC = () => {
                     rows={4}
                     value={customerText}
                     onChange={(e) => setCustomerText(e.target.value)}
-                    placeholder="Write in your own words what happened during your visit — what went well or what could improve."
+                    placeholder="What did you order or use? Share what went well or what could improve in your own words."
                     className="w-full p-4 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all resize-none leading-relaxed"
                   />
                   <p className="text-[11px] text-slate-400 mt-1">

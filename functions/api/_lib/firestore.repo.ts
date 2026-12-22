@@ -408,3 +408,69 @@ export async function runFirestoreInQuery(params: {
   }
   return items;
 }
+
+/**
+ * Atomically increments integer counters on a Firestore document via `:commit`
+ * `fieldTransforms` (`increment`), ensuring concurrent workers never overwrite counts.
+ */
+export async function incrementFirestoreCounters(params: {
+  projectId: string;
+  apiKey: string;
+  collectionPath: string;
+  docId: string;
+  increments: Record<string, number>;
+  setFields?: Record<string, unknown>;
+  authHeader?: string;
+}): Promise<void> {
+  const entries = Object.entries(params.increments).filter(([, delta]) => Number.isFinite(delta) && delta !== 0);
+  if (entries.length === 0 && (!params.setFields || Object.keys(params.setFields).length === 0)) {
+    return;
+  }
+
+  const docBase = `projects/${params.projectId}/databases/(default)/documents`;
+  const docName = `${docBase}/${params.collectionPath}/${params.docId}`;
+  const url = `https://firestore.googleapis.com/v1/projects/${params.projectId}/databases/(default)/documents:commit?key=${params.apiKey}`;
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (params.authHeader) headers.Authorization = params.authHeader;
+
+  const writes: Record<string, unknown>[] = [];
+  if (params.setFields && Object.keys(params.setFields).length > 0) {
+    const fieldPaths = Object.keys(params.setFields).filter((k) => params.setFields![k] !== undefined);
+    if (fieldPaths.length > 0) {
+      writes.push({
+        update: {
+          name: docName,
+          fields: toFirestoreFields(params.setFields)
+        },
+        updateMask: { fieldPaths }
+      });
+    }
+  }
+  if (entries.length > 0) {
+    writes.push({
+      transform: {
+        document: docName,
+        fieldTransforms: entries.map(([fieldPath, delta]) => ({
+          fieldPath,
+          increment: { integerValue: String(Math.trunc(delta)) }
+        }))
+      }
+    });
+  }
+
+  const res = await fetchWithTimeoutRetry(
+    url,
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ writes })
+    },
+    5000,
+    1
+  );
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Firestore counter increment failed (${res.status}): ${errText.slice(0, 160)}`);
+  }
+}

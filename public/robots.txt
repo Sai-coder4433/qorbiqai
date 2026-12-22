@@ -30,4 +30,4 @@ Disallow: /forgot-password
 Disallow: /reset-password
 Disallow: /verify-email
 
-Sitemap: https://qorbiq.ai/sitemap.xml
+Sitemap: https://qorbiqai.com/sitemap.xml

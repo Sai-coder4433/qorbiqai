@@ -114,6 +114,43 @@ export const SuperAdminInvoicesPage: React.FC = () => {
         </div>
         <div className="flex items-center gap-2">
           <button
+            type="button"
+            onClick={() => {
+              const csvCell = (val: unknown) => {
+                const s = String(val ?? '');
+                const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+                return `"${safe.replace(/"/g, '""')}"`;
+              };
+              const rows = [
+                ['Invoice #', 'Status', 'Business', 'Customer', 'Email', 'Amount', 'Tax', 'Currency', 'Issued At'].join(','),
+                ...filteredInvoices.map((inv) =>
+                  [
+                    csvCell(inv.invoiceNumber),
+                    csvCell(inv.status),
+                    csvCell(inv.businessName),
+                    csvCell(inv.customerName),
+                    csvCell(inv.customerEmail),
+                    csvCell(inv.totalAmount),
+                    csvCell((inv as any).taxAmount ?? 0),
+                    csvCell(inv.currency || 'INR'),
+                    csvCell(inv.createdAt)
+                  ].join(',')
+                )
+              ];
+              const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `qorbiq-invoices-${new Date().toISOString().slice(0, 10)}.csv`;
+              a.click();
+              URL.revokeObjectURL(url);
+            }}
+            className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Export CSV</span>
+          </button>
+          <button
             onClick={loadInvoices}
             className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
           >

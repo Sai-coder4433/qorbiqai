@@ -15,7 +15,7 @@
     "test:phase3": "tsx tests/phase3-uniqueness.test.ts",
     "test:phase4": "tsx tests/phase4-panels-perf.test.ts",
     "test:phase5": "tsx tests/phase5-hardening.test.ts",
-    "test": "npm run lint && npm run build && npm run test:phase1 && npm run test:phase2 && npm run test:phase3 && npm run test:phase4 && npm run test:phase5 && npx tsx tests/cashfree-subscription.test.ts && npx tsx tests/fresh-test.test.ts",
+    "test": "npm run lint && npm run build && npm run test:phase1 && npm run test:phase2 && npm run test:phase3 && npm run test:phase4 && npm run test:phase5 && npx tsx tests/phase-c2-keywords.test.ts && npx tsx tests/phase-c3-manual-admin.test.ts && npx tsx tests/phase-c6-launch-load.test.ts && npx tsx tests/cashfree-subscription.test.ts && npx tsx tests/fresh-test.test.ts",
     "reset-dev-data": "tsx scripts/reset-dev-data.ts"
   },
   "dependencies": {

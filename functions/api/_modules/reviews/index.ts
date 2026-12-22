@@ -1,11 +1,12 @@
 import { requireAuthenticated } from '../../_lib/auth.ts';
 import { getFirebaseAdminAuthHeader } from '../../_lib/firebase-admin.ts';
-import { runFirestoreQuery } from '../../_lib/firestore.repo.ts';
+import { incrementFirestoreCounters, runFirestoreQuery } from '../../_lib/firestore.repo.ts';
 import { errorResponse, jsonResponse, parseValidatedBody } from '../../_lib/http.ts';
 import { checkAndIncrementDailyShopAiCap, checkSlidingRateLimit } from '../../_lib/rate-limit.ts';
 import { ReviewDraftSchema } from '../../_lib/schemas.ts';
 import type { ApiContext } from '../../_lib/types.ts';
 import { verifyShopOwnership } from '../shops/index.ts';
+import { recordShardedKeywordStats, validateKeywordIntegrity } from './keywords.ts';
 import {
   SupportedReviewLang,
   SupportedReviewLength,
@@ -180,6 +181,41 @@ async function callGeminiModel(params: {
   return { ok: true, text: cleaned, tokensUsed };
 }
 
+async function recordDailyUniquenessMetrics(params: {
+  ctx: ApiContext;
+  adminAuthHeader: string | null;
+  duplicateRejections?: number;
+  retries?: number;
+  failClosedCount?: number;
+  successfulGenerations?: number;
+  stuffingHits?: number;
+}): Promise<void> {
+  if (!params.adminAuthHeader) return;
+  const dateKey = new Date().toISOString().slice(0, 10);
+  try {
+    await incrementFirestoreCounters({
+      projectId: params.ctx.projectId,
+      apiKey: params.ctx.apiKey,
+      collectionPath: 'ai_daily_metrics',
+      docId: dateKey,
+      setFields: {
+        date: dateKey,
+        updatedAt: new Date().toISOString()
+      },
+      increments: {
+        duplicateRejections: params.duplicateRejections || 0,
+        retries: params.retries || 0,
+        failClosedCount: params.failClosedCount || 0,
+        successfulGenerations: params.successfulGenerations || 0,
+        stuffingHits: params.stuffingHits || 0
+      },
+      authHeader: params.adminAuthHeader
+    });
+  } catch (err: unknown) {
+    console.warn('[reviews] daily metrics increment skipped:', err instanceof Error ? err.message : 'unknown');
+  }
+}
+
 export async function handleReviewRoutes(ctx: ApiContext): Promise<Response | null> {
   const { url, request, env } = ctx;
 
@@ -244,6 +280,11 @@ export async function handleReviewRoutes(ctx: ApiContext): Promise<Response | nu
 
     const geminiKey = (env.GEMINI_API_KEY || '').trim();
     if (!geminiKey) {
+      const maybeAdmin = await getFirebaseAdminAuthHeader({
+        clientEmail: env.FIREBASE_CLIENT_EMAIL,
+        privateKey: env.FIREBASE_PRIVATE_KEY
+      }).catch(() => null);
+      await recordDailyUniquenessMetrics({ ctx, adminAuthHeader: maybeAdmin, failClosedCount: 1 });
       return errorResponse(
         'AI_PROVIDER_NOT_CONFIGURED',
         'AI drafting is currently unavailable. Please copy your own experience or open Google Review directly.',
@@ -364,9 +405,15 @@ export async function handleReviewRoutes(ctx: ApiContext): Promise<Response | nu
         });
 
         const rejectionReasons: string[] = [];
+        let duplicateRejections = 0;
+        let stuffingHits = 0;
+        let retriesCount = 0;
         let totalTokensUsed = 0;
 
         for (let attempt = 1; attempt <= MAX_GENERATION_ATTEMPTS; attempt++) {
+          if (attempt > 1) {
+            retriesCount += 1;
+          }
           const modelToUse = attempt === 1 ? primaryModel : fallbackModel;
           const prompt = buildGroundedPrompt({
             businessName,
@@ -408,6 +455,20 @@ export async function handleReviewRoutes(ctx: ApiContext): Promise<Response | nu
             continue;
           }
 
+          const keywordCheck = validateKeywordIntegrity({
+            customerInput: customerExperience,
+            draft: aiResult.text,
+            reviewLength,
+            langKey
+          });
+          if (!keywordCheck.ok) {
+            if (keywordCheck.isStuffing) {
+              stuffingHits += 1;
+            }
+            rejectionReasons.push(`attempt_${attempt}:${keywordCheck.reason}`);
+            continue;
+          }
+
           const lengthCheck = checkLengthBounds(aiResult.text, langKey, reviewLength);
           if (!lengthCheck.ok) {
             rejectionReasons.push(`attempt_${attempt}:${lengthCheck.reason}`);
@@ -436,8 +497,31 @@ export async function handleReviewRoutes(ctx: ApiContext): Promise<Response | nu
           });
 
           if (!gateResult.ok) {
+            duplicateRejections += 1;
             rejectionReasons.push(`attempt_${attempt}:${gateResult.rejectionReason}`);
             continue;
+          }
+
+          await recordDailyUniquenessMetrics({
+            ctx,
+            adminAuthHeader,
+            duplicateRejections,
+            retries: retriesCount,
+            successfulGenerations: 1,
+            stuffingHits
+          });
+
+          try {
+            await recordShardedKeywordStats({
+              ctx,
+              adminAuthHeader,
+              businessId,
+              customerInput: customerExperience,
+              langKey,
+              rating: body.rating
+            });
+          } catch (kwErr: unknown) {
+            console.warn('[reviews] keyword stats skipped:', kwErr instanceof Error ? kwErr.message : 'unknown');
           }
 
           const latencyMs = Date.now() - startedAt;
@@ -472,6 +556,14 @@ export async function handleReviewRoutes(ctx: ApiContext): Promise<Response | nu
         }
 
         // Max 3 attempts exhausted -> FAIL CLOSED (never send canned fallback)
+        await recordDailyUniquenessMetrics({
+          ctx,
+          adminAuthHeader,
+          duplicateRejections,
+          retries: retriesCount,
+          failClosedCount: 1,
+          stuffingHits
+        });
         const latencyMs = Date.now() - startedAt;
         console.warn(
           JSON.stringify({
@@ -495,6 +587,11 @@ export async function handleReviewRoutes(ctx: ApiContext): Promise<Response | nu
         );
       });
     } catch (gateErr: unknown) {
+      await recordDailyUniquenessMetrics({
+        ctx,
+        adminAuthHeader,
+        failClosedCount: 1
+      });
       const msg = gateErr instanceof Error ? gateErr.message : 'Uniqueness gate execution error';
       console.error('[reviews] Gate failed closed:', msg);
       return errorResponse(

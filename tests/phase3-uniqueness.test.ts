@@ -229,8 +229,24 @@ async function runPhase3Tests() {
           }
         }
         for (const w of writes) {
-          const relPath = (w.update?.name || '').split('/documents/')[1];
-          firestoreDocs.set(relPath, fromFsFields(w.update?.fields || {}));
+          if (w.update) {
+            const relPath = (w.update.name || '').split('/documents/')[1];
+            const parsed = fromFsFields(w.update.fields || {});
+            if (w.updateMask) {
+              const prev = firestoreDocs.get(relPath) || {};
+              firestoreDocs.set(relPath, { ...prev, ...parsed });
+            } else {
+              firestoreDocs.set(relPath, parsed);
+            }
+          } else if (w.transform) {
+            const relPath = (w.transform.document || '').split('/documents/')[1];
+            const prev = { ...(firestoreDocs.get(relPath) || {}) };
+            for (const ft of w.transform.fieldTransforms || []) {
+              const delta = parseInt(String(ft.increment?.integerValue || 0), 10);
+              prev[ft.fieldPath] = Number(prev[ft.fieldPath] || 0) + delta;
+            }
+            firestoreDocs.set(relPath, prev);
+          }
         }
         return new Response(JSON.stringify({ commitTime: new Date().toISOString(), writeResults: [] }), { status: 200 });
       }
@@ -430,7 +446,7 @@ async function runPhase3Tests() {
         businessId: 'shop_beta',
         reviewLength: 'medium',
         language: 'English',
-        customerText: 'Tested my mixer cord fast and changed plug cleanly.',
+        customerText: 'Friendly counter staff tested my kitchen mixer cord and plug fast and safely.',
         sessionId: 'sess_beta_1',
         requestId: 'req_beta_1'
       });
@@ -460,7 +476,7 @@ async function runPhase3Tests() {
         businessId: 'shop_alpha',
         reviewLength: 'short',
         language: 'English',
-        customerText: 'Fan capacitor checked promptly without pushing unnecessary parts.',
+        customerText: 'Fan capacitor repair guidance checked promptly without pushing unnecessary parts.',
         sessionId: 'sess_alpha_2',
         requestId: 'req_alpha_2'
       });
@@ -526,7 +542,7 @@ async function runPhase3Tests() {
           businessName: 'City Medico',
           businessId: 'shop_model_norm',
           reviewLength: 'short',
-          customerText: 'Quiet seating and polite counter staff.'
+          customerText: 'Quiet seating, polite counter staff, and picking up my prescription quickly.'
         },
         { GEMINI_MODEL: '' }
       );
@@ -564,6 +580,92 @@ async function runPhase3Tests() {
       assert.equal(String(cleanJson.draft).includes('!'), false);
       assert.equal(String(cleanJson.draft).includes('—'), false);
       assert.equal(String(cleanJson.draft).includes(';'), false);
+    });
+
+    await test('CI GUARD (Part C §1): No review-draft code path can return a draft without atomic DB reservation', async () => {
+      const reviewsSrc = fs.readFileSync(path.join(ROOT, 'functions/api/_modules/reviews/index.ts'), 'utf8');
+      const gateCallIdx = reviewsSrc.indexOf('const gateResult = await checkAndReserveUniqueDraft');
+      const replayIdx = reviewsSrc.indexOf('const replay = await lookupIdempotentReservation');
+      assert.ok(gateCallIdx !== -1, 'reviews/index.ts MUST call checkAndReserveUniqueDraft');
+      assert.ok(replayIdx !== -1, 'reviews/index.ts MUST support lookupIdempotentReservation');
+      // Split by `return jsonResponse(` so blocks cannot match across unrelated handlers
+      const segments = reviewsSrc.split('return jsonResponse(');
+      let draftReturnCount = 0;
+      let offset = segments[0].length;
+      for (let i = 1; i < segments.length; i++) {
+        const block = segments[i].slice(0, 500);
+        if (/\bdraft\s*:/.test(block)) {
+          draftReturnCount++;
+          const isReplayReturn = block.includes('replay.draft') && offset > replayIdx;
+          const isPostGateReturn =
+            offset > gateCallIdx &&
+            reviewsSrc.slice(gateCallIdx, offset).includes('if (!gateResult.ok)');
+          assert.ok(
+            isReplayReturn || isPostGateReturn,
+            'No code path may return a draft before atomic reservation check'
+          );
+        }
+        offset += 'return jsonResponse('.length + segments[i].length;
+      }
+      assert.equal(draftReturnCount, 2, 'Only idempotentReplay and post-gate draft response may return a draft');
+
+      // Runtime fail-closed check: if reservation commit returns 409/503, response MUST NOT leak draft
+      forceCommitFailure = true;
+      geminiQueue = [
+        {
+          status: 200,
+          text: 'Quiet seating and polite counter staff made picking up my items smooth today.'
+        }
+      ];
+      const blockedRes = await callReviewApi({
+        businessName: 'City Medico',
+        businessId: 'shop_ci_guard',
+        reviewLength: 'short',
+        customerText: 'Quiet seating and polite counter staff.'
+      });
+      forceCommitFailure = false;
+      assert.equal(blockedRes.status, 503);
+      const blockedJson = (await blockedRes.json()) as Record<string, unknown>;
+      assert.equal(blockedJson.draft, undefined, 'Draft must NEVER be returned when reservation fails');
+    });
+
+    await test('Part C §1 Admin Telemetry: Daily duplicate rejections, retries, and fail-closed counters persist and load via /api/admin/ai-usage', async () => {
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const prevMetric = firestoreDocs.get(`ai_daily_metrics/${todayKey}`) || {};
+      const beforeRejections = Number(prevMetric.duplicateRejections || 0);
+      const beforeRetries = Number(prevMetric.retries || 0);
+      const beforeFailClosed = Number(prevMetric.failClosedCount || 0);
+
+      // Force 3 attempts: 1st exact duplicate of existing draft, 2nd + 3rd Gemini 500 -> fail-closed
+      const existingDraftText =
+        'Warm hospitality and clean tables made our evening meal thoroughly pleasant at this cafe.';
+      geminiQueue = [
+        { status: 200, text: existingDraftText },
+        { status: 500 },
+        { status: 500 }
+      ];
+      // First seed the existing draft cleanly on another shop so 1st attempt hits global exact duplicate rejection
+      geminiQueue.unshift({ status: 200, text: existingDraftText });
+      const seedRes = await callReviewApi({
+        businessName: 'Cafe Seed',
+        businessId: 'shop_metrics_seed',
+        reviewLength: 'short',
+        customerText: 'Warm hospitality and clean tables for evening meal.'
+      });
+      assert.equal(seedRes.status, 200);
+
+      const failRes = await callReviewApi({
+        businessName: 'Cafe Target',
+        businessId: 'shop_metrics_target',
+        reviewLength: 'short',
+        customerText: 'Warm hospitality and clean tables for evening meal.'
+      });
+      assert.equal(failRes.status, 503);
+
+      const afterMetric = firestoreDocs.get(`ai_daily_metrics/${todayKey}`) || {};
+      assert.ok(Number(afterMetric.duplicateRejections || 0) >= beforeRejections + 1, 'duplicateRejections must increment');
+      assert.ok(Number(afterMetric.retries || 0) >= beforeRetries + 2, 'retries must increment');
+      assert.ok(Number(afterMetric.failClosedCount || 0) >= beforeFailClosed + 1, 'failClosedCount must increment');
     });
   } finally {
     globalThis.fetch = originalFetch;
