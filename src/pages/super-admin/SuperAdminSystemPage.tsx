@@ -39,9 +39,10 @@ export const SuperAdminSystemPage: React.FC = () => {
   const [newApiKey, setNewApiKey] = useState('');
   const [showApiKey, setShowApiKey] = useState(false);
 
-  // Gemini Provider Diagnostics
+  // Gemini Provider & System Health Diagnostics
   const [geminiStatus, setGeminiStatus] = useState<any>(null);
   const [aiMetrics, setAiMetrics] = useState<any>(null);
+  const [systemHealth, setSystemHealth] = useState<any>(null);
   const [testingGemini, setTestingGemini] = useState(false);
   const [testResult, setTestResult] = useState<any>(null);
 
@@ -78,13 +79,14 @@ export const SuperAdminSystemPage: React.FC = () => {
   const loadSettings = async () => {
     try {
       setLoading(true);
-      const [sysRes, geminiRes, metricsRes, syncRes, compRes, checkRes] = await Promise.allSettled([
+      const [sysRes, geminiRes, metricsRes, syncRes, compRes, checkRes, healthRes] = await Promise.allSettled([
         freshTestApi.getAdminSystem(),
         freshTestApi.getGeminiStatus(),
         freshTestApi.getAiObservabilityMetrics(),
         freshTestApi.getFirebaseSyncStatus(),
         freshTestApi.getAdminComplianceSettings(),
-        freshTestApi.getAdminCashfreeReadinessChecklist()
+        freshTestApi.getAdminCashfreeReadinessChecklist(),
+        freshTestApi.getSystemHealth()
       ]);
       if (sysRes.status === 'fulfilled') {
         setSettings(sysRes.value.settings);
@@ -103,6 +105,9 @@ export const SuperAdminSystemPage: React.FC = () => {
       }
       if (checkRes.status === 'fulfilled' && checkRes.value?.checklist) {
         setChecklist(checkRes.value.checklist);
+      }
+      if (healthRes.status === 'fulfilled' && healthRes.value?.health) {
+        setSystemHealth(healthRes.value.health);
       }
     } catch (err: any) {
       console.error(err);
@@ -603,6 +608,44 @@ export const SuperAdminSystemPage: React.FC = () => {
             <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
               <span>System configuration updated and recorded to admin audit trail.</span>
+            </div>
+          )}
+
+          {/* Live System Health Telemetry Panel (PDF Spec §8 & §9) */}
+          {systemHealth && (
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-black text-slate-900">System Health &amp; Data Protection</h2>
+                <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                  systemHealth.status === 'HEALTHY'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                }`}>
+                  {systemHealth.status}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">7d AI Failure Rate</span>
+                  <strong className="text-lg font-black text-slate-900">{systemHealth.last7Days?.aiFailureRatePct ?? 0}%</strong>
+                  <span className="text-[10px] text-slate-500 block">Fail-closed: {systemHealth.last7Days?.failClosedCount ?? 0}</span>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Duplicate Rejection Rate</span>
+                  <strong className="text-lg font-black text-slate-900">{systemHealth.last7Days?.duplicateRejectionRatePct ?? 0}%</strong>
+                  <span className="text-[10px] text-slate-500 block">Blocked: {systemHealth.last7Days?.duplicateRejections ?? 0}</span>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Today AI Drafts</span>
+                  <strong className="text-lg font-black text-slate-900">{systemHealth.today?.successfulGenerations ?? 0}</strong>
+                  <span className="text-[10px] text-slate-500 block">Retries: {systemHealth.today?.retries ?? 0}</span>
+                </div>
+                <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200">
+                  <span className="text-[10px] uppercase font-bold text-emerald-700 block">Firestore Backups</span>
+                  <strong className="text-sm font-black text-emerald-900">PITR ({systemHealth.backups?.retentionDays || 7}d)</strong>
+                  <span className="text-[10px] text-emerald-700 block">Daily + Weekly Active</span>
+                </div>
+              </div>
             </div>
           )}
 

@@ -1718,5 +1718,24 @@ export const freshTestApi = {
   async getAdminCashfreeReadinessChecklist() {
     const res = await fetch('/api/admin/cashfree-readiness-checklist', { headers: await getAuthHeaders() });
     return await parseJsonResponse(res, 'Failed to fetch Cashfree checklist');
+  },
+
+  async getSystemHealth() {
+    const res = await fetch('/api/admin/system-health', { headers: await getAuthHeaders() });
+    return await parseJsonResponse(res, 'Failed to fetch system health telemetry');
+  },
+
+  async exportMyData() {
+    const res = await fetch('/api/auth/export-data', { headers: await getAuthHeaders() });
+    return await parseJsonResponse(res, 'Failed to export owner data');
+  },
+
+  async requestAccountDeletion(reason: string) {
+    const res = await fetch('/api/auth/delete-request', {
+      method: 'POST',
+      headers: await getAuthHeaders(),
+      body: JSON.stringify({ reason })
+    });
+    return await parseJsonResponse(res, 'Failed to submit deletion request');
   }
 };

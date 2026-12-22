@@ -552,10 +552,8 @@ export const CustomerReviewFlowPage: React.FC = () => {
 
       {/* Footer */}
       <div className="max-w-md w-full mx-auto text-center text-[11px] text-[#80868B] py-2">
-        <span>Verified Google Business Profile Integration · LOCALOS AI</span>
+        <span>Verified Google Business Profile Integration · Qorbiq AI</span>
       </div>
     </div>
   );
 };
-
-export { AutomationsPage } from './AutomationsPage.tsx';
