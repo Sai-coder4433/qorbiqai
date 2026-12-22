@@ -83,6 +83,14 @@ function normalizePublicExperienceCards(raw: unknown): PublicExperienceCard[] {
   return cards;
 }
 
+function pickShopLocation(obj: Record<string, unknown> | null): string {
+  if (!obj) return '';
+  if (typeof obj.location === 'string' && obj.location.trim()) return obj.location.trim();
+  const city = typeof obj.city === 'string' ? obj.city.trim() : '';
+  const state = typeof obj.state === 'string' ? obj.state.trim() : '';
+  return [city, state].filter(Boolean).join(', ');
+}
+
 async function resolvePublicShopByQrCode(
   ctx: ApiContext,
   cleanCode: string
@@ -90,6 +98,8 @@ async function resolvePublicShopByQrCode(
   businessId: string;
   businessName: string;
   category: string;
+  location: string;
+  logoUrl: string;
   googleReviewUrl: string;
   routingMode: string;
   experienceCards: PublicExperienceCard[];
@@ -102,16 +112,29 @@ async function resolvePublicShopByQrCode(
     }
     const businessId = typeof publicCfg.businessId === 'string' && publicCfg.businessId ? publicCfg.businessId : cleanCode;
     let experienceCards = normalizePublicExperienceCards(publicCfg.experienceCards);
-    if (experienceCards.length === 0 && businessId !== cleanCode) {
+    let logoUrl = typeof publicCfg.logoUrl === 'string' ? publicCfg.logoUrl : '';
+    let location = pickShopLocation(publicCfg);
+
+    if ((experienceCards.length === 0 || !logoUrl || !location) && businessId !== cleanCode) {
       const biz = await safeGetDoc(ctx, 'businesses', businessId);
       if (biz) {
-        experienceCards = normalizePublicExperienceCards(biz.topics ?? biz.experienceCards);
+        if (experienceCards.length === 0) {
+          experienceCards = normalizePublicExperienceCards(biz.topics ?? biz.experienceCards);
+        }
+        if (!logoUrl && typeof biz.logoUrl === 'string') {
+          logoUrl = biz.logoUrl;
+        }
+        if (!location) {
+          location = pickShopLocation(biz);
+        }
       }
     }
     return {
       businessId,
       businessName: typeof publicCfg.businessName === 'string' && publicCfg.businessName ? publicCfg.businessName : 'Local Business',
       category: typeof publicCfg.category === 'string' ? publicCfg.category : 'Business',
+      location,
+      logoUrl,
       googleReviewUrl: publicCfg.googleReviewUrl,
       routingMode: typeof publicCfg.routingMode === 'string' ? publicCfg.routingMode : 'AI_ASSISTANCE_PAGE',
       experienceCards
@@ -127,6 +150,8 @@ async function resolvePublicShopByQrCode(
         businessId: tryDoc.businessId,
         businessName: typeof biz.businessName === 'string' && biz.businessName ? biz.businessName : 'Local Business',
         category: typeof biz.category === 'string' ? biz.category : 'Business',
+        location: pickShopLocation(biz),
+        logoUrl: typeof biz.logoUrl === 'string' ? biz.logoUrl : '',
         googleReviewUrl: typeof biz.googleReviewUrl === 'string' ? biz.googleReviewUrl : '',
         routingMode: typeof biz.routingMode === 'string' ? biz.routingMode : 'AI_ASSISTANCE_PAGE',
         experienceCards: normalizePublicExperienceCards(biz.topics ?? biz.experienceCards)
@@ -143,6 +168,8 @@ async function resolvePublicShopByQrCode(
         businessId: qrMatches[0].businessId,
         businessName: typeof biz.businessName === 'string' && biz.businessName ? biz.businessName : 'Local Business',
         category: typeof biz.category === 'string' ? biz.category : 'Business',
+        location: pickShopLocation(biz),
+        logoUrl: typeof biz.logoUrl === 'string' ? biz.logoUrl : '',
         googleReviewUrl: typeof biz.googleReviewUrl === 'string' ? biz.googleReviewUrl : '',
         routingMode: typeof biz.routingMode === 'string' ? biz.routingMode : 'AI_ASSISTANCE_PAGE',
         experienceCards: normalizePublicExperienceCards(biz.topics ?? biz.experienceCards)
@@ -158,6 +185,8 @@ async function resolvePublicShopByQrCode(
       businessId: typeof b.id === 'string' ? b.id : cleanCode,
       businessName: typeof b.businessName === 'string' && b.businessName ? b.businessName : 'Local Business',
       category: typeof b.category === 'string' ? b.category : 'Business',
+      location: pickShopLocation(b),
+      logoUrl: typeof b.logoUrl === 'string' ? b.logoUrl : '',
       googleReviewUrl: typeof b.googleReviewUrl === 'string' ? b.googleReviewUrl : '',
       routingMode: typeof b.routingMode === 'string' ? b.routingMode : 'AI_ASSISTANCE_PAGE',
       experienceCards: normalizePublicExperienceCards(b.topics ?? b.experienceCards)
@@ -195,6 +224,8 @@ export async function handleQrRoutes(ctx: ApiContext): Promise<Response | null> 
         qrLabel: 'Official Table Stand',
         businessName: found.businessName,
         category: found.category,
+        location: found.location || '',
+        logoUrl: found.logoUrl || '',
         googleReviewUrl: found.googleReviewUrl,
         routingMode: found.routingMode,
         supportedLanguages: ['English', 'मराठी', 'हिंदी'],
@@ -203,13 +234,13 @@ export async function handleQrRoutes(ctx: ApiContext): Promise<Response | null> 
           found.experienceCards.length > 0
             ? found.experienceCards
             : [
-                { id: 'card_1', title: 'Customer Service & Hospitality', icon: 'Smile' },
-                { id: 'card_2', title: 'Product Quality', icon: 'Sparkles' },
-                { id: 'card_3', title: 'Cleanliness & Ambience', icon: 'Sparkles' },
-                { id: 'card_4', title: 'Value for Money', icon: 'BadgeCheck' },
-                { id: 'card_5', title: 'Quick Service & Billing', icon: 'Clock' },
-                { id: 'card_other', title: 'Something Else', icon: 'MessageSquare' }
-              ]
+              { id: 'card_1', title: 'Customer Service & Hospitality', icon: 'Smile' },
+              { id: 'card_2', title: 'Product Quality', icon: 'Sparkles' },
+              { id: 'card_3', title: 'Cleanliness & Ambience', icon: 'Sparkles' },
+              { id: 'card_4', title: 'Value for Money', icon: 'BadgeCheck' },
+              { id: 'card_5', title: 'Quick Service & Billing', icon: 'Clock' },
+              { id: 'card_other', title: 'Something Else', icon: 'MessageSquare' }
+            ]
       });
     } catch (err: unknown) {
       return errorResponse(
@@ -317,6 +348,8 @@ export async function handleQrRoutes(ctx: ApiContext): Promise<Response | null> 
           ownerUid,
           businessName: shopName,
           category: typeof ownership.shop.category === 'string' ? ownership.shop.category : 'Retail',
+          location: pickShopLocation(ownership.shop),
+          logoUrl: typeof ownership.shop.logoUrl === 'string' ? ownership.shop.logoUrl : '',
           googleReviewUrl: parsed.data.destinationUrl || (typeof ownership.shop.googleReviewUrl === 'string' ? ownership.shop.googleReviewUrl : ''),
           status: 'ACTIVE',
           experienceCards: cards,

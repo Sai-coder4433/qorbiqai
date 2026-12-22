@@ -165,11 +165,17 @@ export async function syncBusinessToFirestore(business: Partial<FirestoreBusines
       business.uniqueQrCode ||
       (business.businessName ? sanitizeShopQrBaseSlug(business.businessName) : '');
     if (uniqueCode && (business.googleReviewUrl || business.businessName)) {
+      const loc =
+        (business as any).location ||
+        [business.city, business.state].filter(Boolean).join(', ');
       await syncPublicQrConfigToFirestore({
         uniqueCode,
         businessId,
         ownerUid: business.ownerUid,
         businessName: business.businessName || '',
+        category: business.category,
+        logoUrl: business.logoUrl || '',
+        location: loc || '',
         googleReviewUrl: business.googleReviewUrl || '',
         dynamicUrl: business.dynamicQrUrl || `https://qorbiqai.com/r/${uniqueCode}`,
         status: (business.qrStatus as any) || 'ACTIVE',
@@ -303,6 +309,8 @@ export async function syncPublicQrConfigToFirestore(config: {
   ownerUid: string;
   businessName: string;
   category?: string;
+  logoUrl?: string;
+  location?: string;
   googleReviewUrl: string;
   dynamicUrl: string;
   status: 'ACTIVE' | 'PAUSED' | 'DISABLED';

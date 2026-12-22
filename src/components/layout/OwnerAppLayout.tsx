@@ -472,7 +472,7 @@ export const OwnerAppLayout: React.FC<OwnerAppLayoutProps> = ({ children }) => {
         )}
 
         {/* Main Routed View */}
-        <main className="flex-1 min-w-0">
+        <main className="flex-1 min-w-0 w-full overflow-x-hidden">
           {children}
         </main>
       </div>

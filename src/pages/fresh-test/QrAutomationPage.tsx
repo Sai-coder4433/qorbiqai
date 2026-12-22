@@ -40,6 +40,7 @@ import {
   AnalyticsData
 } from '../../lib/fresh-test-api.ts';
 import { CameraQrScannerModal } from '../../components/fresh-test/CameraQrScannerModal.tsx';
+import { LogoUploader } from '../../components/common/LogoUploader.tsx';
 import { downloadUltraHdPng, downloadVectorSvg } from '../../lib/qr-generator.ts';
 import { useBusiness } from '../../lib/business-context.tsx';
 
@@ -463,9 +464,9 @@ export const QrAutomationPage: React.FC = () => {
       </div>
 
       {/* Main Grid: Business Setup + QR Generator */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* A. Business Setup (5 Cols) */}
-        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-5">
+        <div className="lg:col-span-5 min-w-0 w-full overflow-hidden bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-xs space-y-5">
           <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
             <Building2 className="w-5 h-5 text-blue-600" />
             <h2 className="font-bold text-sm text-slate-900 uppercase tracking-wider">
@@ -532,18 +533,13 @@ export const QrAutomationPage: React.FC = () => {
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Logo URL (Optional)
-              </label>
-              <input
-                type="url"
-                value={logoUrl}
-                onChange={e => setLogoUrl(e.target.value)}
-                placeholder="https://example.com/logo.png"
-                className="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-600 font-mono"
-              />
-            </div>
+            <LogoUploader
+              value={logoUrl}
+              onChange={setLogoUrl}
+              businessId={business?.id || targetShopId || 'business'}
+              label="Shop Logo (Upload from Gallery)"
+              description="Upload your shop logo from phone or computer gallery. Displays on your customer review page and standees."
+            />
 
             <button
               type="submit"
@@ -563,16 +559,16 @@ export const QrAutomationPage: React.FC = () => {
         </div>
 
         {/* B. QR Code Generator (7 Cols) */}
-        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-5">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div className="flex items-center gap-2">
-              <QrCode className="w-5 h-5 text-blue-600" />
-              <h2 className="font-bold text-sm text-slate-900 uppercase tracking-wider">
+        <div className="lg:col-span-7 min-w-0 w-full overflow-hidden bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-xs space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <QrCode className="w-5 h-5 text-blue-600 shrink-0" />
+              <h2 className="font-bold text-sm text-slate-900 uppercase tracking-wider truncate">
                 B. QR Code Generator
               </h2>
             </div>
             {qrCode && (
-              <span className="text-[11px] font-mono px-2 py-0.5 bg-slate-100 rounded text-slate-600">
+              <span className="text-[11px] font-mono px-2.5 py-0.5 bg-slate-100 rounded-md text-slate-700 max-w-full truncate">
                 Code: {qrCode.uniqueCode}
               </span>
             )}
@@ -593,7 +589,7 @@ export const QrAutomationPage: React.FC = () => {
               <div className="space-y-1">
                 <h3 className="font-bold text-sm text-slate-900">No QR Code Generated Yet</h3>
                 <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                  Click the button below to generate a permanent ReviewFlow QR stand for your business.
+                  Click the button below to generate a permanent Qorbiq AI QR stand for your business.
                 </p>
               </div>
               <button
@@ -618,30 +614,32 @@ export const QrAutomationPage: React.FC = () => {
           ) : (
             <div className="space-y-5">
               {/* QR Preview & Details */}
-              <div className="flex flex-col sm:flex-row items-center gap-6 p-4 bg-slate-50 border border-slate-200 rounded-xl">
+              <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 p-4 sm:p-5 bg-slate-50 border border-slate-200 rounded-2xl w-full overflow-hidden">
                 {qrPngUrl ? (
-                  <div className="w-40 h-40 bg-white p-2.5 rounded-xl border border-slate-200 shadow-xs shrink-0 flex items-center justify-center">
+                  <div className="w-36 h-36 sm:w-40 sm:h-40 bg-white p-2.5 rounded-2xl border border-slate-200 shadow-xs shrink-0 flex items-center justify-center">
                     <img src={qrPngUrl} alt="Review QR Code" className="w-full h-full object-contain" />
                   </div>
                 ) : (
-                  <div className="w-40 h-40 bg-slate-200 animate-pulse rounded-xl" />
+                  <div className="w-36 h-36 sm:w-40 sm:h-40 bg-slate-200 animate-pulse rounded-2xl shrink-0" />
                 )}
 
-                <div className="space-y-3 flex-1 text-center sm:text-left">
-                  <div>
+                <div className="space-y-3 flex-1 min-w-0 w-full text-center sm:text-left">
+                  <div className="min-w-0 w-full">
                     <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
                       Permanent Qorbiq QR URL
                     </span>
-                    <p className="font-mono text-xs text-blue-600 break-all select-all font-medium mt-0.5">
-                      {getQorbiqQrUrl(qrCode)}
-                    </p>
+                    <div className="mt-1 p-2.5 bg-white border border-slate-200 rounded-xl w-full min-w-0 overflow-hidden">
+                      <p className="font-mono text-xs text-blue-600 break-all select-all font-semibold leading-relaxed">
+                        {getQorbiqQrUrl(qrCode)}
+                      </p>
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 justify-center sm:justify-start">
                     <button
                       type="button"
                       onClick={handleCopyQrLink}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-lg transition-colors cursor-pointer shadow-xs"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-xl transition-colors cursor-pointer shadow-xs"
                     >
                       <Copy className="w-3.5 h-3.5 text-slate-500" />
                       <span>{copiedLink ? 'Copied!' : 'Copy Link'}</span>
@@ -650,7 +648,7 @@ export const QrAutomationPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleTestScan}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-lg transition-colors cursor-pointer shadow-xs"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-xl transition-colors cursor-pointer shadow-xs"
                     >
                       <ExternalLink className="w-3.5 h-3.5 text-blue-600" />
                       <span>Test Scan</span>
@@ -660,7 +658,7 @@ export const QrAutomationPage: React.FC = () => {
                       type="button"
                       onClick={handleGenerateQr}
                       disabled={generatingQr}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 border border-blue-200 hover:bg-blue-100 text-blue-700 font-semibold text-xs rounded-lg transition-colors cursor-pointer shadow-xs disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-blue-50 border border-blue-200 hover:bg-blue-100 text-blue-700 font-semibold text-xs rounded-xl transition-colors cursor-pointer shadow-xs disabled:opacity-50"
                       title="Regenerate QR Code with latest business settings"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 text-blue-600 ${generatingQr ? 'animate-spin' : ''}`} />
@@ -668,13 +666,13 @@ export const QrAutomationPage: React.FC = () => {
                     </button>
                   </div>
 
-                  <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl space-y-1 text-left">
+                  <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl space-y-1 text-left w-full min-w-0 overflow-hidden">
                     <div className="flex items-center gap-1.5 text-emerald-800 font-bold text-xs">
                       <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                       <span>Permanent Dynamic QR • Zero Expiry</span>
                     </div>
-                    <p className="text-[11px] text-emerald-700 leading-relaxed">
-                      Physical QR encodes permanent Qorbiq AI route (<span className="font-mono">{getQorbiqQrUrl(qrCode)}</span>). If you change your Google link later, this QR keeps working automatically without reprinting.
+                    <p className="text-[11px] text-emerald-700 leading-relaxed break-words">
+                      Physical QR encodes permanent Qorbiq AI route (<span className="font-mono break-all">{getQorbiqQrUrl(qrCode)}</span>). If you change your Google link later, this QR keeps working automatically without reprinting.
                     </p>
                   </div>
                 </div>

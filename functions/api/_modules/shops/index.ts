@@ -619,6 +619,55 @@ export async function handleShopRoutes(ctx: ApiContext): Promise<Response | null
           data: cleanPayload,
           authHeader: ctx.authHeader
         });
+
+        // Keep public QR configs synced with updated businessName, googleReviewUrl, logoUrl, and location
+        const publicPatch: Record<string, unknown> = {
+          updatedAt: nowIso
+        };
+        if (typeof bodyData.businessName === 'string' && bodyData.businessName.trim()) {
+          publicPatch.businessName = bodyData.businessName.trim();
+        }
+        if (typeof bodyData.googleReviewUrl === 'string' && bodyData.googleReviewUrl.trim()) {
+          publicPatch.googleReviewUrl = bodyData.googleReviewUrl.trim();
+        }
+        if (typeof bodyData.logoUrl === 'string') {
+          publicPatch.logoUrl = bodyData.logoUrl;
+        }
+        const computedLoc =
+          (typeof bodyData.location === 'string' && bodyData.location.trim()) ||
+          [bodyData.city, bodyData.state].filter((s) => typeof s === 'string' && s.trim()).join(', ');
+        if (computedLoc) {
+          publicPatch.location = computedLoc;
+        }
+        if (Object.keys(publicPatch).length > 1) {
+          const qrDocs = await runFirestoreQuery({
+            projectId: ctx.projectId,
+            apiKey: ctx.apiKey,
+            collectionId: 'qr_codes',
+            field: 'businessId',
+            value: businessId,
+            limit: 20,
+            authHeader: ctx.authHeader
+          }).catch(() => []);
+          const targetCodes = new Set<string>(
+            qrDocs.map((d) => (typeof d.uniqueCode === 'string' ? d.uniqueCode.trim() : '')).filter(Boolean)
+          );
+          if (typeof existingDoc.uniqueQrCode === 'string' && existingDoc.uniqueQrCode.trim()) {
+            targetCodes.add(existingDoc.uniqueQrCode.trim());
+          }
+          await Promise.all(
+            Array.from(targetCodes).map((code) =>
+              patchFirestoreDoc({
+                projectId: ctx.projectId,
+                apiKey: ctx.apiKey,
+                collectionPath: 'public_qr_configs',
+                docId: code,
+                data: publicPatch,
+                authHeader: ctx.authHeader
+              }).catch(() => undefined)
+            )
+          );
+        }
       } else {
         await createFirestoreDoc({
           projectId: ctx.projectId,
