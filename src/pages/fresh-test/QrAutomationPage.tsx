@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import {
   QrCode,
   Building2,
@@ -41,8 +41,12 @@ import {
 } from '../../lib/fresh-test-api.ts';
 import { CameraQrScannerModal } from '../../components/fresh-test/CameraQrScannerModal.tsx';
 import { downloadUltraHdPng, downloadVectorSvg } from '../../lib/qr-generator.ts';
+import { useBusiness } from '../../lib/business-context.tsx';
 
 export const QrAutomationPage: React.FC = () => {
+  const { shopId: routeShopId } = useParams<{ shopId?: string }>();
+  const { activeBusiness } = useBusiness();
+  const targetShopId = routeShopId || activeBusiness?.id || '';
   // State: Business Setup
   const [business, setBusiness] = useState<BusinessData | null>(null);
   const [businessName, setBusinessName] = useState('');
@@ -79,12 +83,12 @@ export const QrAutomationPage: React.FC = () => {
 
   useEffect(() => {
     loadAllData();
-  }, []);
+  }, [targetShopId]);
 
   const loadAllData = async () => {
     try {
-      // 1. Load Business Setup
-      const biz = await freshTestApi.getBusiness();
+      // 1. Load Business Setup for selected shop
+      const biz = await freshTestApi.getBusiness(targetShopId || undefined);
       if (biz) {
         setBusiness(biz);
         setBusinessName(biz.businessName);
@@ -94,8 +98,9 @@ export const QrAutomationPage: React.FC = () => {
       }
 
       // 2. Load Multi-QR Codes & Subscription
+      const effectiveId = biz?.id || targetShopId || undefined;
       const [qrs, sub] = await Promise.all([
-        freshTestApi.getQrCodes().catch(() => []),
+        freshTestApi.getQrCodes(effectiveId).catch(() => []),
         freshTestApi.getSubscription().catch(() => null)
       ]);
       setQrCodes(qrs);
@@ -107,16 +112,16 @@ export const QrAutomationPage: React.FC = () => {
       }
 
       // 3. Load Analytics
-      refreshAnalytics();
+      refreshAnalytics(effectiveId);
     } catch (err: any) {
       console.warn('Initialization note:', err.message);
     }
   };
 
-  const refreshAnalytics = async () => {
+  const refreshAnalytics = async (bizIdParam?: string) => {
     try {
       setLoadingAnalytics(true);
-      const data = await freshTestApi.getAnalytics();
+      const data = await freshTestApi.getAnalytics(30, bizIdParam || business?.id || targetShopId || undefined);
       setAnalytics(data);
     } catch (e) {
       console.error('Failed to load analytics:', e);
@@ -359,7 +364,7 @@ export const QrAutomationPage: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={refreshAnalytics}
+            onClick={() => void refreshAnalytics()}
             className="p-2 border border-slate-200 rounded-xl hover:bg-slate-50 text-slate-600 transition-colors cursor-pointer"
             title="Refresh Live Analytics"
           >

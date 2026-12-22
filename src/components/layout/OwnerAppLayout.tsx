@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../lib/auth-context.tsx';
 import { useBusiness } from '../../lib/business-context.tsx';
+import { freshTestApi } from '../../lib/fresh-test-api.ts';
 import { sanitizeShopQrBaseSlug } from '../../lib/qr-slug.ts';
 
 interface OwnerAppLayoutProps {
@@ -44,8 +45,10 @@ export const OwnerAppLayout: React.FC<OwnerAppLayoutProps> = ({ children }) => {
     activeBusiness,
     selectBusiness,
     refreshBusinesses,
+    refreshActiveBusiness,
     switching
   } = useBusiness();
+  const [upgradingSlug, setUpgradingSlug] = useState(false);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [shopSwitcherOpen, setShopSwitcherOpen] = useState(false);
@@ -377,6 +380,30 @@ export const OwnerAppLayout: React.FC<OwnerAppLayoutProps> = ({ children }) => {
               <div className="text-[11px] text-slate-400 font-mono truncate">
                 code: {activeBusiness.uniqueQrCode || activeBusiness.uniqueCode || sanitizeShopQrBaseSlug(activeBusiness.businessName || '')}
               </div>
+              {(activeBusiness.uniqueQrCode || '').startsWith('code_') && (
+                <button
+                  type="button"
+                  disabled={upgradingSlug}
+                  onClick={async () => {
+                    try {
+                      setUpgradingSlug(true);
+                      await freshTestApi.createQrCode(
+                        'Primary Dynamic Stand',
+                        activeBusiness.id,
+                        activeBusiness.googleReviewUrl,
+                        activeBusiness.businessName,
+                        true
+                      );
+                      await refreshActiveBusiness();
+                    } finally {
+                      setUpgradingSlug(false);
+                    }
+                  }}
+                  className="w-full py-1.5 px-2.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/40 border border-blue-500/40 text-[10px] font-bold text-blue-200 transition-colors cursor-pointer text-left truncate disabled:opacity-50"
+                >
+                  {upgradingSlug ? 'Updating link...' : `Upgrade to /r/${sanitizeShopQrBaseSlug(activeBusiness.businessName || '')}`}
+                </button>
+              )}
               <a
                 href={`https://qorbiqai.com/r/${activeBusiness.uniqueQrCode || activeBusiness.uniqueCode || sanitizeShopQrBaseSlug(activeBusiness.businessName || '')}`}
                 target="_blank"

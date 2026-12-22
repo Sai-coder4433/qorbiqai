@@ -326,11 +326,31 @@ export async function handleQrRoutes(ctx: ApiContext): Promise<Response | null> 
         authHeader: ctx.authHeader
       }).catch(() => undefined);
 
-      // Update shop primary uniqueQrCode ONLY if it was not already permanently issued/completed
-      // (already issued/printed codes remain active in public_qr_configs forever)
+      // Ensure any previous code_ placeholder stays active in public_qr_configs forever before switching display slug
       const currentShopCode = typeof ownership.shop.uniqueQrCode === 'string' ? ownership.shop.uniqueQrCode.trim() : '';
       const isCompleted = Boolean(ownership.shop.onboardingCompleted) || ownership.shop.onboardingStatus === 'COMPLETED';
-      if (!currentShopCode || (!isCompleted && currentShopCode.startsWith('code_'))) {
+      if (currentShopCode && currentShopCode !== code) {
+        await createFirestoreDoc({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionPath: 'public_qr_configs',
+          docId: currentShopCode,
+          data: {
+            uniqueCode: currentShopCode,
+            businessId: bizId,
+            ownerUid,
+            businessName: shopName,
+            category: typeof ownership.shop.category === 'string' ? ownership.shop.category : 'Retail',
+            googleReviewUrl: parsed.data.destinationUrl || (typeof ownership.shop.googleReviewUrl === 'string' ? ownership.shop.googleReviewUrl : ''),
+            status: 'ACTIVE',
+            experienceCards: cards,
+            createdAt: nowIso,
+            updatedAt: nowIso
+          },
+          authHeader: ctx.authHeader
+        }).catch(() => undefined);
+      }
+      if (!currentShopCode || (currentShopCode.startsWith('code_') && (!isCompleted || parsed.data.claimCleanSlug))) {
         await patchFirestoreDoc({
           projectId: ctx.projectId,
           apiKey: ctx.apiKey,

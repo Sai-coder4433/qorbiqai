@@ -987,16 +987,18 @@ export const freshTestApi = {
     label: string = 'Billing Counter',
     businessId?: string,
     destinationUrl?: string,
-    businessName?: string
+    businessName?: string,
+    claimCleanSlug?: boolean
   ): Promise<QrCodeData> {
-    return this.createQrCode(label, businessId, destinationUrl, businessName);
+    return this.createQrCode(label, businessId, destinationUrl, businessName, claimCleanSlug);
   },
 
   async createQrCode(
     label: string = 'Billing Counter',
     businessId?: string,
     destinationUrl?: string,
-    businessName?: string
+    businessName?: string,
+    claimCleanSlug?: boolean
   ): Promise<QrCodeData> {
     const res = await fetch('/api/qr-codes', {
       method: 'POST',
@@ -1006,7 +1008,8 @@ export const freshTestApi = {
         regenerate: true,
         ...(businessId ? { businessId } : {}),
         ...(destinationUrl ? { destinationUrl } : {}),
-        ...(businessName ? { businessName } : {})
+        ...(businessName ? { businessName } : {}),
+        ...(claimCleanSlug ? { claimCleanSlug: true } : {})
       })
     });
     const data = await parseJsonResponse(res, 'Failed to generate QR code');

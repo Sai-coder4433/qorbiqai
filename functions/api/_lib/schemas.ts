@@ -105,7 +105,8 @@ export const CreateQrSchema = z.object({
   label: safeOptionalString(80),
   name: safeOptionalString(80),
   destinationUrl: safeOptionalString(500),
-  regenerate: z.boolean().optional()
+  regenerate: z.boolean().optional(),
+  claimCleanSlug: z.boolean().optional()
 });
 
 export const UpdateQrSchema = z.object({
