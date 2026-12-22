@@ -15,6 +15,20 @@ export const AuthSyncSchema = z.object({
   displayName: safeOptionalString(120)
 });
 
+const safeLogoUrl = z
+  .string()
+  .trim()
+  .max(250_000, 'Logo image is too large (max ~180KB encoded)')
+  .refine(
+    (v) =>
+      v === '' ||
+      v.startsWith('https://') ||
+      v.startsWith('http://') ||
+      /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(v),
+    { message: 'Logo must be a valid image URL or PNG/JPEG/WEBP gallery upload.' }
+  )
+  .optional();
+
 export const SaveBusinessSchema = z.object({
   id: safeOptionalString(100),
   shopId: safeOptionalString(100),
@@ -27,6 +41,7 @@ export const SaveBusinessSchema = z.object({
   email: z.string().trim().email().optional().or(z.literal('')),
   phone: safeOptionalString(24),
   address: safeOptionalString(300),
+  location: safeOptionalString(160),
   city: safeOptionalString(80),
   state: safeOptionalString(80),
   pincode: safeOptionalString(12),
@@ -34,7 +49,7 @@ export const SaveBusinessSchema = z.object({
   preferredLanguage: safeOptionalString(40),
   primaryLanguage: safeOptionalString(40),
   website: safeOptionalString(300),
-  logoUrl: safeOptionalString(500),
+  logoUrl: safeLogoUrl,
   googleReviewUrl: safeOptionalString(500),
   uniqueQrCode: safeOptionalString(80),
   customerHeading: safeOptionalString(160),

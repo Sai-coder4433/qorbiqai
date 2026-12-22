@@ -37,7 +37,7 @@ export const LogoUploader: React.FC<LogoUploaderProps> = ({
         const img = new Image();
         img.onload = () => {
           const canvas = document.createElement('canvas');
-          const maxDim = 800;
+          const maxDim = 400;
           let width = img.width;
           let height = img.height;
 
@@ -57,7 +57,7 @@ export const LogoUploader: React.FC<LogoUploaderProps> = ({
             return;
           }
           ctx.drawImage(img, 0, 0, width, height);
-          resolve(canvas.toDataURL('image/jpeg', 0.88));
+          resolve(canvas.toDataURL('image/jpeg', 0.84));
         };
         img.onerror = () => resolve(e.target?.result as string);
         img.src = e.target?.result as string;

@@ -25,6 +25,7 @@ export const CustomerReviewPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [businessInfo, setBusinessInfo] = useState<CustomerQrLookup | null>(null);
+  const [logoLoadError, setLogoLoadError] = useState(false);
 
   // Review Session ID for continuous regeneration tracking (Section 26)
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -67,6 +68,7 @@ export const CustomerReviewPage: React.FC = () => {
     try {
       setLoading(true);
       setError(null);
+      setLogoLoadError(false);
       const data = await customerApi.lookupQr(codeStr);
       setBusinessInfo(data);
       if (data.supportedLanguages && data.supportedLanguages.length > 0) {
@@ -326,51 +328,59 @@ export const CustomerReviewPage: React.FC = () => {
   const canGenerate = (customerText.trim().length >= 3 || selectedCardIds.length > 0) && !generating && !isRegenerating;
 
   return (
-    <div key="ready" className="min-h-screen bg-slate-50 text-slate-900 flex flex-col items-center justify-start p-4 sm:p-6 font-sans antialiased">
-      <div className="w-full max-w-xl mx-auto space-y-4 py-4 sm:py-6">
-        {/* Business Header: Logo, Name, Location */}
-        <header className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex items-center gap-4">
-          {businessInfo.logoUrl ? (
-            <img
-              src={businessInfo.logoUrl}
-              alt={businessInfo.businessName}
-              width={48}
-              height={48}
-              className="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0"
-            />
+    <div key="ready" className="min-h-screen bg-gradient-to-b from-slate-50 via-slate-50 to-blue-50/40 text-slate-900 flex flex-col items-center justify-start px-3.5 py-4 sm:p-6 font-sans antialiased overflow-x-hidden">
+      <div className="w-full max-w-lg mx-auto space-y-3.5 sm:space-y-4 py-1 sm:py-4">
+        {/* Business Header: Logo from Gallery, Name, Location */}
+        <header className="relative overflow-hidden bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-xs flex items-center gap-3.5 sm:gap-4">
+          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-600 via-indigo-500 to-blue-600" />
+          {businessInfo.logoUrl && !logoLoadError ? (
+            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white border border-slate-200 shadow-2xs shrink-0 flex items-center justify-center overflow-hidden p-1">
+              <img
+                src={businessInfo.logoUrl}
+                alt={businessInfo.businessName}
+                width={64}
+                height={64}
+                referrerPolicy="no-referrer"
+                onError={() => setLogoLoadError(true)}
+                className="w-full h-full object-contain rounded-xl"
+              />
+            </div>
           ) : (
-            <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-lg border border-blue-100 shrink-0">
-              <Building2 className="w-6 h-6" />
+            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-blue-50 to-indigo-50 text-blue-700 flex items-center justify-center font-extrabold text-xl border border-blue-100 shrink-0">
+              {businessInfo.businessName ? businessInfo.businessName.charAt(0).toUpperCase() : <Building2 className="w-6 h-6" />}
             </div>
           )}
-          <div className="min-w-0 flex-1">
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight truncate">
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-blue-700 bg-blue-50 border border-blue-100 px-2 py-0.5 rounded-full">
+              Customer Feedback
+            </span>
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight leading-snug break-words">
               {businessInfo.businessName}
             </h1>
             {businessInfo.location && (
-              <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5 truncate">
+              <p className="text-xs text-slate-500 flex items-center gap-1 leading-tight">
                 <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                <span>{businessInfo.location}</span>
+                <span className="truncate">{businessInfo.location}</span>
               </p>
             )}
           </div>
         </header>
 
         {/* MAIN CARD */}
-        <main className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-sm space-y-6">
+        <main className="bg-white rounded-2xl p-4 sm:p-7 border border-slate-200/90 shadow-sm space-y-5 sm:space-y-6">
           {!hasGenerated ? (
-            <div className="space-y-6">
-              {/* Question Heading (Section 3 & 30) */}
+            <div className="space-y-5">
+              {/* Question Heading */}
               <div className="space-y-1">
-                <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+                <h2 className="text-base sm:text-xl font-bold text-slate-900 leading-snug">
                   How was your experience?
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-500">
-                  Select the topics you want to talk about.
+                  Tap the topics that matched your visit.
                 </p>
               </div>
 
-              {/* 7-8 Minimal Experience Boxes (NO EMOJIS, Section 7) */}
+              {/* Experience Touchpoints Grid (Mobile-first 44px+ touch targets) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {experienceCards.map((card) => {
                   const isSelected = selectedCardIds.includes(card.id);
@@ -379,25 +389,25 @@ export const CustomerReviewPage: React.FC = () => {
                       key={card.id}
                       type="button"
                       onClick={() => handleToggleCard(card.id)}
-                      className={`p-3.5 rounded-xl text-left border transition-all cursor-pointer flex items-center justify-between select-none ${
+                      className={`min-h-[46px] p-3.5 rounded-xl text-left border transition-all cursor-pointer flex items-center justify-between select-none active:scale-[0.99] ${
                         isSelected
-                          ? 'border-blue-600 bg-blue-50/60 shadow-xs'
+                          ? 'border-blue-600 bg-blue-50/70 shadow-2xs ring-1 ring-blue-600/20'
                           : 'border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50/60'
                       }`}
                     >
                       <span
-                        className={`text-sm ${
-                          isSelected ? 'text-blue-900 font-semibold' : 'text-slate-800 font-normal'
+                        className={`text-sm leading-snug break-words ${
+                          isSelected ? 'text-blue-900 font-semibold' : 'text-slate-800 font-medium'
                         }`}
                       >
                         {card.title}
                       </span>
                       <div
-                        className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ml-2 transition-colors ${
+                        className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ml-2.5 transition-colors ${
                           isSelected ? 'bg-blue-600 text-white' : 'border border-slate-300 bg-transparent'
                         }`}
                       >
-                        {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                        {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                       </div>
                     </button>
                   );
@@ -429,15 +439,15 @@ export const CustomerReviewPage: React.FC = () => {
                   <label className="block text-xs font-bold text-slate-800 mb-1.5">
                     Your Rating <span className="text-slate-600 font-normal">(optional — choose freely)</span>
                   </label>
-                  <div className="flex items-center gap-1.5">
+                  <div className="grid grid-cols-5 sm:flex sm:items-center gap-1.5">
                     {[1, 2, 3, 4, 5].map((star) => (
                       <button
                         key={star}
                         type="button"
                         onClick={() => setCustomerRating(customerRating === star ? null : star)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                        className={`min-h-[40px] px-2 sm:px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer text-center ${
                           customerRating !== null && star <= customerRating
-                            ? 'bg-amber-50 border-amber-400 text-amber-800'
+                            ? 'bg-amber-50 border-amber-400 text-amber-800 shadow-2xs'
                             : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
                         }`}
                       >
@@ -461,7 +471,7 @@ export const CustomerReviewPage: React.FC = () => {
                     value={customerText}
                     onChange={(e) => setCustomerText(e.target.value)}
                     placeholder="What did you order or use? Share what went well or what could improve in your own words."
-                    className="w-full p-4 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all resize-none leading-relaxed"
+                    className="w-full p-3.5 sm:p-4 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all resize-none leading-relaxed"
                   />
                   <p className="text-[11px] text-slate-600 mt-1">
                     AI drafts solely from your real words and never adds unverified facts.
@@ -766,10 +776,10 @@ export const CustomerReviewPage: React.FC = () => {
           )}
         </main>
 
-        {/* Minimal Customer Notice (Section 21) */}
+        {/* Minimal Customer Notice */}
         <footer className="text-center px-4 py-2 space-y-1">
-          <p className="text-[11px] text-slate-600">
-            Reviews are submitted by customers directly on Google. ReviewFlow AI is a writing assistant.
+          <p className="text-[11px] text-slate-500">
+            Reviews are submitted by customers directly on Google. Qorbiq AI is a writing assistant.
           </p>
         </footer>
       </div>
