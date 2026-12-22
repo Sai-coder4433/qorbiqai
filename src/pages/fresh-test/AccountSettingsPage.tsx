@@ -51,14 +51,14 @@ export const AccountSettingsPage: React.FC = () => {
           plansRes.plans.map((p) => ({
             id: p.id,
             name: p.name,
-            tagline: p.tagline,
-            description: p.description,
+            tagline: p.tagline || '',
+            description: p.description || '',
             currency: p.currency || 'INR',
-            priceMonthly: p.price,
-            maxQrCodes: 5,
-            maxAiMonthly: 1000,
-            maxBusinesses: 1,
-            features: p.features,
+            priceMonthly: p.price ?? 0,
+            maxQrCodes: (p as any).maxQrCodes ?? 5,
+            maxAiMonthly: (p as any).maxAiMonthly ?? 1000,
+            maxBusinesses: (p as any).maxBusinesses ?? 1,
+            features: Array.isArray(p.features) ? p.features : [],
             badge: p.durationDays === 365 ? 'Save ₹601' : undefined
           }))
         );
@@ -360,13 +360,13 @@ export const AccountSettingsPage: React.FC = () => {
                   <div className="space-y-1.5 pt-2 border-t border-slate-100 text-xs">
                     <div className="font-semibold text-slate-700 flex items-center gap-1.5">
                       <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>{plan.maxQrCodes} Active QR Stand{plan.maxQrCodes > 1 ? 's' : ''}</span>
+                      <span>{plan.maxQrCodes ?? 1} Active QR Stand{(plan.maxQrCodes ?? 1) > 1 ? 's' : ''}</span>
                     </div>
                     <div className="font-semibold text-slate-700 flex items-center gap-1.5">
                       <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>{plan.maxAiMonthly.toLocaleString()} AI Drafts / mo</span>
+                      <span>{(plan.maxAiMonthly ?? 1000).toLocaleString()} AI Drafts / mo</span>
                     </div>
-                    {plan.features.map((feat, idx) => (
+                    {(Array.isArray(plan.features) ? plan.features : []).map((feat, idx) => (
                       <div key={idx} className="text-slate-600 text-[11px] flex items-center gap-1.5">
                         <Check className="w-3 h-3 text-slate-400" />
                         <span>{feat}</span>

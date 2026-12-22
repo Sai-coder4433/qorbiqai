@@ -767,7 +767,10 @@ export const freshTestApi = {
 
   // Experience Topics API
   async getBusinessTopics(businessId: string): Promise<{ topics: Array<{ id: string; title: string; description: string; sortOrder: number }> }> {
-    const res = await fetch(`/api/businesses/${encodeURIComponent(businessId)}/topics`, { headers: await getAuthHeaders() });
+    const res = await fetch(`/api/businesses/${encodeURIComponent(businessId)}/topics`, {
+      cache: 'no-store',
+      headers: await getAuthHeaders()
+    });
     return await parseJsonResponse(res, 'Failed to load experience topics');
   },
 
@@ -834,7 +837,10 @@ export const freshTestApi = {
     const query = businessId ? `?businessId=${encodeURIComponent(businessId)}` : '';
     let apiBiz: any = null;
     try {
-      const res = await fetch(`/api/business${query}`, { headers: await getAuthHeaders() });
+      const res = await fetch(`/api/business${query}`, {
+        cache: 'no-store',
+        headers: await getAuthHeaders()
+      });
       if (res.ok) {
         const data = await parseJsonResponse(res, 'Failed to load business details');
         apiBiz = data.business || null;
@@ -846,14 +852,14 @@ export const freshTestApi = {
       return apiBiz;
     }
 
-    // Direct Firestore fallback: Check genuine Firestore document
+    // Direct Firestore fallback: Check genuine Firestore document (fresh API fields take precedence over legacy fields)
     if (businessId && auth && auth.currentUser) {
       try {
         const fsBiz = await fetchSingleShopFromFirestore(businessId, auth.currentUser.uid);
         if (fsBiz) {
           return {
-            ...apiBiz,
             ...fsBiz,
+            ...apiBiz,
             id: fsBiz.id || businessId,
             shopId: fsBiz.shopId || fsBiz.id || businessId
           };
@@ -878,7 +884,10 @@ export const freshTestApi = {
   },
 
   async getBusinesses(): Promise<{ businesses: BusinessData[]; activeBusinessId: string }> {
-    const res = await fetch('/api/businesses', { headers: await getAuthHeaders() });
+    const res = await fetch('/api/businesses', {
+      cache: 'no-store',
+      headers: await getAuthHeaders()
+    });
     const data = await parseJsonResponse(res, 'Failed to load businesses');
     return {
       businesses: data.businesses || [],
@@ -887,7 +896,10 @@ export const freshTestApi = {
   },
 
   async getBusinessById(id: string): Promise<BusinessData> {
-    const res = await fetch(`/api/businesses/${id}`, { headers: await getAuthHeaders() });
+    const res = await fetch(`/api/businesses/${id}`, {
+      cache: 'no-store',
+      headers: await getAuthHeaders()
+    });
     const data = await parseJsonResponse(res, 'Failed to load business');
     return data.business;
   },
@@ -973,7 +985,10 @@ export const freshTestApi = {
 
   async getQrCodes(businessId?: string): Promise<QrCodeData[]> {
     const query = businessId ? `?businessId=${encodeURIComponent(businessId)}` : '';
-    const res = await fetch(`/api/qr-codes${query}`, { headers: await getAuthHeaders() });
+    const res = await fetch(`/api/qr-codes${query}`, {
+      cache: 'no-store',
+      headers: await getAuthHeaders()
+    });
     const data = await parseJsonResponse(res, 'Failed to load QR codes');
     return data.qrCodes || [];
   },
@@ -1041,7 +1056,10 @@ export const freshTestApi = {
   // Analytics
   async getAnalytics(days: number = 30, businessId?: string): Promise<AnalyticsData> {
     const bizQuery = businessId ? `&businessId=${encodeURIComponent(businessId)}` : '';
-    const res = await fetch(`/api/analytics?days=${days}${bizQuery}`, { headers: await getAuthHeaders() });
+    const res = await fetch(`/api/analytics?days=${days}${bizQuery}`, {
+      cache: 'no-store',
+      headers: await getAuthHeaders()
+    });
     return await parseJsonResponse(res, 'Failed to load analytics');
   },
 
