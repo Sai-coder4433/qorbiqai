@@ -14,6 +14,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { useBusiness } from '../../lib/business-context.tsx';
+import { sanitizeShopQrBaseSlug } from '../../lib/qr-slug.ts';
 
 export const ReviewPageManagePage: React.FC = () => {
   const { activeBusiness } = useBusiness();
@@ -28,7 +29,10 @@ export const ReviewPageManagePage: React.FC = () => {
     ? 'https://qorbiqai.com'
     : (typeof window !== 'undefined' ? window.location.origin : 'https://qorbiqai.com');
 
-  const uniqueCode = activeBusiness?.uniqueCode || (activeBusiness ? `code_${activeBusiness.id.replace('biz_', '').substring(0, 8)}` : '');
+  const uniqueCode =
+    (activeBusiness as any)?.uniqueQrCode ||
+    activeBusiness?.uniqueCode ||
+    (activeBusiness?.businessName ? sanitizeShopQrBaseSlug(activeBusiness.businessName) : '');
   const publicReviewUrl = `${canonicalOrigin}/r/${uniqueCode}`;
   const directRedirectUrl = `${canonicalOrigin}/r/${uniqueCode}?direct=1`;
 

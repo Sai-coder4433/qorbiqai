@@ -18,6 +18,7 @@ import {
   UpdateBusinessSchema
 } from '../../_lib/schemas.ts';
 import type { ApiContext } from '../../_lib/types.ts';
+import { allocateUniqueShopQrSlug } from '../qr/slug.ts';
 
 export type ShopOwnershipResult =
   | { ok: true; shop: Record<string, unknown> }
@@ -569,8 +570,22 @@ export async function handleShopRoutes(ctx: ApiContext): Promise<Response | null
       explicitId || `shop_${ownerUid.substring(0, 6)}_${crypto.randomUUID().replace(/-/g, '').substring(0, 8)}`;
 
     const nowIso = new Date().toISOString();
+    let resolvedUniqueCode = typeof bodyData.uniqueQrCode === 'string' ? bodyData.uniqueQrCode.trim() : '';
+    if (!resolvedUniqueCode && request.method === 'POST' && !singleBizMatch && bodyData.businessName) {
+      resolvedUniqueCode = await allocateUniqueShopQrSlug(ctx, {
+        businessName: bodyData.businessName,
+        excludeBusinessId: businessId
+      });
+    }
+
     const cleanPayload: Record<string, unknown> = {
       ...bodyData,
+      ...(resolvedUniqueCode
+        ? {
+            uniqueQrCode: resolvedUniqueCode,
+            dynamicQrUrl: `${url.origin}/r/${resolvedUniqueCode}`
+          }
+        : {}),
       id: businessId,
       shopId: businessId,
       ownerUid,

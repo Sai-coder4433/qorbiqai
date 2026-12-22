@@ -32,6 +32,7 @@ import { MAIN_CATEGORIES, findCategoryById } from '../../lib/business-taxonomy.t
 import { useAuth } from '../../lib/auth-context.tsx';
 import { useBusiness } from '../../lib/business-context.tsx';
 import { syncBusinessToFirestore, syncQrCodeToFirestore, syncPublicQrConfigToFirestore } from '../../lib/firestore-sync.ts';
+import { allocateClientShopQrSlug } from '../../lib/qr-slug.ts';
 import {
   generateQrPngDataUrl,
   downloadUltraHdPng,
@@ -248,8 +249,8 @@ export const OnboardingWizardPage: React.FC = () => {
         validateGoogleUrl(b.googleReviewUrl);
       }
 
-      // If business already has code / QR
-      const codeFromBiz = (b as any).uniqueQrCode || b.uniqueCode || (b.ownerUid ? `code_${b.ownerUid.replace(/[^a-zA-Z0-9]/g, '').substring(0, 8)}` : (bizIdToUse ? `code_${bizIdToUse.replace('biz_', '').substring(0, 8)}` : ''));
+      // Preserve existing issued code if present (never auto-synthesize code_ placeholder)
+      const codeFromBiz = (b as any).uniqueQrCode || b.uniqueCode || '';
       if (codeFromBiz) {
         setBusinessCode(codeFromBiz);
       }
@@ -496,19 +497,28 @@ export const OnboardingWizardPage: React.FC = () => {
         sortOrder: idx + 1
       })));
 
-      // Ensure QR Code and NFC exist for this business
+      // Ensure QR Code and NFC exist for this business (using clean shop-name slug for new/uncompleted shops)
       let currentQr: any = null;
+      const shouldAllocateNamedSlug = !businessCode || businessCode.startsWith('code_');
       try {
-        const qrs = await freshTestApi.getQrCodes();
-        currentQr = qrs.find(q => q.businessId === currentBusinessId) || (qrs.length > 0 ? qrs[0] : null);
-        if (!currentQr) {
-          currentQr = await freshTestApi.createQrCode('Primary Dynamic Stand');
+        const qrs = await freshTestApi.getQrCodes(currentBusinessId);
+        currentQr = qrs.find(q => q.businessId === currentBusinessId) || null;
+        if (!currentQr || (!currentQr.uniqueCode?.trim()) || (shouldAllocateNamedSlug && currentQr.uniqueCode.startsWith('code_'))) {
+          currentQr = await freshTestApi.createQrCode(
+            'Primary Dynamic Stand',
+            currentBusinessId,
+            googleReviewUrl.trim(),
+            businessName.trim()
+          );
         }
       } catch (qrErr) {
         console.warn('[Onboarding] QR fetch fallback:', qrErr);
       }
 
-      const stableCode = businessCode || currentQr?.uniqueCode || `code_${currentBusinessId.replace('biz_', '').substring(0, 8)}`;
+      const stableCode =
+        (currentQr?.uniqueCode && !currentQr.uniqueCode.startsWith('code_') ? currentQr.uniqueCode : '') ||
+        (businessCode && !businessCode.startsWith('code_') ? businessCode : '') ||
+        (await allocateClientShopQrSlug(businessName.trim()));
       setBusinessCode(stableCode);
 
       if (!currentQr) {

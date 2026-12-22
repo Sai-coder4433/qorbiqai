@@ -29,6 +29,7 @@ import {
 import { useAuth } from '../../lib/auth-context.tsx';
 import { useBusiness } from '../../lib/business-context.tsx';
 import { fetchOwnerShopsFromFirestore } from '../../lib/firestore-sync.ts';
+import { sanitizeShopQrBaseSlug } from '../../lib/qr-slug.ts';
 
 export const OwnerDashboardPage: React.FC = () => {
   const { user, logout } = useAuth();
@@ -332,11 +333,10 @@ export const OwnerDashboardPage: React.FC = () => {
               const isCompleted = shop.onboardingStatus === 'COMPLETED' || shop.onboardingCompleted;
               const isLaunched = isPaid && isCompleted;
               const planTitle = shop.planId === 'qorbiq_12_months' ? 'Qorbiq AI – 12 Months' : (isPaid ? 'Qorbiq AI – 6 Months' : 'No Active Plan');
-              const code = shop.uniqueQrCode || (shopId ? `code_${shopId.replace('biz_', '').substring(0, 8)}` : '');
-              const dynamicUrl = `https://qorbiqai.com/r/${code}`;
-
               const shopTitle = String(shop.shopName || shop.businessName || 'Unnamed Shop');
               const shopCat = String(shop.category || 'general_retail').replace(/_/g, ' ');
+              const code = shop.uniqueQrCode || shop.uniqueCode || sanitizeShopQrBaseSlug(shopTitle);
+              const dynamicUrl = `https://qorbiqai.com/r/${code}`;
 
               return (
                 <div

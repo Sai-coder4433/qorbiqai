@@ -356,6 +356,80 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     }
   }
 
+  // 3b. Query fallback for bare business slugs (e.g. /r/wafgaonkarlaxmijewellers) stored in qr_codes or businesses
+  if (!record) {
+    const querySpecs = [
+      { collectionId: 'qr_codes', field: 'uniqueCode', value: cleanCode },
+      { collectionId: 'businesses', field: 'uniqueQrCode', value: cleanCode }
+    ];
+    for (const qSpec of querySpecs) {
+      if (record) break;
+      try {
+        const qUrl = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:runQuery?key=${apiKey}`;
+        const qResp = await fetch(qUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            structuredQuery: {
+              from: [{ collectionId: qSpec.collectionId }],
+              where: {
+                fieldFilter: {
+                  field: { fieldPath: qSpec.field },
+                  op: 'EQUAL',
+                  value: { stringValue: qSpec.value }
+                }
+              },
+              limit: 1
+            }
+          })
+        });
+        if (!qResp.ok) continue;
+        const rows = (await qResp.json()) as Array<{ document?: { fields?: Record<string, unknown> } }>;
+        const firstDoc = Array.isArray(rows) ? rows.find((r) => Boolean(r?.document))?.document : undefined;
+        if (!firstDoc) continue;
+        const parsed = parseFirestoreDoc(firstDoc);
+        let rawDest =
+          typeof parsed.googleReviewUrl === 'string' && parsed.googleReviewUrl
+            ? parsed.googleReviewUrl
+            : typeof parsed.destinationUrl === 'string'
+            ? parsed.destinationUrl
+            : '';
+        let bizName = typeof parsed.businessName === 'string' && parsed.businessName ? parsed.businessName : 'Business';
+        const bizId =
+          typeof parsed.businessId === 'string' && parsed.businessId
+            ? parsed.businessId
+            : typeof parsed.id === 'string' && parsed.id
+            ? parsed.id
+            : cleanCode;
+
+        if (!rawDest && qSpec.collectionId === 'qr_codes' && bizId) {
+          const bizResp = await fetch(
+            `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/businesses/${encodeURIComponent(bizId)}?key=${apiKey}`
+          );
+          if (bizResp.ok) {
+            const bizJson = (await bizResp.json()) as { fields?: Record<string, unknown> };
+            const bizParsed = parseFirestoreDoc(bizJson);
+            if (typeof bizParsed.googleReviewUrl === 'string') rawDest = bizParsed.googleReviewUrl;
+            if (typeof bizParsed.businessName === 'string' && bizParsed.businessName) bizName = bizParsed.businessName;
+          }
+        }
+        if (rawDest) {
+          record = {
+            businessId: bizId,
+            businessName: bizName,
+            googleReviewUrl: rawDest,
+            destinationUrl: rawDest,
+            status: typeof parsed.status === 'string' && parsed.status ? parsed.status : 'ACTIVE',
+            qrStatus: typeof parsed.qrStatus === 'string' && parsed.qrStatus ? parsed.qrStatus : 'ACTIVE',
+            nfcStatus: typeof parsed.nfcStatus === 'string' && parsed.nfcStatus ? parsed.nfcStatus : 'ACTIVE'
+          };
+        }
+      } catch {
+        // Ignore query fallback errors
+      }
+    }
+  }
+
   // 4. Handle Not Found (never return another shop's details on missing QR code)
   if (!record) {
     return new Response(renderBrandedStatusPage({

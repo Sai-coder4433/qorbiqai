@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useBusiness } from '../../lib/business-context.tsx';
 import { freshTestApi } from '../../lib/fresh-test-api.ts';
+import { sanitizeShopQrBaseSlug } from '../../lib/qr-slug.ts';
 
 export const NfcManagementPage: React.FC = () => {
   const { activeBusiness } = useBusiness();
@@ -28,7 +29,7 @@ export const NfcManagementPage: React.FC = () => {
   const businessCode =
     (activeBusiness as any)?.uniqueQrCode ||
     activeBusiness?.uniqueCode ||
-    (activeBusiness?.id ? `code_${activeBusiness.id.replace('biz_', '').substring(0, 8)}` : 'code_cGCE5A96');
+    (activeBusiness?.businessName ? sanitizeShopQrBaseSlug(activeBusiness.businessName) : '');
 
   const nfcUrl = `https://qorbiqai.com/r/${businessCode}`;
 

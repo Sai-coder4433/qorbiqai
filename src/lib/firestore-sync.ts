@@ -10,6 +10,7 @@ import {
   serverTimestamp
 } from 'firebase/firestore';
 import { db } from './firebase.ts';
+import { sanitizeShopQrBaseSlug } from './qr-slug.ts';
 
 /**
  * Direct Firestore Synchronization Service for ReviewFlow AI
@@ -160,7 +161,9 @@ export async function syncBusinessToFirestore(business: Partial<FirestoreBusines
     ]);
 
     // Also sync public QR config if uniqueQrCode or googleReviewUrl is present
-    const uniqueCode = business.uniqueQrCode || `code_${business.ownerUid.replace(/[^a-zA-Z0-9]/g, '').substring(0, 8)}`;
+    const uniqueCode =
+      business.uniqueQrCode ||
+      (business.businessName ? sanitizeShopQrBaseSlug(business.businessName) : '');
     if (uniqueCode && (business.googleReviewUrl || business.businessName)) {
       await syncPublicQrConfigToFirestore({
         uniqueCode,

@@ -945,8 +945,9 @@ export const freshTestApi = {
     return data.nfcCard || null;
   },
 
-  async getQrCodes(): Promise<QrCodeData[]> {
-    const res = await fetch('/api/qr-codes', { headers: await getAuthHeaders() });
+  async getQrCodes(businessId?: string): Promise<QrCodeData[]> {
+    const query = businessId ? `?businessId=${encodeURIComponent(businessId)}` : '';
+    const res = await fetch(`/api/qr-codes${query}`, { headers: await getAuthHeaders() });
     const data = await parseJsonResponse(res, 'Failed to load QR codes');
     return data.qrCodes || [];
   },
@@ -956,15 +957,31 @@ export const freshTestApi = {
     return list.length > 0 ? list[0] : null;
   },
 
-  async generateQrCode(label: string = 'Billing Counter'): Promise<QrCodeData> {
-    return this.createQrCode(label);
+  async generateQrCode(
+    label: string = 'Billing Counter',
+    businessId?: string,
+    destinationUrl?: string,
+    businessName?: string
+  ): Promise<QrCodeData> {
+    return this.createQrCode(label, businessId, destinationUrl, businessName);
   },
 
-  async createQrCode(label: string = 'Billing Counter'): Promise<QrCodeData> {
+  async createQrCode(
+    label: string = 'Billing Counter',
+    businessId?: string,
+    destinationUrl?: string,
+    businessName?: string
+  ): Promise<QrCodeData> {
     const res = await fetch('/api/qr-codes', {
       method: 'POST',
       headers: await getAuthHeaders(),
-      body: JSON.stringify({ label, regenerate: true })
+      body: JSON.stringify({
+        label,
+        regenerate: true,
+        ...(businessId ? { businessId } : {}),
+        ...(destinationUrl ? { destinationUrl } : {}),
+        ...(businessName ? { businessName } : {})
+      })
     });
     const data = await parseJsonResponse(res, 'Failed to generate QR code');
     return data.qrCode;

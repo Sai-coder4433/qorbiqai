@@ -19,6 +19,7 @@ import { useAuth } from '../../lib/auth-context.tsx';
 import { useBusiness } from '../../lib/business-context.tsx';
 import { syncBusinessToFirestore } from '../../lib/firestore-sync.ts';
 import { freshTestApi } from '../../lib/fresh-test-api.ts';
+import { allocateClientShopQrSlug } from '../../lib/qr-slug.ts';
 
 const CATEGORIES = [
   { id: 'restaurant_cafe', label: 'Restaurant / Cafe / Food Katta' },
@@ -86,9 +87,9 @@ export const CreateShopPage: React.FC = () => {
     try {
       setLoading(true);
 
-      // Generate unique IDs for this shop
+      // Generate unique IDs for this shop + human-readable QR slug (e.g. wafgaonkarlaxmijewellers, 1, 2, 3...)
       const randomSuffix = crypto.randomUUID().replace(/-/g, '').substring(0, 8);
-      const uniqueCode = `code_${randomSuffix}`;
+      const uniqueCode = await allocateClientShopQrSlug(shopName.trim());
       const shopId = `shop_${user.uid.substring(0, 6)}_${randomSuffix}`;
       const now = new Date().toISOString();
 
