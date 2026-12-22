@@ -7,31 +7,32 @@ Every launch gate item has a designated **Owner** and verified **Status / Result
 ## Gate 1: Code Complete & CI Verification
 | Item | Owner | Command / Evidence | Status |
 | :--- | :--- | :--- | :--- |
-| TypeScript Strict (`tsc --noEmit`) | Engineering | `npm run lint` (0 errors) | PASS (Local) |
+| TypeScript Strict (`tsc --noEmit`) | Engineering | `npx tsc --noEmit` (0 errors) | PASS (Local) |
 | Production Vite Bundle + Worker Esbuild | Engineering | `npm run build` + `esbuild` on `functions/api` & `functions/r` | PASS (Local) |
-| Phase 1 Security & Rules Lock Check | Engineering | `npm run test:phase1` | PASS (Local) |
-| Phase 2 Modular Monolith, RBAC & Fault Isolation | Engineering | `npm run test:phase2` | PASS (Local) |
-| Phase 3 AI Uniqueness Gate + CI Reservation Guard | Engineering | `npm run test:phase3` (22/22 incl. CI guard & metrics) | PASS (Local) |
+| Phase 1 Security & Rules Lock Check | Engineering | `npm run test:phase1` (17/17) | PASS (Local) |
+| Phase 2 Modular Monolith, RBAC & Fault Isolation | Engineering | `npm run test:phase2` (11/11) | PASS (Local) |
+| Phase 3 AI Uniqueness Gate + CI Reservation Guard | Engineering | `npm run test:phase3` (23/23 incl. CI guard, metrics & topic-box-only honesty) | PASS (Local) |
 | Phase C2 Multilingual Keywords & Stuffing Detector | Engineering | `npx tsx tests/phase-c2-keywords.test.ts` (5/5) | PASS (Local) |
 | Phase C3 Manual Onboarding, MFA & Credit Notes | Engineering | `npx tsx tests/phase-c3-manual-admin.test.ts` (6/6) | PASS (Local) |
-| Phase 4 Panels, Scope & `/r/:code` Bundle Perf | Engineering | `npm run test:phase4` (Customer chunk 6.47 KB gzip) | PASS (Local) |
-| Phase 5 Hardening, Rate Limits & Dynamic Plans | Engineering | `npm run test:phase5` | PASS (Local) |
-| Firestore Rules Emulator / Production Rules Deploy | Engineering / Owner | `firebase deploy --only firestore:rules --project localos-ai-prod-saas` | PASS (Rules Ready) |
+| Phase 4 Panels, Scope & `/r/:code` Bundle Perf | Engineering | `npm run test:phase4` (7/7, Customer chunk 6.47 KB gzip) | PASS (Local) |
+| Phase 5 Hardening, Rate Limits & Dynamic Plans | Engineering | `npm run test:phase5` (12/12) | PASS (Local) |
+| Cashfree, Security Regression & Standee Admin Suites | Engineering | `npm test` (47/47 & 43/43) + `super-admin-billing-standee.test.ts` (54/54) | PASS (Local) |
+| Firestore Rules Production Deploy | Engineering / Owner | `firebase deploy --only firestore:rules --project localos-ai-prod-saas` | PASS (Live Prod) |
 
 ---
 
 ## Gate 2: Staging Verification, Restore Drill & Load Testing
 | Item | Owner | Command / Evidence | Status |
 | :--- | :--- | :--- | :--- |
-| 500 Concurrent QR Scans + 100 Concurrent Review Gens | Engineering | `npx tsx tests/phase-c6-launch-load.test.ts` | PASS (Edge Worker Sim) |
+| 500 Concurrent QR Scans + 100 Concurrent Review Gens | Engineering | `npx tsx tests/phase-c6-launch-load.test.ts` (3/3) | PASS (Edge Worker Sim) |
 | QR Error-Correction H PNG & SVG Decode Check | Engineering | `qrcode` + `fast-png` + `jsqr` roundtrip in `phase-c6-launch-load.test.ts` | PASS (Local) |
-| Separate Staging Firebase + Cloudflare Env | Product Owner | Provision `localos-ai-staging` + `staging.qorbiqai.com` | PENDING OWNER ACTION |
-| Enable PITR (7d) & Daily/Weekly Backups (≤14w) | Product Owner | Run `gcloud firestore` commands in `docs/RESTORE_RUNBOOK.md` | PENDING OWNER ACTION |
-| Live Cashfree Sandbox Payment + Webhook + Invoice E2E | Product Owner + Eng | Full checkout with sandbox creds & webhook verification | NOT TESTED (Live Staging) |
-| Live English / Marathi / Hindi E2E on Staging | Product Owner + Eng | Interactive browser walkthrough across all 3 languages | NOT TESTED (Live Staging) |
-| Live Manual Customer Onboarding + MFA Enrollment | Product Owner + Eng | Enroll Admin MFA (`totp`/`phone`), run 4-step wizard, set `REQUIRE_ADMIN_MFA=true` | NOT TESTED (Live Staging) |
-| Real Backup Restore Drill on Staging (Record Duration) | Product Owner + Eng | `gcloud firestore import` -> verify counts & QR resolution -> record minutes | NOT TESTED (Needs Staging GCP) |
-| Lighthouse 4G Audit (Perf 90+, Acc 95+, SEO 95+, LCP < 2.5s) | Engineering / Owner | Run Chrome DevTools / PSI against deployed `https://qorbiqai.com/` | NOT TESTED (Live Browser) |
+| Enable PITR (7d), Delete Protection & Daily/Weekly Backups | Engineering / Owner | `firebase firestore:databases:update` + `backups:schedules:create` (`88d97676`, `dfbee9f8`) on `localos-ai-prod-saas` | PASS (Live Prod) |
+| Live English / Marathi / Hindi AI + Topic-Only Drafts & Telemetry | Engineering | `POST https://qorbiqai.com/api/ai/review-draft` (`attempts: 1`, `ai_daily_metrics/2026-12-22` HTTP 200) | PASS (Live API EN/MR/HI) |
+| Lighthouse 4G Audit (Landing Perf 90+, Acc 95+, SEO 95+, LCP < 2.5s) | Engineering | `https://qorbiqai.com/` -> **Perf 98, Acc 100, SEO 100, LCP 2.00s, CLS 0** (`https://qorbiqai.com/r/code_cGCE5A96` -> **Perf 84, Acc 100, SEO 100, CLS 0**) | PASS (Landing Target Met) |
+| Separate Staging Firebase + Cloudflare Env | Product Owner | Provision `localos-ai-staging` (`gcloud` CLI not installed; only prod project exists) | PENDING OWNER ACTION |
+| Live Cashfree Checkout + Webhook + Invoice E2E (UI) | Product Owner + Eng | `/api/plans` live sync fixed (`no-store`); interactive browser checkout needs logged-in browser | NOT TESTED (Needs Owner UI Checkout) |
+| Live Manual Customer Onboarding + MFA Enrollment | Product Owner + Eng | `chakankarsai@gmail.com` checked via SA (`mfaEnrolledCount: 0`); enroll MFA before setting `REQUIRE_ADMIN_MFA=true` | NOT TESTED (Needs Owner MFA Enroll) |
+| Real Backup Restore Drill on Staging (Record Duration) | Product Owner + Eng | First daily/weekly snapshot pending; requires `gcloud` + separate restricted bucket + staging DB | NOT TESTED (Needs Staging GCP) |
 
 ---
 
