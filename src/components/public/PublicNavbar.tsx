@@ -64,12 +64,12 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({ activePage }) => {
         </Link>
 
         {/* Desktop Nav Links */}
-        <nav className="hidden md:flex items-center gap-1 lg:gap-2" aria-label="Primary">
+        <nav className="hidden lg:flex items-center gap-1 lg:gap-2" aria-label="Primary">
           {navLinks.map((item) => (
             <Link
               key={item.path}
               to={item.path}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
                 item.active
                   ? 'bg-blue-50 text-blue-600 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -81,24 +81,24 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({ activePage }) => {
         </nav>
 
         {/* Desktop CTA Buttons */}
-        <div className="hidden md:flex items-center gap-3">
+        <div className="hidden lg:flex items-center gap-3 shrink-0">
           <Link
             to="/login"
-            className="text-xs font-bold text-slate-700 hover:text-blue-600 px-3.5 py-2 rounded-xl transition-colors"
+            className="text-xs font-bold text-slate-700 hover:text-blue-600 px-3.5 py-2 rounded-xl whitespace-nowrap transition-colors"
           >
             Sign In
           </Link>
           <Link
             to="/signup"
-            className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold rounded-xl shadow-xs shadow-blue-600/30 hover:shadow-sm transition-all flex items-center gap-1.5"
+            className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold rounded-xl whitespace-nowrap shadow-xs shadow-blue-600/30 hover:shadow-sm transition-all flex items-center gap-1.5"
           >
             <span>Get Started</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
 
-        {/* Mobile Menu Toggle Button */}
-        <div className="flex items-center md:hidden">
+        {/* Mobile & Tablet Menu Toggle Button */}
+        <div className="flex items-center lg:hidden">
           <button
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -111,9 +111,9 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({ activePage }) => {
         </div>
       </div>
 
-      {/* Mobile Dropdown Drawer */}
+      {/* Mobile & Tablet Dropdown Drawer */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-b border-slate-200 bg-white/98 backdrop-blur-lg px-4 pt-3 pb-6 space-y-3 animate-in fade-in slide-in-from-top-2 duration-150">
+        <div className="lg:hidden border-b border-slate-200 bg-white/98 backdrop-blur-lg px-4 pt-3 pb-6 space-y-3 animate-in fade-in slide-in-from-top-2 duration-150">
           <nav className="flex flex-col space-y-1">
             {navLinks.map((item) => (
               <Link

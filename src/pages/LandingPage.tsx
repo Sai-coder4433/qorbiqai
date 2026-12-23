@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 
 import { Link } from 'react-router-dom';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { ArrowRight, Check, ShieldCheck } from 'lucide-react';
+import { ArrowRight, ShieldCheck } from 'lucide-react';
 import { PublicNavbar } from '../components/public/PublicNavbar.tsx';
 import { Hero3DComposition } from '../components/public/Hero3DComposition.tsx';
 
@@ -26,8 +26,6 @@ const HERO_CONTENT: Record<
     ctaPrimary: string;
     ctaSecondary: string;
     trust: string;
-    statementHeading: string;
-    statementSub: string;
     reviewInput: string;
     reviewDraft: string;
   }
@@ -35,13 +33,10 @@ const HERO_CONTENT: Record<
   en: {
     eyebrow: 'QR · NFC · AI Review Infrastructure',
     lines: ['Turn Every Customer', 'Experience Into', 'Your Next 5-Star Opportunity.'],
-    sub: 'AI-powered reviews, QR and NFC technology designed to turn everyday customer experiences into stronger business relationships.',
+    sub: 'Collect meaningful customer feedback, simplify Google review journeys and build stronger customer trust with AI-powered QR and NFC technology.',
     ctaPrimary: 'Get Started',
     ctaSecondary: 'Explore Platform',
     trust: 'Customers write from real visits and post directly on Google.',
-    statementHeading: 'Every Review Is An Opportunity To Grow.',
-    statementSub:
-      'Qorbiq AI brings your physical customer experience and digital reputation together in one intelligent ecosystem.',
     reviewInput: '"Friendly guidance at the desk, neat display, and quick billing."',
     reviewDraft:
       'Attentive counter assistance, tidy showroom, and clear billing made our visit smooth and effortless.'
@@ -53,9 +48,6 @@ const HERO_CONTENT: Record<
     ctaPrimary: 'Get Started',
     ctaSecondary: 'Explore Platform',
     trust: 'ग्राहक स्वतःच्या खऱ्या अनुभवातून लिहितात आणि थेट Google वर पोस्ट करतात.',
-    statementHeading: 'प्रत्येक रिव्ह्यू ही वाढीची एक नवी संधी असते.',
-    statementSub:
-      'Qorbiq AI तुमचा प्रत्यक्ष दुकान अनुभव आणि डिजिटल प्रतिष्ठा एकाच बुद्धिमान व्यवस्थेत एकत्र आणते.',
     reviewInput: '"काउंटरवर छान मार्गदर्शन, स्वच्छ जागा आणि वेगवान बिलिंग."',
     reviewDraft:
       'काउंटरवरील स्टाफचे सहकार्य उत्तम होते, स्वच्छ वातावरण आणि जलद बिलिंगमुळे आमचा अनुभव खूप चांगला राहिला.'
@@ -67,9 +59,6 @@ const HERO_CONTENT: Record<
     ctaPrimary: 'Get Started',
     ctaSecondary: 'Explore Platform',
     trust: 'ग्राहक अपने वास्तविक अनुभव से लिखते हैं और सीधे Google पर पोस्ट करते हैं।',
-    statementHeading: 'हर रिव्यू आगे बढ़ने का एक नया अवसर है।',
-    statementSub:
-      'Qorbiq AI आपके स्टोर के वास्तविक अनुभव और डिजिटल प्रतिष्ठा को एक बुद्धिमान सिस्टम में जोड़ता है।',
     reviewInput: '"काउंटर पर अच्छा व्यवहार, साफ माहौल और तेज़ बिलिंग।"',
     reviewDraft:
       'काउंटर पर स्टाफ का व्यवहार बहुत अच्छा रहा, साफ-सुथरी जगह और तेज़ बिलिंग से पूरा अनुभव सहज रहा।'
@@ -342,29 +331,7 @@ export const LandingPage: React.FC = () => {
         </section>
       </div>
 
-      {/* ================================================================= */}
-      {/* EDITORIAL BRAND STATEMENT TRANSITION (Normal Flow)                */}
-      {/* ================================================================= */}
-      <section className="relative z-10 overflow-hidden bg-[#FFFFFF] py-20 sm:py-28 px-4 sm:px-6 lg:px-8 border-b border-[#E9EAF0]">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[560px] h-[280px] rounded-full bg-[#F0EEFF] blur-3xl opacity-80"
-        />
-        <div className="relative max-w-4xl mx-auto text-center space-y-6">
-          <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-[#5145D9]">
-            <Check className="w-3.5 h-3.5" />
-            <span>Physical Experience Meets Digital Trust</span>
-          </span>
-          <h2 className="text-[clamp(2rem,4.4vw,3.75rem)] font-medium tracking-[-0.03em] text-[#111318] leading-[1.08]">
-            {copy.statementHeading}
-          </h2>
-          <p className="text-[16px] sm:text-[19px] text-[#697080] max-w-2xl mx-auto leading-[1.65] font-normal">
-            {copy.statementSub}
-          </p>
-        </div>
-      </section>
-
-      {/* Below-the-Fold Lazy Product Showcases, Pricing, Security & Footer */}
+      {/* Immediately Below Hero: Section 02 Growth Signals, Pain Points, Solution, Showcase, Pricing & Footer */}
       <Suspense fallback={<div className="py-20 text-center text-xs text-[#697080]">Loading platform experience...</div>}>
         <LandingBelowFold />
         <PublicFooter />
