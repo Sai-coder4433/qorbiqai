@@ -103,40 +103,40 @@ export const FeaturesPage: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans selection:bg-blue-100 selection:text-blue-900">
+    <div className="min-h-screen bg-[#FFFFFF] text-[#111318] flex flex-col selection:bg-[#F0EEFF] selection:text-[#302A91]">
       <PublicNavbar activePage="features" />
 
       {/* Hero Section */}
-      <section className="py-20 lg:py-24 px-4 sm:px-6 lg:px-8 text-center max-w-4xl mx-auto space-y-6">
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-50 border border-blue-200/80 text-blue-700 text-xs font-bold">
-          <Sparkles className="w-4 h-4 text-blue-600" />
-          <span>Real, Implemented Platform Deliverables</span>
+      <section className="pt-16 pb-16 lg:pt-24 lg:pb-20 px-4 sm:px-6 lg:px-8 text-center max-w-4xl mx-auto space-y-6">
+        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#F0EEFF] border border-[#5145D9]/15 text-[#302A91] text-xs font-semibold">
+          <Sparkles className="w-4 h-4 text-[#5145D9]" />
+          <span>Platform Capabilities</span>
         </div>
 
-        <h1 className="text-3xl sm:text-5xl font-black text-slate-900 tracking-tight leading-tight">
+        <h1 className="text-[clamp(2rem,4.5vw,3.5rem)] font-bold text-[#111318] tracking-[-0.03em] leading-[1.08]">
           Everything You Need to Manage Your <br />
-          <span className="bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
-            Google Reviews & Reputation
+          <span className="bg-gradient-to-r from-[#302A91] via-[#5145D9] to-[#4F46E5] bg-clip-text text-transparent">
+            Google Reviews &amp; Reputation
           </span>
         </h1>
 
-        <p className="text-base sm:text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">
+        <p className="text-[16px] sm:text-[18px] text-[#697080] max-w-2xl mx-auto leading-relaxed">
           Qorbiq AI gives modern local businesses and multi-location managers practical, AI-assisted tools to gather genuine customer reviews, draft verified responses, and track customer satisfaction.
         </p>
 
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
           <Link
             to="/pricing"
-            className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm rounded-xl shadow-xs shadow-blue-600/30 transition-all flex items-center gap-2"
+            className="px-7 py-3.5 bg-[#5145D9] hover:bg-[#302A91] text-white font-semibold text-sm rounded-full shadow-[0_12px_28px_rgba(81,69,217,0.25)] transition-all flex items-center gap-2"
           >
-            <span>View Pricing Plans (From ₹299/mo)</span>
+            <span>Explore Plans &amp; AutoPay</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
           <Link
             to="/contact"
-            className="px-6 py-3 bg-white hover:bg-slate-100 text-slate-700 font-bold text-sm rounded-xl border border-slate-200 transition-colors"
+            className="px-7 py-3.5 bg-white hover:bg-[#F5F7FA] text-[#111318] font-semibold text-sm rounded-full border border-[#E9EAF0] transition-colors"
           >
-            Schedule a Demo
+            Contact Sales
           </Link>
         </div>
       </section>

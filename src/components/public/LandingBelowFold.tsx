@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { motion, useReducedMotion } from 'motion/react';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import {
   AlertCircle,
   ArrowRight,
@@ -125,7 +126,7 @@ const FAQ_ITEMS = [
 ];
 
 export const LandingBelowFold: React.FC = () => {
-  const shouldReduceMotion = useReducedMotion();
+  const containerRef = useRef<HTMLDivElement>(null);
   const [plans, setPlans] = useState<LiveRecurringPlan[]>(DEFAULT_FALLBACK_PLANS);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
@@ -186,17 +187,35 @@ export const LandingBelowFold: React.FC = () => {
     }
   };
 
-  const revealMotion = shouldReduceMotion
-    ? {}
-    : {
-        initial: { opacity: 0, y: 20 },
-        whileInView: { opacity: 1, y: 0 },
-        viewport: { once: true, amount: 0.18 },
-        transition: { duration: 0.5, ease: [0.22, 1, 0.36, 1] as const }
-      };
+  useEffect(() => {
+    const root = containerRef.current;
+    if (!root) return;
+
+    const ctx = gsap.context(() => {
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        gsap.utils.toArray<HTMLElement>('.qorbiq-reveal', root).forEach((el) => {
+          gsap.from(el, {
+            y: 22,
+            opacity: 0,
+            duration: 0.55,
+            ease: 'power2.out',
+            clearProps: 'transform,opacity',
+            scrollTrigger: {
+              trigger: el,
+              start: 'top 88%',
+              once: true
+            }
+          });
+        });
+      }
+      ScrollTrigger.refresh();
+    }, root);
+
+    return () => ctx.revert();
+  }, []);
 
   return (
-    <>
+    <div ref={containerRef}>
       {/* ================================================================= */}
       {/* 06. CORE FEATURES — STICKY SPLIT BENTO GRID                       */}
       {/* ================================================================= */}
@@ -228,9 +247,7 @@ export const LandingBelowFold: React.FC = () => {
           {/* Right Staggered Bento Grid (6 Distinct Product Cards) */}
           <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-5">
             {/* 01. NFC Review Stand */}
-            <motion.div
-              {...revealMotion}
-              className="qorbiq-card-lift rounded-[24px] bg-[#F5F7FA] border border-[#E9EAF0] p-6 sm:p-7 flex flex-col justify-between space-y-6"
+            <div className="qorbiq-reveal qorbiq-card-lift rounded-[24px] bg-[#F5F7FA] border border-[#E9EAF0] p-6 sm:p-7 flex flex-col justify-between space-y-6"
             >
               <div className="rounded-2xl bg-[#0B0B0F] text-white p-5 flex items-center justify-between border border-white/10">
                 <div className="space-y-1">
@@ -249,12 +266,10 @@ export const LandingBelowFold: React.FC = () => {
                   Make customer feedback effortless with a simple tap.
                 </p>
               </div>
-            </motion.div>
+            </div>
 
             {/* 02. Dynamic QR Management */}
-            <motion.div
-              {...revealMotion}
-              className="qorbiq-card-lift rounded-[24px] bg-[#F0EEFF] border border-[#5145D9]/15 p-6 sm:p-7 flex flex-col justify-between space-y-6 sm:mt-6"
+            <div className="qorbiq-reveal qorbiq-card-lift rounded-[24px] bg-[#F0EEFF] border border-[#5145D9]/15 p-6 sm:p-7 flex flex-col justify-between space-y-6 sm:mt-6"
             >
               <div className="rounded-2xl bg-white border border-[#E9EAF0] p-4 flex items-center gap-3.5 shadow-xs">
                 <div className="w-12 h-12 rounded-xl bg-[#F0EEFF] text-[#5145D9] flex items-center justify-center shrink-0">
@@ -274,12 +289,10 @@ export const LandingBelowFold: React.FC = () => {
                   Create and manage business-specific QR experiences.
                 </p>
               </div>
-            </motion.div>
+            </div>
 
             {/* 03. AI Review Assistant */}
-            <motion.div
-              {...revealMotion}
-              className="qorbiq-card-lift rounded-[24px] bg-[#FFFFFF] border border-[#E9EAF0] p-6 sm:p-7 flex flex-col justify-between space-y-5 shadow-[0_12px_32px_rgba(17,19,24,0.04)]"
+            <div className="qorbiq-reveal qorbiq-card-lift rounded-[24px] bg-[#FFFFFF] border border-[#E9EAF0] p-6 sm:p-7 flex flex-col justify-between space-y-5 shadow-[0_12px_32px_rgba(17,19,24,0.04)]"
             >
               <div className="rounded-2xl bg-[#F5F7FA] border border-[#E9EAF0] p-4 space-y-2.5">
                 <div className="flex items-center justify-between text-[10px] font-semibold">
@@ -303,12 +316,10 @@ export const LandingBelowFold: React.FC = () => {
                   Generate natural, business-relevant review suggestions with AI assistance.
                 </p>
               </div>
-            </motion.div>
+            </div>
 
             {/* 04. Google Review Integration */}
-            <motion.div
-              {...revealMotion}
-              className="qorbiq-card-lift rounded-[24px] bg-[#EAF1FF] border border-[#5145D9]/10 p-6 sm:p-7 flex flex-col justify-between space-y-6 sm:mt-6"
+            <div className="qorbiq-reveal qorbiq-card-lift rounded-[24px] bg-[#EAF1FF] border border-[#5145D9]/10 p-6 sm:p-7 flex flex-col justify-between space-y-6 sm:mt-6"
             >
               <div className="rounded-2xl bg-white border border-[#E9EAF0] p-4 flex items-center justify-between gap-2 shadow-xs">
                 <div className="flex items-center gap-2 text-xs font-semibold text-[#111318]">
@@ -327,12 +338,10 @@ export const LandingBelowFold: React.FC = () => {
                   Connect customers directly to your business review destination.
                 </p>
               </div>
-            </motion.div>
+            </div>
 
             {/* 05. Business Analytics */}
-            <motion.div
-              {...revealMotion}
-              className="qorbiq-card-lift rounded-[24px] bg-[#F5F7FA] border border-[#E9EAF0] p-6 sm:p-7 flex flex-col justify-between space-y-6"
+            <div className="qorbiq-reveal qorbiq-card-lift rounded-[24px] bg-[#F5F7FA] border border-[#E9EAF0] p-6 sm:p-7 flex flex-col justify-between space-y-6"
             >
               <div className="rounded-2xl bg-white border border-[#E9EAF0] p-4 space-y-2.5">
                 <div className="flex items-center justify-between text-[11px] font-semibold text-[#111318]">
@@ -367,12 +376,10 @@ export const LandingBelowFold: React.FC = () => {
                   Understand engagement and track your business activity.
                 </p>
               </div>
-            </motion.div>
+            </div>
 
             {/* 06. Multi-Business Management */}
-            <motion.div
-              {...revealMotion}
-              className="qorbiq-card-lift rounded-[24px] bg-[#FFFFFF] border border-[#E9EAF0] p-6 sm:p-7 flex flex-col justify-between space-y-6 sm:mt-6 shadow-[0_12px_32px_rgba(17,19,24,0.04)]"
+            <div className="qorbiq-reveal qorbiq-card-lift rounded-[24px] bg-[#FFFFFF] border border-[#E9EAF0] p-6 sm:p-7 flex flex-col justify-between space-y-6 sm:mt-6 shadow-[0_12px_32px_rgba(17,19,24,0.04)]"
             >
               <div className="space-y-2">
                 {[
@@ -399,7 +406,7 @@ export const LandingBelowFold: React.FC = () => {
                   Manage multiple business locations from one account.
                 </p>
               </div>
-            </motion.div>
+            </div>
           </div>
         </div>
       </section>
@@ -409,7 +416,7 @@ export const LandingBelowFold: React.FC = () => {
       {/* ================================================================= */}
       <section className="bg-[#EAF1FF] py-24 sm:py-28 px-4 sm:px-6 lg:px-8 border-b border-[#E9EAF0] overflow-hidden">
         <div className="max-w-7xl mx-auto space-y-14">
-          <motion.div {...revealMotion} className="max-w-3xl mx-auto text-center space-y-4">
+          <div className="qorbiq-reveal max-w-3xl mx-auto text-center space-y-4">
             <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[#302A91]">
               Web &amp; Mobile Experience
             </span>
@@ -419,10 +426,10 @@ export const LandingBelowFold: React.FC = () => {
             <p className="text-[16px] text-[#697080] leading-relaxed max-w-2xl mx-auto">
               Manage QR stands, review topics, AI draft generation, and per-shop billing from desktop while customers complete a fast mobile experience in seconds.
             </p>
-          </motion.div>
+          </div>
 
           {/* Overlapping Desktop Workspace + Floating Mobile Interface */}
-          <motion.div {...revealMotion} className="relative max-w-5xl mx-auto pb-8 sm:pb-12">
+          <div className="qorbiq-reveal relative max-w-5xl mx-auto pb-8 sm:pb-12">
             {/* Desktop Dashboard UI */}
             <div className="rounded-[24px] bg-[#FFFFFF] border border-[#E9EAF0] shadow-[0_30px_80px_rgba(48,42,145,0.12)] overflow-hidden lg:mr-28">
               <div className="px-6 py-4 bg-[#F5F7FA] border-b border-[#E9EAF0] flex items-center justify-between lg:pr-52">
@@ -507,7 +514,7 @@ export const LandingBelowFold: React.FC = () => {
                 </div>
               </div>
             </div>
-          </motion.div>
+          </div>
         </div>
       </section>
 
@@ -516,14 +523,14 @@ export const LandingBelowFold: React.FC = () => {
       {/* ================================================================= */}
       <section id="how-it-works" className="bg-[#FFFFFF] py-24 sm:py-28 px-4 sm:px-6 lg:px-8 border-b border-[#E9EAF0]">
         <div className="max-w-7xl mx-auto space-y-14">
-          <motion.div {...revealMotion} className="max-w-2xl space-y-3">
+          <div className="qorbiq-reveal max-w-2xl space-y-3">
             <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[#5145D9]">
               Simple Customer Journey
             </span>
             <h2 className="text-[clamp(2rem,3.8vw,3.35rem)] font-medium tracking-[-0.03em] text-[#111318] leading-[1.08]">
               From Setup To Authentic Google Reviews.
             </h2>
-          </motion.div>
+          </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 relative">
             {[
@@ -548,10 +555,7 @@ export const LandingBelowFold: React.FC = () => {
             ].map((step) => {
               const Icon = step.icon;
               return (
-                <motion.div
-                  key={step.num}
-                  {...revealMotion}
-                  className="qorbiq-card-lift rounded-[24px] bg-[#F5F7FA] border border-[#E9EAF0] p-7 sm:p-8 flex flex-col justify-between space-y-8"
+                <div key={step.num} className="qorbiq-reveal qorbiq-card-lift rounded-[24px] bg-[#F5F7FA] border border-[#E9EAF0] p-7 sm:p-8 flex flex-col justify-between space-y-8"
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-mono font-semibold px-3 py-1 rounded-full bg-white border border-[#E9EAF0] text-[#5145D9]">
@@ -567,7 +571,7 @@ export const LandingBelowFold: React.FC = () => {
                     </h3>
                     <p className="text-[14px] text-[#697080] leading-relaxed">{step.desc}</p>
                   </div>
-                </motion.div>
+                </div>
               );
             })}
           </div>
@@ -584,7 +588,7 @@ export const LandingBelowFold: React.FC = () => {
         />
 
         <div className="relative max-w-6xl mx-auto space-y-12">
-          <motion.div {...revealMotion} className="text-center max-w-2xl mx-auto space-y-4">
+          <div className="qorbiq-reveal text-center max-w-2xl mx-auto space-y-4">
             <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[#A9A2FF]">
               Engineered Infrastructure
             </span>
@@ -594,10 +598,10 @@ export const LandingBelowFold: React.FC = () => {
             <p className="text-[16px] text-slate-400 leading-relaxed">
               Every scan routes cleanly at the edge while server-side uniqueness checks and per-shop billing stay isolated and reliable.
             </p>
-          </motion.div>
+          </div>
 
           {/* 3D Architectural Laptop Mockup */}
-          <motion.div {...revealMotion} className="max-w-4xl mx-auto">
+          <div className="qorbiq-reveal max-w-4xl mx-auto">
             <div className="rounded-t-[24px] bg-[#15151D] border border-white/12 p-3 sm:p-4 shadow-[0_32px_90px_rgba(0,0,0,0.65)]">
               <div className="rounded-[16px] bg-[#0F1016] border border-white/10 p-5 sm:p-7 space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
@@ -642,7 +646,7 @@ export const LandingBelowFold: React.FC = () => {
             </div>
             {/* Laptop Plinth / Base Reflection */}
             <div className="h-3.5 sm:h-4 mx-auto w-[96%] rounded-b-2xl bg-gradient-to-b from-[#282936] to-[#15151D] border-x border-b border-white/10 shadow-[0_18px_40px_rgba(81,69,217,0.22)]" />
-          </motion.div>
+          </div>
 
           <div className="text-center">
             <Link
@@ -661,20 +665,18 @@ export const LandingBelowFold: React.FC = () => {
       {/* ================================================================= */}
       <section className="bg-[#FFFFFF] py-24 sm:py-28 px-4 sm:px-6 lg:px-8 border-b border-[#E9EAF0]">
         <div className="max-w-7xl mx-auto space-y-12">
-          <motion.div {...revealMotion} className="max-w-2xl space-y-3">
+          <div className="qorbiq-reveal max-w-2xl space-y-3">
             <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[#5145D9]">
               Platform Security &amp; Reliability
             </span>
             <h2 className="text-[clamp(2rem,3.8vw,3.35rem)] font-medium tracking-[-0.03em] text-[#111318] leading-[1.08]">
               Built With Business Trust At Its Core.
             </h2>
-          </motion.div>
+          </div>
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
             {/* Dark Security Card */}
-            <motion.div
-              {...revealMotion}
-              className="md:col-span-5 rounded-[24px] bg-[#15151D] text-white p-7 sm:p-8 flex flex-col justify-between space-y-6"
+            <div className="qorbiq-reveal md:col-span-5 rounded-[24px] bg-[#15151D] text-white p-7 sm:p-8 flex flex-col justify-between space-y-6"
             >
               <div className="w-10 h-10 rounded-2xl bg-white/10 text-[#A9A2FF] flex items-center justify-center">
                 <Lock className="w-5 h-5" />
@@ -685,12 +687,10 @@ export const LandingBelowFold: React.FC = () => {
                   Authenticated through Firebase Authentication with server-side JWT verification and role-based access enforcement on every API call.
                 </p>
               </div>
-            </motion.div>
+            </div>
 
             {/* Lavender Isolation Card */}
-            <motion.div
-              {...revealMotion}
-              className="md:col-span-7 rounded-[24px] bg-[#F0EEFF] border border-[#5145D9]/15 p-7 sm:p-8 flex flex-col justify-between space-y-6"
+            <div className="qorbiq-reveal md:col-span-7 rounded-[24px] bg-[#F0EEFF] border border-[#5145D9]/15 p-7 sm:p-8 flex flex-col justify-between space-y-6"
             >
               <div className="w-10 h-10 rounded-2xl bg-white text-[#5145D9] flex items-center justify-center shadow-2xs">
                 <ShieldCheck className="w-5 h-5" />
@@ -703,43 +703,37 @@ export const LandingBelowFold: React.FC = () => {
                   Each shop maintains separate ownership checks, QR routing, analytics counters, billing records, and isolated AI review memory in Firestore.
                 </p>
               </div>
-            </motion.div>
+            </div>
 
             {/* White Payment Card */}
-            <motion.div
-              {...revealMotion}
-              className="md:col-span-4 rounded-[24px] bg-[#FFFFFF] border border-[#E9EAF0] p-7 space-y-4"
+            <div className="qorbiq-reveal md:col-span-4 rounded-[24px] bg-[#FFFFFF] border border-[#E9EAF0] p-7 space-y-4"
             >
               <CreditCard className="w-6 h-6 text-[#5145D9]" />
               <h3 className="text-[19px] font-semibold text-[#111318]">Payment Verification</h3>
               <p className="text-[14px] text-[#697080] leading-relaxed">
                 Access activates only after signed Cashfree webhook and server-to-server payment confirmation — never from redirect URLs alone.
               </p>
-            </motion.div>
+            </div>
 
             {/* Ice-Blue QR/NFC Card */}
-            <motion.div
-              {...revealMotion}
-              className="md:col-span-4 rounded-[24px] bg-[#EAF1FF] border border-[#5145D9]/10 p-7 space-y-4"
+            <div className="qorbiq-reveal md:col-span-4 rounded-[24px] bg-[#EAF1FF] border border-[#5145D9]/10 p-7 space-y-4"
             >
               <QrCode className="w-6 h-6 text-[#302A91]" />
               <h3 className="text-[19px] font-semibold text-[#111318]">Reliable QR &amp; NFC Management</h3>
               <p className="text-[14px] text-[#697080] leading-relaxed">
                 Permanent stand routes stay active with zero reprinting required, keeping your direct Google Review link reachable at all times.
               </p>
-            </motion.div>
+            </div>
 
             {/* White Subscription Card */}
-            <motion.div
-              {...revealMotion}
-              className="md:col-span-4 rounded-[24px] bg-[#FFFFFF] border border-[#E9EAF0] p-7 space-y-4"
+            <div className="qorbiq-reveal md:col-span-4 rounded-[24px] bg-[#FFFFFF] border border-[#E9EAF0] p-7 space-y-4"
             >
               <Check className="w-6 h-6 text-[#5145D9]" />
               <h3 className="text-[19px] font-semibold text-[#111318]">Subscription Management</h3>
               <p className="text-[14px] text-[#697080] leading-relaxed">
                 Manage AutoPay mandates, download sequential GST invoices, or cancel anytime while keeping access until your paid-through date.
               </p>
-            </motion.div>
+            </div>
           </div>
         </div>
       </section>
@@ -749,14 +743,14 @@ export const LandingBelowFold: React.FC = () => {
       {/* ================================================================= */}
       <section className="bg-[#F5F7FA] py-24 sm:py-28 px-4 sm:px-6 lg:px-8 border-b border-[#E9EAF0]">
         <div className="max-w-7xl mx-auto space-y-12">
-          <motion.div {...revealMotion} className="max-w-2xl space-y-3">
+          <div className="qorbiq-reveal max-w-2xl space-y-3">
             <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[#5145D9]">
               Built For Physical Counters
             </span>
             <h2 className="text-[clamp(2rem,3.8vw,3.35rem)] font-medium tracking-[-0.03em] text-[#111318] leading-[1.08]">
               Designed For Businesses That Grow Through Trust.
             </h2>
-          </motion.div>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {[
@@ -791,10 +785,7 @@ export const LandingBelowFold: React.FC = () => {
                 note: 'Patients and clients share consultation clarity in EN, मराठी, or हिंदी.'
               }
             ].map((ind) => (
-              <motion.div
-                key={ind.name}
-                {...revealMotion}
-                className="qorbiq-card-lift rounded-[22px] bg-[#FFFFFF] border border-[#E9EAF0] p-6 space-y-4"
+              <div key={ind.name} className="qorbiq-reveal qorbiq-card-lift rounded-[22px] bg-[#FFFFFF] border border-[#E9EAF0] p-6 space-y-4"
               >
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#F0EEFF] text-[#5145D9]">
@@ -806,7 +797,7 @@ export const LandingBelowFold: React.FC = () => {
                   <h3 className="text-[19px] font-semibold text-[#111318]">{ind.name}</h3>
                   <p className="text-[14px] text-[#697080] leading-relaxed">{ind.note}</p>
                 </div>
-              </motion.div>
+              </div>
             ))}
           </div>
         </div>
@@ -817,7 +808,7 @@ export const LandingBelowFold: React.FC = () => {
       {/* ================================================================= */}
       <section id="pricing" className="bg-[#FFFFFF] py-24 sm:py-28 px-4 sm:px-6 lg:px-8 border-b border-[#E9EAF0]">
         <div className="max-w-7xl mx-auto space-y-12">
-          <motion.div {...revealMotion} className="text-center max-w-2xl mx-auto space-y-3">
+          <div className="qorbiq-reveal text-center max-w-2xl mx-auto space-y-3">
             <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[#5145D9]">
               Transparent AutoPay Plans
             </span>
@@ -827,7 +818,7 @@ export const LandingBelowFold: React.FC = () => {
             <p className="text-[16px] text-[#697080] leading-relaxed">
               Recurring Cashfree AutoPay plans with permanent QR &amp; NFC stand entitlement and sequential GST invoices. Cancel anytime from My Subscription.
             </p>
-          </motion.div>
+          </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {plans.map((plan) => {
@@ -842,10 +833,7 @@ export const LandingBelowFold: React.FC = () => {
                   ? 'NFC Stand eligible after 2nd recurring debit'
                   : 'NFC Stand included after activation';
               return (
-                <motion.div
-                  key={plan.id}
-                  {...revealMotion}
-                  className={`qorbiq-card-lift rounded-[24px] p-7 sm:p-8 flex flex-col justify-between space-y-7 border ${
+                <div key={plan.id} className={`qorbiq-reveal qorbiq-card-lift rounded-[24px] p-7 sm:p-8 flex flex-col justify-between space-y-7 border ${
                     plan.featured
                       ? 'bg-[#0B0B0F] text-white border-[#5145D9] shadow-[0_28px_70px_rgba(81,69,217,0.22)]'
                       : 'bg-[#FFFFFF] text-[#111318] border-[#E9EAF0] shadow-[0_12px_32px_rgba(17,19,24,0.04)]'
@@ -925,7 +913,7 @@ export const LandingBelowFold: React.FC = () => {
                     <span>Subscribe — ₹{Number(plan.price).toLocaleString('en-IN')}</span>
                     <ArrowRight className="w-4 h-4" />
                   </Link>
-                </motion.div>
+                </div>
               );
             })}
           </div>
@@ -970,9 +958,7 @@ export const LandingBelowFold: React.FC = () => {
       <section className="bg-[#FFFFFF] py-20 sm:py-24 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto space-y-20">
           {/* High-Conversion Royal Indigo CTA */}
-          <motion.div
-            {...revealMotion}
-            className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#302A91] via-[#4539C8] to-[#5145D9] text-white p-8 sm:p-12 lg:p-14 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center shadow-[0_32px_80px_rgba(48,42,145,0.28)]"
+          <div className="qorbiq-reveal relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#302A91] via-[#4539C8] to-[#5145D9] text-white p-8 sm:p-12 lg:p-14 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center shadow-[0_32px_80px_rgba(48,42,145,0.28)]"
           >
             <div className="lg:col-span-7 space-y-6">
               <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-[#D7D3FF]">
@@ -1023,7 +1009,7 @@ export const LandingBelowFold: React.FC = () => {
                 </div>
               </div>
             </div>
-          </motion.div>
+          </div>
 
           {/* Compact FAQ & Inquiry Grid */}
           <div id="contact" className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
@@ -1177,6 +1163,6 @@ export const LandingBelowFold: React.FC = () => {
           </div>
         </div>
       </section>
-    </>
+    </div>
   );
 };

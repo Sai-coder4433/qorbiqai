@@ -93,8 +93,8 @@ export const LandingPage: React.FC = () => {
 
     const mm = gsap.matchMedia();
 
-    // 1. Desktop (1024px+): CSS sticky outer track (205vh) + scrubbed 5-phase GSAP timeline.
-    // Using CSS sticky instead of GSAP pin:true prevents any overlap with lazy-loaded sections below!
+    // 1. Desktop (1024px+): Single master ScrollTrigger on deterministic CSS sticky track (190vh)
+    // Zero pin-spacer collisions and zero conflicting animation properties between intro & scroll.
     mm.add('(min-width: 1024px) and (prefers-reduced-motion: no-preference)', () => {
       const stage = trackEl.querySelector('.hero-3d-stage');
       if (stage && window.matchMedia('(pointer: fine)').matches) {
@@ -102,17 +102,19 @@ export const LandingPage: React.FC = () => {
         quickRotateY.current = gsap.quickTo(stage, 'rotateY', { duration: 0.45, ease: 'power3.out' });
       }
 
-      // PHASE 1: Initial Hero Load Reveal
+      // STAGE 1: Hero entrance (explicit fromTo so React re-renders never trap opacity at 0)
       const intro = gsap.timeline({ defaults: { ease: 'power3.out' } });
       intro
-        .from('.hero-eyebrow', { y: 16, opacity: 0, duration: 0.5 })
-        .from('.hero-line-word', { y: 38, opacity: 0, duration: 0.7, stagger: 0.1 }, '-=0.3')
-        .from('.hero-sub', { y: 18, opacity: 0, duration: 0.55 }, '-=0.38')
-        .from('.hero-cta', { y: 16, opacity: 0, duration: 0.5, stagger: 0.08 }, '-=0.35')
-        .from('.hero-trust', { opacity: 0, duration: 0.45 }, '-=0.25')
-        .from('.hero-3d-wrapper', { opacity: 0, y: 20, duration: 0.7 }, '-=0.55');
+        .fromTo('.hero-eyebrow', { y: 14, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, clearProps: 'transform,opacity' })
+        .fromTo('.hero-line-word', { y: 34, opacity: 0 }, { y: 0, opacity: 1, duration: 0.65, stagger: 0.1, clearProps: 'transform,opacity' }, '-=0.25')
+        .fromTo('.hero-sub', { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, clearProps: 'transform,opacity' }, '-=0.35')
+        .fromTo('.hero-cta', { y: 14, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, stagger: 0.08, clearProps: 'transform,opacity' }, '-=0.3')
+        .fromTo('.hero-trust', { opacity: 0 }, { opacity: 1, duration: 0.4, clearProps: 'opacity' }, '-=0.2')
+        .fromTo('.hero-3d-intro', { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.65, clearProps: 'transform,opacity' }, '-=0.5');
 
-      // PHASES 2 -> 5: Scrubbed across deterministic 205vh sticky track (zero pin-spacer overlap)
+      // STAGES 2 -> 5: Single coordinated scrubbed ScrollTrigger timeline.
+      // Notice horizontal entries stay strictly positive/bounded inside the right column so
+      // no card can ever overlap `.hero-copy-col`.
       const scrollTl = gsap.timeline({
         scrollTrigger: {
           trigger: trackEl,
@@ -128,72 +130,72 @@ export const LandingPage: React.FC = () => {
         }
       });
 
-      // PHASE 2 (0.0 -> 0.35): Multi-directional parallax & 3D perspective depth entry
+      // Stage 2 (0.00 -> 0.35): Multi-directional individual card entrances & 3D parallax
       scrollTl
         .fromTo(
-          '.hero-nfc-stand',
-          { y: 42, rotateX: 16, rotateY: -12, scale: 0.94 },
-          { y: 0, rotateX: 3, rotateY: 6, scale: 1, duration: 0.35, ease: 'power2.out' },
-          0
-        )
-        .fromTo(
-          '.hero-phone',
-          { x: 46, rotateY: -14, scale: 0.95 },
-          { x: 0, rotateY: -5, scale: 1, duration: 0.35, ease: 'power2.out' },
-          0
-        )
-        .fromTo(
           '.hero-qr-card',
-          { x: -42, rotateZ: -5 },
-          { x: 0, rotateZ: 0, duration: 0.32, ease: 'power2.out' },
-          0.03
+          { y: -16, x: 18, rotateZ: -3, opacity: 0.85 },
+          { y: 0, x: 0, rotateZ: 0, opacity: 1, duration: 0.35, ease: 'power2.out' },
+          0
         )
         .fromTo(
-          '.hero-ai-card',
-          { y: -36 },
-          { y: 0, duration: 0.32, ease: 'power2.out' },
-          0.05
-        )
-        .fromTo(
-          '.hero-analytics-card',
-          { x: 38, y: 34, scale: 0.94 },
-          { x: 0, y: 0, scale: 1, duration: 0.34, ease: 'power2.out' },
-          0.07
+          '.hero-nfc-stand',
+          { y: 24, rotateX: 12, rotateY: -10, scale: 0.96 },
+          { y: 0, rotateX: 2, rotateY: 5, scale: 1, duration: 0.35, ease: 'power2.out' },
+          0.02
         )
         .fromTo(
           '.hero-rating-card',
-          { x: -34, y: 24 },
-          { x: 0, y: 0, duration: 0.34, ease: 'power2.out' },
-          0.09
+          { y: 22, x: 14, opacity: 0.85 },
+          { y: 0, x: 0, opacity: 1, duration: 0.35, ease: 'power2.out' },
+          0.04
         )
-        .to('.hero-orb-a', { y: -28, x: 14, duration: 0.4, ease: 'none' }, 0)
-        .to('.hero-orb-b', { y: 22, x: -12, duration: 0.4, ease: 'none' }, 0);
+        .fromTo(
+          '.hero-ai-card',
+          { y: -22, opacity: 0.85 },
+          { y: 0, opacity: 1, duration: 0.35, ease: 'power2.out' },
+          0.03
+        )
+        .fromTo(
+          '.hero-phone',
+          { x: 26, rotateY: -10, scale: 0.96 },
+          { x: 0, rotateY: -4, scale: 1, duration: 0.35, ease: 'power2.out' },
+          0.02
+        )
+        .fromTo(
+          '.hero-analytics-card',
+          { x: 24, y: 20, scale: 0.95 },
+          { x: 0, y: 0, scale: 1, duration: 0.35, ease: 'power2.out' },
+          0.05
+        )
+        .to('.hero-orb-a', { y: -22, duration: 0.35, ease: 'none' }, 0)
+        .to('.hero-orb-b', { y: 18, duration: 0.35, ease: 'none' }, 0);
 
-      // PHASE 3 (0.35 -> 0.65): Aligned 3D Floating Bento Balance
+      // Stage 3 (0.35 -> 0.65): Composition alignment
       scrollTl
-        .to('.hero-nfc-stand', { rotateY: 3, rotateX: 0, duration: 0.3, ease: 'power1.inOut' }, 0.35)
-        .to('.hero-phone', { rotateY: -2, duration: 0.3, ease: 'power1.inOut' }, 0.35);
+        .to('.hero-nfc-stand', { rotateX: 0, rotateY: 3, duration: 0.3, ease: 'power1.inOut' }, 0.35)
+        .to('.hero-phone', { rotateY: -1, duration: 0.3, ease: 'power1.inOut' }, 0.35);
 
-      // PHASE 4 (0.65 -> 0.88): Smartphone Focal Highlight & Gentle Copy Lift
+      // Stage 4 (0.65 -> 0.88): Product transformation (Smartphone focus + supporting depth)
       scrollTl
-        .to('.hero-copy-col', { y: -20, opacity: 0.72, duration: 0.23, ease: 'power2.inOut' }, 0.65)
-        .to('.hero-phone', { rotateY: 0, scale: 1.04, duration: 0.23, ease: 'power2.inOut' }, 0.65)
+        .to('.hero-copy-col', { y: -16, opacity: 0.78, duration: 0.23, ease: 'power2.inOut' }, 0.65)
+        .to('.hero-phone', { rotateY: 0, scale: 1.03, duration: 0.23, ease: 'power2.inOut' }, 0.65)
         .to('.hero-nfc-stand', { scale: 1.02, duration: 0.23, ease: 'power2.inOut' }, 0.65)
-        .to('.hero-bg-halo', { scale: 1.12, duration: 0.23 }, 0.65);
+        .to('.hero-qr-card, .hero-ai-card, .hero-rating-card, .hero-analytics-card', { scale: 0.97, opacity: 0.88, duration: 0.23 }, 0.65);
 
-      // PHASE 5 (0.88 -> 1.0): Subtle Pre-Release Lift (keeps content visible until sticky releases naturally)
+      // Stage 5 (0.88 -> 1.0): Controlled release into next section (no abrupt jump or blank screen)
       scrollTl
-        .to('.hero-3d-wrapper', { y: -18, scale: 0.98, duration: 0.12, ease: 'power1.in' }, 0.88)
-        .to('.hero-copy-col', { y: -32, opacity: 0.55, duration: 0.12, ease: 'power1.in' }, 0.88);
+        .to('.hero-3d-wrapper', { y: -14, scale: 0.98, duration: 0.12, ease: 'power1.in' }, 0.88)
+        .to('.hero-copy-col', { y: -24, opacity: 0.6, duration: 0.12, ease: 'power1.in' }, 0.88);
     });
 
     // 2. Tablet & Mobile (< 1024px): Non-pinned staggered reveal
     mm.add('(max-width: 1023px) and (prefers-reduced-motion: no-preference)', () => {
       const mobileIntro = gsap.timeline({ defaults: { ease: 'power3.out' } });
       mobileIntro
-        .from('.hero-line-word', { y: 22, opacity: 0, duration: 0.55, stagger: 0.08 })
-        .from('.hero-sub, .hero-cta', { y: 14, opacity: 0, duration: 0.45, stagger: 0.06 }, '-=0.3')
-        .from('.hero-3d-wrapper', { y: 16, opacity: 0, duration: 0.55 }, '-=0.3');
+        .fromTo('.hero-line-word', { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, stagger: 0.08, clearProps: 'transform,opacity' })
+        .fromTo('.hero-sub, .hero-cta', { y: 12, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, stagger: 0.06, clearProps: 'transform,opacity' }, '-=0.25')
+        .fromTo('.hero-3d-intro', { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, clearProps: 'transform,opacity' }, '-=0.25');
     });
 
     return () => {
@@ -209,8 +211,8 @@ export const LandingPage: React.FC = () => {
     if (!rect.width || !rect.height) return;
     const nx = (e.clientX - rect.left) / rect.width - 0.5;
     const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    quickRotateX.current(ny * -5);
-    quickRotateY.current(nx * 6);
+    quickRotateX.current(ny * -4.5);
+    quickRotateY.current(nx * 5.5);
   }, []);
 
   const handleMouseLeave = useCallback(() => {
@@ -221,18 +223,20 @@ export const LandingPage: React.FC = () => {
   const copy = HERO_CONTENT[lang];
 
   return (
-    /* overflow-x-clip keeps horizontal overflow clean WITHOUT breaking CSS position:sticky */
     <div className="min-h-screen bg-[#FFFFFF] text-[#111318] flex flex-col overflow-x-clip selection:bg-[#F0EEFF] selection:text-[#302A91]">
       <PublicNavbar activePage="home" />
 
       {/* ================================================================= */}
-      {/* DETERMINISTIC STICKY SCROLL TRACK FOR 5-PHASE 3D HERO             */}
+      {/* DETERMINISTIC STICKY SCROLL TRACK FOR 5-STAGE 3D HERO             */}
       {/* ================================================================= */}
-      <div ref={heroTrackRef} className="relative lg:h-[195vh] bg-gradient-to-b from-[#FFFFFF] via-[#FAFBFD] to-[#F4F7FC] border-b border-[#E9EAF0]">
+      <div
+        ref={heroTrackRef}
+        className="relative lg:h-[185vh] bg-gradient-to-b from-[#FFFFFF] via-[#FAFBFD] to-[#F4F7FC] border-b border-[#E9EAF0]"
+      >
         <section
           onMouseMove={handleMouseMove}
           onMouseLeave={handleMouseLeave}
-          className="relative lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] lg:overflow-hidden flex items-center pt-8 pb-12 sm:pt-12 sm:pb-16 lg:py-6 px-4 sm:px-6 lg:px-8"
+          className="relative lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] lg:min-h-[600px] lg:overflow-hidden flex items-center pt-8 pb-12 sm:pt-10 sm:pb-14 lg:py-4 px-4 sm:px-6 lg:px-8"
         >
           {/* Subtle Architectural Hairline Grid */}
           <div
@@ -240,11 +244,11 @@ export const LandingPage: React.FC = () => {
             className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#E9EAF048_1px,transparent_1px),linear-gradient(to_bottom,#E9EAF048_1px,transparent_1px)] bg-[size:72px_72px] [mask-image:radial-gradient(ellipse_at_60%_35%,black_25%,transparent_80%)]"
           />
 
-          <div className="relative max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-6 items-center">
-            {/* Left Editorial Column */}
-            <div className="hero-copy-col lg:col-span-6 space-y-5 text-center lg:text-left">
-              <div className="hero-eyebrow flex flex-wrap items-center justify-center lg:justify-start gap-3">
-                <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#EAF1FF] border border-[#5145D9]/15 text-[#302A91] text-[11px] font-semibold tracking-wide">
+          <div className="relative max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+            {/* Left Editorial Column (Strictly bounded 5 cols on desktop) */}
+            <div className="hero-copy-col lg:col-span-5 space-y-5 text-center lg:text-left min-w-0 z-10">
+              <div className="hero-eyebrow flex flex-wrap items-center justify-center lg:justify-start gap-2.5">
+                <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#EAF1FF] border border-[#5145D9]/15 text-[#302A91] text-[11px] font-semibold tracking-wide">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#5145D9]" />
                   <span>{copy.eyebrow}</span>
                 </span>
@@ -271,7 +275,7 @@ export const LandingPage: React.FC = () => {
                 </div>
               </div>
 
-              <h1 className="text-[clamp(2.15rem,4.35vw,4.25rem)] font-bold tracking-[-0.035em] text-[#111318] leading-[1.06]">
+              <h1 className="text-[clamp(2.1rem,4.1vw,4.15rem)] font-bold tracking-[-0.035em] text-[#111318] leading-[1.06]">
                 {copy.lines.map((line, idx) => (
                   <span key={`${lang}-${idx}`} className="block overflow-hidden pb-1">
                     <span
@@ -287,14 +291,14 @@ export const LandingPage: React.FC = () => {
                 ))}
               </h1>
 
-              <p className="hero-sub text-[15px] sm:text-[17px] text-[#697080] max-w-xl mx-auto lg:mx-0 leading-[1.6] font-normal">
+              <p className="hero-sub text-[15px] sm:text-[17px] text-[#697080] max-w-lg mx-auto lg:mx-0 leading-[1.6] font-normal">
                 {copy.sub}
               </p>
 
               <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3.5">
                 <Link
                   to="/signup"
-                  className="hero-cta group w-full sm:w-auto px-7 py-3.5 rounded-full bg-[#5145D9] hover:bg-[#302A91] text-white font-semibold text-[15px] shadow-[0_14px_30px_rgba(81,69,217,0.26)] hover:shadow-[0_18px_36px_rgba(48,42,145,0.34)] transition-all duration-200 flex items-center justify-center gap-2"
+                  className="hero-cta group w-full sm:w-auto px-7 py-3.5 rounded-full bg-[#5145D9] hover:bg-[#302A91] text-white font-semibold text-[15px] shadow-[0_14px_30px_rgba(81,69,217,0.26)] hover:shadow-[0_18px_36px_rgba(48,42,145,0.34)] transition-[background-color,box-shadow] duration-200 flex items-center justify-center gap-2"
                 >
                   <span>{copy.ctaPrimary}</span>
                   <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
@@ -312,7 +316,7 @@ export const LandingPage: React.FC = () => {
                 <span>{copy.trust}</span>
               </div>
 
-              {/* Desktop Scroll Film Progress Indicator */}
+              {/* Desktop Scroll Sequence Progress */}
               <div className="hidden lg:flex items-center gap-3 pt-1 max-w-xs">
                 <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#697080] whitespace-nowrap">
                   Scroll to explore
@@ -327,8 +331,8 @@ export const LandingPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Right Side: Spacious Grid-Aligned 3D Product Ecosystem */}
-            <div className="lg:col-span-6">
+            {/* Right Side: Grid-Isolated 3D Product Ecosystem (7 cols) */}
+            <div className="hero-3d-intro lg:col-span-7 min-w-0">
               <Hero3DComposition
                 reviewInputText={copy.reviewInput}
                 reviewDraftText={copy.reviewDraft}
@@ -339,9 +343,9 @@ export const LandingPage: React.FC = () => {
       </div>
 
       {/* ================================================================= */}
-      {/* EDITORIAL BRAND STATEMENT TRANSITION                              */}
+      {/* EDITORIAL BRAND STATEMENT TRANSITION (Normal Flow)                */}
       {/* ================================================================= */}
-      <section className="relative z-10 overflow-hidden bg-[#FFFFFF] py-24 sm:py-32 px-4 sm:px-6 lg:px-8 border-b border-[#E9EAF0]">
+      <section className="relative z-10 overflow-hidden bg-[#FFFFFF] py-20 sm:py-28 px-4 sm:px-6 lg:px-8 border-b border-[#E9EAF0]">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[560px] h-[280px] rounded-full bg-[#F0EEFF] blur-3xl opacity-80"
