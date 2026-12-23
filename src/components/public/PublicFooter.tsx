@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Clock, CreditCard, FileCheck2, Mail, MapPin, Phone, ShieldCheck } from 'lucide-react';
-import { QorbiqLogoMark } from './PublicNavbar.tsx';
+import { Clock, CreditCard, FileCheck2, Mail, MapPin, Phone, QrCode, ShieldCheck } from 'lucide-react';
 
 interface ComplianceData {
   brandName: string;
@@ -51,13 +50,15 @@ export const PublicFooter: React.FC = () => {
           {/* Brand & Official Operating Info */}
           <div className="lg:col-span-4 space-y-4">
             <Link to="/" className="inline-flex items-center gap-2.5 group">
-              <QorbiqLogoMark />
+              <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20 group-hover:scale-105 transition-transform">
+                <QrCode className="w-5 h-5" />
+              </div>
               <div>
-                <span className="font-bold text-lg tracking-tight text-white block">
+                <span className="font-black text-xl tracking-tight text-white block">
                   {compliance.brandName || 'Qorbiq AI'}
                 </span>
-                <span className="text-[10px] text-[#A9A2FF] font-semibold tracking-wider uppercase block">
-                  QR · NFC · AI Reputation Platform
+                <span className="text-[10px] text-blue-400 font-semibold tracking-wider uppercase block">
+                  Reputation &amp; Review Management Platform
                 </span>
               </div>
             </Link>
