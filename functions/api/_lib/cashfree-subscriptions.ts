@@ -59,6 +59,17 @@ function sanitizeCashfreePlanName(planName: string): string {
   return (cleaned || 'Qorbiq AI Plan').slice(0, 40);
 }
 
+function sanitizeCashfreePlanNote(note: string): string {
+  const cleaned = note
+    .replace(/₹/g, 'INR ')
+    .replace(/\+/g, ' and ')
+    .replace(/[–—]/g, '-')
+    .replace(/[^a-zA-Z0-9 _-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return (cleaned || 'Qorbiq AI AutoPay Plan').slice(0, 150);
+}
+
 function normalizeCashfreeFailureStatus(httpStatus: number): number {
   return httpStatus >= 400 && httpStatus < 500 ? 422 : 500;
 }
@@ -103,7 +114,7 @@ export async function ensureCashfreePlan(params: {
         plan_max_cycles: Math.max(1, Math.trunc(params.maxCycles)),
         plan_intervals: Math.max(1, Math.trunc(params.intervalCount)),
         plan_interval_type: params.intervalType,
-        plan_note: (params.note || `${params.planName} recurring plan`).slice(0, 200)
+        plan_note: sanitizeCashfreePlanNote(params.note || `${params.planName} recurring plan`)
       }),
       signal: AbortSignal.timeout(10000)
     });
