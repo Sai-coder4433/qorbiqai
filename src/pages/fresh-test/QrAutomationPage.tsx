@@ -9,7 +9,7 @@ import {
   Copy,
   ExternalLink,
   Printer,
-  Sparkles,
+  PenLine,
   Camera,
   RefreshCw,
   Clock,
@@ -605,7 +605,7 @@ export const QrAutomationPage: React.FC = () => {
                   </>
                 ) : (
                   <>
-                    <Sparkles className="w-4 h-4" />
+                    <PenLine className="w-4 h-4" />
                     <span>Generate Review QR Code</span>
                   </>
                 )}

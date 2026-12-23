@@ -317,7 +317,7 @@ function mapTopicsToExperienceCards(topics: Array<{ id?: string; title?: string;
     id: (typeof t.id === 'string' && t.id) || `card_${idx + 1}`,
     title: (typeof t.title === 'string' && t.title) || (typeof t.topic === 'string' && t.topic) || `Experience ${idx + 1}`,
     description: typeof t.description === 'string' ? t.description : '',
-    icon: idx === 0 ? 'Smile' : idx === 1 ? 'Sparkles' : idx === 3 ? 'BadgeCheck' : 'Star'
+    icon: idx === 0 ? 'Smile' : idx === 1 ? 'ThumbsUp' : 'BadgeCheck'
   }));
   if (!cards.some((c) => c.title.toLowerCase() === 'something else')) {
     cards.push({ id: 'card_other', title: 'Something Else', description: 'Share anything else about your experience', icon: 'MessageSquare' });

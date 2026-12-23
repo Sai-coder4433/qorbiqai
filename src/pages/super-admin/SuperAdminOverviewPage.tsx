@@ -4,7 +4,7 @@ import {
   Users,
   Building2,
   QrCode,
-  Sparkles,
+  PenLine,
   ExternalLink,
   ShieldCheck,
   TrendingUp,
@@ -406,7 +406,7 @@ export const SuperAdminOverviewPage: React.FC = () => {
         <section className="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-purple-600" />
+              <PenLine className="w-4 h-4 text-purple-600" />
               <span>AI Usage & Cost Trends (Last 7 Days)</span>
             </h2>
             <Link to="/super-admin/ai-usage" className="text-xs text-purple-600 font-semibold hover:underline">

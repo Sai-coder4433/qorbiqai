@@ -9,7 +9,6 @@ import {
   Cpu,
   Database,
   Save,
-  Sparkles,
   AlertCircle,
   Key,
   Eye,
@@ -690,7 +689,7 @@ export const SuperAdminSystemPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center shrink-0">
-              <Sparkles className="w-5 h-5" />
+              <Cpu className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">

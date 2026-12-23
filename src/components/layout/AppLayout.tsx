@@ -10,7 +10,7 @@ import {
   LogOut,
   Menu,
   X,
-  Sparkles,
+  PenLine,
   ChevronDown,
   Plus,
   CheckCircle2,
@@ -92,7 +92,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     {
       label: 'AI Review Generator',
       path: '/app/ai-generator',
-      icon: Sparkles,
+      icon: PenLine,
       active: location.pathname === '/app/ai-generator'
     },
     {

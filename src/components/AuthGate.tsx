@@ -2,7 +2,7 @@ import React from 'react';
 import { Navigate, useLocation, useParams, Link } from 'react-router-dom';
 import { useAuth } from '../lib/auth-context.tsx';
 import { useBusiness } from '../lib/business-context.tsx';
-import { ShieldAlert, Sparkles } from 'lucide-react';
+import { Loader2, ShieldAlert } from 'lucide-react';
 
 interface AuthGateProps {
   children: React.ReactNode;
@@ -52,7 +52,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({ children, requireSuperAdmin 
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 font-sans">
         <div className="w-full max-w-sm bg-white rounded-3xl border border-slate-200/80 p-8 shadow-sm text-center space-y-4 animate-pulse">
           <div className="w-12 h-12 bg-blue-100 rounded-2xl mx-auto flex items-center justify-center text-blue-600">
-            <Sparkles className="w-6 h-6 animate-spin" />
+            <Loader2 className="w-6 h-6 animate-spin" />
           </div>
           <div>
             <div className="h-4 bg-slate-200 rounded w-1/2 mx-auto mb-2" />

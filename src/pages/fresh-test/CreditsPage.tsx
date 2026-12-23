@@ -1,7 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Sparkles,
-  CreditCard,
+import { CreditCard,
   History,
   TrendingDown,
   TrendingUp,

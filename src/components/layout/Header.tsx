@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Sparkles, ArrowRight, ShieldCheck } from 'lucide-react';
+import { PenLine, ArrowRight, ShieldCheck } from 'lucide-react';
 
 export const Header: React.FC = () => {
   const location = useLocation();
@@ -19,7 +19,7 @@ export const Header: React.FC = () => {
         {/* Brand */}
         <Link to="/" className="flex items-center gap-2 group">
           <div className="w-7 h-7 rounded-lg bg-[#1A73E8] flex items-center justify-center text-white shrink-0">
-            <Sparkles className="w-3.5 h-3.5" />
+            <PenLine className="w-3.5 h-3.5" />
           </div>
           <span className="font-semibold text-base tracking-tight text-[#202124]">
             LOCALOS <span className="text-[#1A73E8]">AI</span>
@@ -76,7 +76,7 @@ export const Footer: React.FC = () => {
           <div className="col-span-2">
             <div className="flex items-center gap-2 mb-3">
               <div className="w-8 h-8 rounded-lg bg-[#1A73E8] flex items-center justify-center text-white">
-                <Sparkles className="w-4 h-4" />
+                <PenLine className="w-4 h-4" />
               </div>
               <span className="font-bold text-lg text-[#202124]">LOCALOS AI</span>
             </div>

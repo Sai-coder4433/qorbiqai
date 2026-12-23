@@ -22,8 +22,7 @@ import {
   Package,
   Receipt,
   Layers,
-  Settings as SettingsIcon,
-  Sparkles
+  Settings as SettingsIcon
 } from 'lucide-react';
 import { useAuth } from '../../lib/auth-context.tsx';
 

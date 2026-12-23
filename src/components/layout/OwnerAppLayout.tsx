@@ -4,7 +4,7 @@ import {
   QrCode,
   LayoutDashboard,
   Store,
-  Sparkles,
+  PenLine,
   Globe,
   Radio,
   BarChart3,
@@ -117,7 +117,7 @@ export const OwnerAppLayout: React.FC<OwnerAppLayoutProps> = ({ children }) => {
     {
       label: 'AI Review Generator',
       path: effectiveShopId ? `/app/shops/${effectiveShopId}/ai-reviews` : '/app/ai-generator',
-      icon: Sparkles,
+      icon: PenLine,
       active: cleanPath.includes('/ai-reviews') || cleanPath === '/app/ai-generator'
     },
     {

@@ -12,7 +12,7 @@ import {
   BarChart3,
   Users2,
   MapPin,
-  Sparkles,
+  PenLine,
   ClipboardList,
   Zap,
   MessageCircleQuestion,
@@ -205,7 +205,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) =>
     {
       title: 'AI',
       items: [
-        { label: t('nav.ai_actions', 'AI Action Center'), icon: Sparkles, path: '/dashboard/actions' },
+        { label: t('nav.ai_actions', 'AI Action Center'), icon: PenLine, path: '/dashboard/actions' },
         { label: t('nav.automations', 'Automations'), icon: Zap, path: '/dashboard/automations' }
       ]
     },
@@ -247,7 +247,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) =>
           {/* Desktop Brand (shown when sidebar is collapsed or on top) */}
           <Link to="/dashboard" className="flex items-center gap-2 mr-2">
             <div className="w-7 h-7 rounded-lg bg-[#1A73E8] flex items-center justify-center text-white shrink-0">
-              <Sparkles className="w-3.5 h-3.5" />
+              <PenLine className="w-3.5 h-3.5" />
             </div>
             <span className="font-semibold text-sm tracking-tight text-[#202124] hidden sm:inline">
               LOCALOS <span className="text-[#1A73E8]">AI</span>
@@ -577,7 +577,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) =>
                 <div className="flex items-center justify-between pb-3 border-b border-[#E5E7EB] mb-3">
                   <div className="flex items-center gap-2">
                     <div className="w-7 h-7 rounded-lg bg-[#1A73E8] flex items-center justify-center text-white">
-                      <Sparkles className="w-3.5 h-3.5" />
+                      <PenLine className="w-3.5 h-3.5" />
                     </div>
                     <span className="font-semibold text-sm text-[#202124]">LOCALOS AI</span>
                   </div>

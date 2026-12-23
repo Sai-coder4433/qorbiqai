@@ -17,7 +17,7 @@ import {
   Download,
   Lock,
   Calendar,
-  Sparkles,
+  PenLine,
   Repeat,
   Check,
   Zap
@@ -292,7 +292,7 @@ export const SuperAdminPaymentsPage: React.FC = () => {
 
           {/* Purchase Type Filter */}
           <div className="flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-slate-400" />
+            <PenLine className="w-3.5 h-3.5 text-slate-400" />
             <select
               value={purchaseTypeFilter}
               onChange={e => setPurchaseTypeFilter(e.target.value)}

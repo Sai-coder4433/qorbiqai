@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, History, Layers, Plus, RefreshCw, Save, Sparkles } from 'lucide-react';
+import { CheckCircle2, History, Layers, Plus, RefreshCw, Save, PenLine } from 'lucide-react';
 import { RecurringPlanItem, freshTestApi } from '../../lib/fresh-test-api.ts';
 
 export const SuperAdminPlansPage: React.FC = () => {
@@ -172,7 +172,7 @@ export const SuperAdminPlansPage: React.FC = () => {
               <span className="text-blue-700">v{p.currentVersion} · {p.visibility}</span>
               {p.featured && (
                 <span className="inline-flex items-center gap-0.5 text-emerald-700">
-                  <Sparkles className="w-3 h-3" /> Featured
+                  <PenLine className="w-3 h-3" /> Featured
                 </span>
               )}
             </div>

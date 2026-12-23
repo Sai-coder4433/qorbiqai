@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import {
-  Sparkles,
+  PenLine,
   Copy,
   ExternalLink,
   CheckCircle2,
@@ -595,7 +595,7 @@ export const CustomerReviewPage: React.FC = () => {
                     </>
                   ) : (
                     <>
-                      <Sparkles className="w-4 h-4" />
+                      <PenLine className="w-4 h-4" />
                       <span>Generate Review</span>
                     </>
                   )}

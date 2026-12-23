@@ -7,7 +7,6 @@ import {
   AlertCircle,
   CheckCircle2,
   QrCode,
-  Sparkles,
   Download,
   Copy,
   Check,

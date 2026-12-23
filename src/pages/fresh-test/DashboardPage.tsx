@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation, useParams } from 'react-router-dom';
 import {
   QrCode,
-  Sparkles,
+  PenLine,
   ExternalLink,
   Copy,
   BarChart3,
@@ -555,7 +555,7 @@ export const DashboardPage: React.FC = () => {
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-xl bg-slate-50 text-slate-700 flex items-center justify-center font-bold">
                     {act.eventType === 'AI_DRAFT_GENERATED'
-                      ? <Sparkles className="w-4 h-4 text-amber-500" />
+                      ? <PenLine className="w-4 h-4 text-amber-500" />
                       : act.eventType === 'GOOGLE_REVIEW_CLICKED'
                       ? <ExternalLink className="w-4 h-4 text-emerald-500" />
                       : <Copy className="w-4 h-4 text-blue-500" />}

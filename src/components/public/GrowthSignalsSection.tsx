@@ -8,7 +8,7 @@ import {
   MessageSquareHeart,
   QrCode,
   ShieldCheck,
-  Sparkles,
+  PenLine,
   TrendingUp
 } from 'lucide-react';
 
@@ -489,7 +489,7 @@ export const GrowthSignalsSection: React.FC = () => {
 
               {/* Active Highlight Explanation */}
               <div className="rounded-xl bg-[#F0EEFF]/80 border border-[#5145D9]/15 p-4 flex items-start gap-3">
-                <Sparkles className="w-4 h-4 text-[#5145D9] shrink-0 mt-0.5" />
+                <PenLine className="w-4 h-4 text-[#5145D9] shrink-0 mt-0.5" />
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-bold text-[#302A91]">

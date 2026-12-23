@@ -3,7 +3,7 @@ import {
   Activity,
   QrCode,
   Radio,
-  Sparkles,
+  PenLine,
   ExternalLink,
   Copy,
   Calendar,
@@ -117,7 +117,7 @@ export const CustomerActivityPage: React.FC = () => {
       case 'AI_DRAFT':
         return (
           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 text-[11px] font-bold">
-            <Sparkles className="w-3 h-3" /> AI Draft Created
+            <PenLine className="w-3 h-3" /> AI Draft Created
           </span>
         );
       case 'REVIEW_COPIED':

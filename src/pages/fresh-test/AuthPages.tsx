@@ -9,7 +9,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Building2,
-  Sparkles,
+  PenLine,
   Eye,
   EyeOff,
   RefreshCw,
@@ -361,7 +361,7 @@ export const SignupPage: React.FC = () => {
         <div className="w-full max-w-md bg-white border border-slate-200 rounded-3xl shadow-sm p-6 sm:p-8 space-y-6">
           <div className="text-center space-y-1">
             <div className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 bg-blue-50 px-2.5 py-0.5 rounded-full mb-1">
-              <Sparkles className="w-3 h-3" />
+              <PenLine className="w-3 h-3" />
               <span>Qorbiq AI One-Time Access</span>
             </div>
             <h1 className="text-2xl font-black tracking-tight text-slate-900">Create Shop Account</h1>

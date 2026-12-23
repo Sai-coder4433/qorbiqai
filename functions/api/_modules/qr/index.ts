@@ -74,7 +74,7 @@ function normalizePublicExperienceCards(raw: unknown): PublicExperienceCard[] {
       id: (typeof rec.id === 'string' && rec.id.trim()) || `card_${cards.length + 1}`,
       title,
       description: typeof rec.description === 'string' ? rec.description : '',
-      icon: (typeof rec.icon === 'string' && rec.icon.trim()) || (cards.length === 0 ? 'Smile' : cards.length === 1 ? 'Sparkles' : 'BadgeCheck')
+      icon: (typeof rec.icon === 'string' && rec.icon.trim()) || (cards.length === 0 ? 'Smile' : cards.length === 1 ? 'ThumbsUp' : 'BadgeCheck')
     });
   }
   if (cards.length > 0 && !cards.some((c) => c.title.toLowerCase() === 'something else')) {
@@ -235,8 +235,8 @@ export async function handleQrRoutes(ctx: ApiContext): Promise<Response | null> 
             ? found.experienceCards
             : [
               { id: 'card_1', title: 'Customer Service & Hospitality', icon: 'Smile' },
-              { id: 'card_2', title: 'Product Quality', icon: 'Sparkles' },
-              { id: 'card_3', title: 'Cleanliness & Ambience', icon: 'Sparkles' },
+              { id: 'card_2', title: 'Product Quality', icon: 'ThumbsUp' },
+              { id: 'card_3', title: 'Cleanliness & Ambience', icon: 'BadgeCheck' },
               { id: 'card_4', title: 'Value for Money', icon: 'BadgeCheck' },
               { id: 'card_5', title: 'Quick Service & Billing', icon: 'Clock' },
               { id: 'card_other', title: 'Something Else', icon: 'MessageSquare' }

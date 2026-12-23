@@ -7,7 +7,6 @@ import {
   AlertCircle,
   ExternalLink,
   QrCode,
-  Sparkles,
   RefreshCw,
   MapPin,
   Clock,

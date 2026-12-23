@@ -5,7 +5,7 @@ import {
   Shield,
   CheckCircle2,
   Lock,
-  Sparkles,
+  PenLine,
   Zap,
   QrCode,
   CreditCard,
@@ -231,7 +231,7 @@ export const AccountSettingsPage: React.FC = () => {
 
               <div className="flex items-center justify-between">
                 <span className="text-slate-600 flex items-center gap-1">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                  <PenLine className="w-3.5 h-3.5 text-amber-500" />
                   AI Drafts Generated:
                 </span>
                 <span className="font-bold text-slate-900">

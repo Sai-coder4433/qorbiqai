@@ -14,7 +14,6 @@ import {
   AlertCircle,
   RefreshCw,
   QrCode,
-  Sparkles,
   Server,
   Layers,
   Check,

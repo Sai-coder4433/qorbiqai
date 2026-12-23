@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Sparkles,
+  PenLine,
   Copy,
   RefreshCw,
   Check,
@@ -206,7 +206,7 @@ export const AiReviewGeneratorPage: React.FC = () => {
       <div className="border-b border-slate-200 pb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded-full text-xs font-bold uppercase tracking-wider mb-2">
-            <Sparkles className="w-3.5 h-3.5" />
+            <PenLine className="w-3.5 h-3.5" />
             <span>AI Review Assistance Studio</span>
           </div>
           <h1 className="text-2xl font-black text-slate-900 tracking-tight">
@@ -368,7 +368,7 @@ export const AiReviewGeneratorPage: React.FC = () => {
                 </>
               ) : (
                 <>
-                  <Sparkles className="w-4 h-4" />
+                  <PenLine className="w-4 h-4" />
                   <span>Generate AI Review Draft</span>
                 </>
               )}

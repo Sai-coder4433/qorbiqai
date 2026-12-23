@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { QrCode, Lock, Mail, ArrowRight, AlertCircle, Building2, ShieldCheck, Sparkles } from 'lucide-react';
+import { QrCode, Lock, Mail, ArrowRight, AlertCircle, Building2, ShieldCheck
+} from 'lucide-react';
 import { freshTestApi } from '../../lib/fresh-test-api.ts';
 
 export const CrmLoginPage: React.FC = () => {

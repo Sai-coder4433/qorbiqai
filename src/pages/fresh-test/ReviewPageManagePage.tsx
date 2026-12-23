@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   Radio,
   Sliders,
-  Sparkles
+  PenLine
 } from 'lucide-react';
 import { useBusiness } from '../../lib/business-context.tsx';
 import { freshTestApi } from '../../lib/fresh-test-api.ts';
@@ -155,7 +155,7 @@ export const ReviewPageManagePage: React.FC = () => {
                   }}
                   className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
+                  <PenLine className="w-3.5 h-3.5" />
                   <span>{claimingSlug ? 'Updating URL...' : `Switch Display URL to /r/${sanitizeShopQrBaseSlug(activeBusiness.businessName || '')}`}</span>
                 </button>
                 {slugNotice && <span className="text-[11px] text-emerald-700 font-semibold">{slugNotice}</span>}
@@ -250,7 +250,7 @@ export const ReviewPageManagePage: React.FC = () => {
                 {/* AI Draft Preview */}
                 <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-2xl text-left space-y-1.5">
                   <span className="text-[10px] font-bold text-emerald-800 flex items-center gap-1">
-                    <Sparkles className="w-3 h-3 text-emerald-600" />
+                    <PenLine className="w-3 h-3 text-emerald-600" />
                     <span>AI Review Draft Ready</span>
                   </span>
                   <p className="text-[10px] text-emerald-950 leading-relaxed font-medium">

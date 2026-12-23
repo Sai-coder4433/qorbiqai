@@ -15,7 +15,7 @@ import {
   ShoppingBag,
   CreditCard,
   Printer,
-  Sparkles,
+  PenLine,
   ArrowRight
 } from 'lucide-react';
 import { useAuth } from '../../lib/auth-context.tsx';
@@ -232,7 +232,7 @@ export const StandeeShopPage: React.FC = () => {
                           ) : prod.productType === 'NFC_STANDEE' ? (
                             <Radio className="w-4 h-4 text-indigo-600" />
                           ) : (
-                            <Sparkles className="w-4 h-4 text-purple-600" />
+                            <PenLine className="w-4 h-4 text-purple-600" />
                           )}
                           <span className="font-bold text-sm text-slate-900">{prod.name}</span>
                         </div>

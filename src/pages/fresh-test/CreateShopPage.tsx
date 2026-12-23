@@ -12,7 +12,6 @@ import {
   ShieldCheck,
   CreditCard,
   AlertCircle,
-  Sparkles,
   QrCode
 } from 'lucide-react';
 import { useAuth } from '../../lib/auth-context.tsx';

@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Building2,
-  Sparkles,
+  Loader2,
+  PenLine,
   MapPin,
   Globe,
   Phone,
@@ -566,7 +567,7 @@ export const OnboardingWizardPage: React.FC = () => {
             id: t.id || `card_${idx + 1}`,
             title: t.topic,
             description: t.description,
-            icon: idx === 0 ? 'Smile' : idx === 1 ? 'Sparkles' : 'BadgeCheck'
+            icon: idx === 0 ? 'Smile' : idx === 1 ? 'ThumbsUp' : 'BadgeCheck'
           })),
           { id: 'card_other', title: 'Something Else', icon: 'MessageSquare' }
         ];
@@ -653,7 +654,7 @@ export const OnboardingWizardPage: React.FC = () => {
             id: t.id || `card_${idx + 1}`,
             title: t.topic,
             description: t.description,
-            icon: idx === 0 ? 'Smile' : idx === 1 ? 'Sparkles' : 'BadgeCheck'
+            icon: idx === 0 ? 'Smile' : idx === 1 ? 'ThumbsUp' : 'BadgeCheck'
           })),
           { id: 'card_other', title: 'Something Else', icon: 'MessageSquare' }
         ];
@@ -723,7 +724,7 @@ export const OnboardingWizardPage: React.FC = () => {
       <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[11px] font-bold uppercase tracking-wider mb-2">
-            <Sparkles className="w-3.5 h-3.5" />
+            <PenLine className="w-3.5 h-3.5" />
             <span>Dedicated Business Onboarding</span>
           </div>
           <h1 className="text-2xl font-black text-slate-900 tracking-tight">
@@ -1173,7 +1174,7 @@ export const OnboardingWizardPage: React.FC = () => {
 
           {generatingTopics ? (
             <div className="py-16 text-center space-y-3">
-              <Sparkles className="w-8 h-8 text-blue-600 animate-spin mx-auto" />
+              <Loader2 className="w-8 h-8 text-blue-600 animate-spin mx-auto" />
               <p className="text-xs font-bold text-slate-700">
                 Gemini AI is analyzing {businessName} ({category.replace(/_/g, ' ')})...
               </p>

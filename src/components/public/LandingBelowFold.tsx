@@ -13,7 +13,7 @@ import {
   QrCode,
   Radio,
   ShieldCheck,
-  Sparkles
+  PenLine
 } from 'lucide-react';
 import { GrowthSignalsSection } from './GrowthSignalsSection.tsx';
 import { PainPointsAndSolutionSection } from './PainPointsAndSolutionSection.tsx';
@@ -474,7 +474,7 @@ export const LandingBelowFold: React.FC = () => {
             />
             <div className="relative lg:col-span-7 space-y-6">
               <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-[#A9A2FF]">
-                <Sparkles className="w-3.5 h-3.5" />
+                <PenLine className="w-3.5 h-3.5" />
                 <span>Ready To Launch</span>
               </span>
               <h2 className="text-[clamp(2rem,4vw,3.35rem)] font-medium tracking-[-0.03em] leading-[1.08]">

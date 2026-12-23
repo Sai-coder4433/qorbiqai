@@ -10,7 +10,6 @@ import {
   RefreshCw,
   Globe,
   MapPin,
-  Sparkles,
   Phone,
   Palette,
   Languages

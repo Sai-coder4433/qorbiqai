@@ -7,7 +7,7 @@ import {
   QrCode,
   Radio,
   ShieldCheck,
-  Sparkles,
+  PenLine,
   Star
 } from 'lucide-react';
 
@@ -118,7 +118,7 @@ export const Hero3DComposition: React.FC<Hero3DCompositionProps> = ({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <div className="w-6 h-6 rounded-lg bg-[#F0EEFF] text-[#5145D9] flex items-center justify-center shrink-0">
-                  <Sparkles className="w-3.5 h-3.5" />
+                  <PenLine className="w-3.5 h-3.5" />
                 </div>
                 <div>
                   <div className="text-[11px] font-bold text-[#111318]">AI Review Draft</div>

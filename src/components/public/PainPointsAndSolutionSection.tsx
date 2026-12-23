@@ -14,7 +14,7 @@ import {
   Radio,
   Repeat,
   ShieldCheck,
-  Sparkles,
+  PenLine,
   UserCheck
 } from 'lucide-react';
 
@@ -102,7 +102,7 @@ const SOLUTION_MODULES = [
     tag: 'AI REVIEW ASSISTANCE',
     desc: 'Help customers express their genuine experiences in natural language. They must review and choose whether to post their own words.',
     detail: 'Server Uniqueness Gate reserves every draft once in EN, मराठी, or हिंदी.',
-    icon: Sparkles,
+    icon: PenLine,
     dirClass: 'solution-dir-down',
     badgeClass: 'bg-[#F0EEFF] text-[#5145D9]'
   },
@@ -295,7 +295,7 @@ export const PainPointsAndSolutionSection: React.FC = () => {
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="max-w-2xl space-y-3">
               <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-[#5145D9]">
-                <Sparkles className="w-3.5 h-3.5" />
+                <PenLine className="w-3.5 h-3.5" />
                 <span>Connected Solution Modules</span>
               </span>
               <h2 className="text-[clamp(2rem,3.9vw,3.35rem)] font-medium tracking-[-0.03em] text-[#111318] leading-[1.08]">

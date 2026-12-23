@@ -9,7 +9,7 @@ import {
   AlertCircle,
   HelpCircle,
   Clock,
-  Sparkles,
+  PenLine,
   RefreshCw,
   FileText
 } from 'lucide-react';
@@ -81,7 +81,7 @@ export const SubscriptionTermsPage: React.FC = () => {
         {/* Transparent Pricing Cards */}
         <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-2xs space-y-6">
           <h2 className="text-lg font-black text-slate-900 tracking-tight flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-blue-600" />
+            <PenLine className="w-5 h-5 text-blue-600" />
             <span>Available Subscription Tiers</span>
           </h2>
 

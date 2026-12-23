@@ -10,7 +10,7 @@ import {
   Package,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
+  PenLine,
   Store,
   X
 } from 'lucide-react';
@@ -324,7 +324,7 @@ export const PricingPage: React.FC = () => {
               {isFeatured && (
                 <div className="absolute -top-3 right-6">
                   <span className="inline-flex items-center gap-1 bg-emerald-600 text-white font-black text-[10px] uppercase tracking-wider px-3 py-1 rounded-full shadow-xs">
-                    <Sparkles className="w-3 h-3" />
+                    <PenLine className="w-3 h-3" />
                     <span>Best Value</span>
                   </span>
                 </div>

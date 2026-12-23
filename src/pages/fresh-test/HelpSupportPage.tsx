@@ -11,8 +11,7 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
-  PhoneCall,
-  Sparkles
+  PhoneCall
 } from 'lucide-react';
 import { useAuth } from '../../lib/auth-context.tsx';
 import { useBusiness } from '../../lib/business-context.tsx';

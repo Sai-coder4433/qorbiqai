@@ -4,7 +4,7 @@ import {
   Users,
   Building2,
   QrCode,
-  Sparkles,
+  PenLine,
   CreditCard,
   FileText,
   ShieldCheck,
@@ -492,7 +492,7 @@ export const SuperAdminClientDetailPage: React.FC = () => {
           {/* AI Usage & Limits */}
           <section className="bg-white border border-slate-200 rounded-3xl p-6 space-y-4 shadow-xs">
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-amber-500" />
+              <PenLine className="w-4 h-4 text-amber-500" />
               <span>AI Usage & Quota</span>
             </h2>
 

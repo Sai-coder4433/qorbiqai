@@ -8,7 +8,6 @@ import {
   MessageSquare,
   KeyRound,
   FileText,
-  Sparkles,
   ArrowRight,
   Shield,
   Code,

@@ -15,7 +15,7 @@ import {
   QrCode,
   Radio,
   ShieldCheck,
-  Sparkles,
+  PenLine,
   Store
 } from 'lucide-react';
 
@@ -38,7 +38,7 @@ const TIMELINE_STEPS = [
     num: '03',
     title: 'Customer reaches the review experience.',
     desc: 'Selects real visit topics and language (English, मराठी, or हिंदी).',
-    icon: Sparkles
+    icon: PenLine
   },
   {
     num: '04',
@@ -93,7 +93,7 @@ const SHOWCASE_TABS: ShowcaseTab[] = [
   {
     id: 'ai',
     label: 'AI Review Assistance',
-    icon: Sparkles,
+    icon: PenLine,
     eyebrow: 'Uniqueness Gate Engine',
     title: 'Shop-Isolated AI Draft Generation',
     desc: 'Helps customers phrase their own real experience naturally across Short, Medium, and Long options without repeating previous drafts.',
@@ -208,7 +208,7 @@ export const ProductShowcaseSection: React.FC = () => {
         <div className="max-w-7xl mx-auto space-y-12">
           <div className="max-w-2xl space-y-3">
             <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-[#5145D9]">
-              <Sparkles className="w-3.5 h-3.5" />
+              <PenLine className="w-3.5 h-3.5" />
               <span>How It Works</span>
             </span>
             <h2 className="text-[clamp(2rem,3.9vw,3.35rem)] font-medium tracking-[-0.03em] text-[#111318] leading-[1.08]">

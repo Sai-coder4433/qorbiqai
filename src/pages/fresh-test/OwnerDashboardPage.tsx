@@ -10,7 +10,6 @@ import {
   AlertCircle,
   ExternalLink,
   QrCode,
-  Sparkles,
   ArrowRight,
   ShieldCheck,
   CreditCard,

@@ -15,7 +15,6 @@ import {
   RefreshCw,
   AlertCircle,
   Calendar,
-  Sparkles,
   ArrowRight,
   UserPlus
 } from 'lucide-react';

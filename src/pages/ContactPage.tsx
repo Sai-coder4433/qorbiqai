@@ -13,7 +13,7 @@ import {
   Building2,
   HelpCircle,
   FileQuestion,
-  Sparkles
+  PenLine
 } from 'lucide-react';
 import { PublicNavbar } from '../components/public/PublicNavbar.tsx';
 import { PublicFooter } from '../components/public/PublicFooter.tsx';
@@ -297,7 +297,7 @@ export const ContactPage: React.FC = () => {
               {/* Realistic Support SLA notice */}
               <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-200/80 space-y-1.5 text-xs">
                 <div className="flex items-center gap-2 text-blue-900 font-bold text-xs">
-                  <Sparkles className="w-4 h-4 text-blue-600 shrink-0" />
+                  <PenLine className="w-4 h-4 text-blue-600 shrink-0" />
                   <span>Truthful Support SLA</span>
                 </div>
                 <p className="text-blue-800 text-[11px] leading-relaxed">

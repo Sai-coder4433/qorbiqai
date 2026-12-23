@@ -15,7 +15,6 @@ import {
   Building2,
   CheckCircle2,
   XCircle,
-  Sparkles,
   QrCode,
   UserPlus
 } from 'lucide-react';

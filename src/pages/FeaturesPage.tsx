@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import {
   QrCode,
-  Sparkles,
+  PenLine,
   MessageSquare,
   BarChart3,
   Building2,
@@ -37,7 +37,7 @@ export const FeaturesPage: React.FC = () => {
     },
     {
       id: 'ai-drafting',
-      icon: Sparkles,
+      icon: PenLine,
       badge: 'Assisted Responses',
       title: 'AI-Assisted Review Response Drafting',
       description: 'Generate context-aware, respectful, and professional draft responses to customer reviews in seconds using Google Gemini AI models. Every draft is presented to the business owner for human review and verification.',
@@ -109,7 +109,7 @@ export const FeaturesPage: React.FC = () => {
       {/* Hero Section */}
       <section className="pt-16 pb-16 lg:pt-24 lg:pb-20 px-4 sm:px-6 lg:px-8 text-center max-w-4xl mx-auto space-y-6">
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#F0EEFF] border border-[#5145D9]/15 text-[#302A91] text-xs font-semibold">
-          <Sparkles className="w-4 h-4 text-[#5145D9]" />
+          <PenLine className="w-4 h-4 text-[#5145D9]" />
           <span>Platform Capabilities</span>
         </div>
 
