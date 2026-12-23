@@ -1,578 +1,305 @@
 import React, { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import {
-  Compass,
-  Info,
-  MapPin,
-  MessageSquareHeart,
-  QrCode,
-  ShieldCheck,
-  PenLine,
-  TrendingUp
-} from 'lucide-react';
+import { Compass, MessageSquareText, QrCode, ShieldCheck } from 'lucide-react';
 
 gsap.registerPlugin(ScrollTrigger);
 
-interface GrowthStage {
-  id: string;
-  step: string;
-  label: string;
-  detail: string;
-  x: number;
-  y: number;
+interface BenefitCard {
+  num: string;
+  tag: string;
+  shortLabel: string;
+  title: string;
+  description: string;
+  footerNote: string;
+  icon: React.ComponentType<{ className?: string }>;
 }
 
-const GROWTH_STAGES: GrowthStage[] = [
-  {
-    id: 'exp',
-    step: '01',
-    label: 'Customer Experience',
-    detail: 'Memorable service at your counter or table',
-    x: 44,
-    y: 196
-  },
-  {
-    id: 'collect',
-    step: '02',
-    label: 'Feedback Collection',
-    detail: 'Effortless QR scan or NFC tap in seconds',
-    x: 198,
-    y: 158
-  },
-  {
-    id: 'reviews',
-    step: '03',
-    label: 'Genuine Customer Reviews',
-    detail: 'Customer writes & posts their own words on Google',
-    x: 356,
-    y: 118
-  },
-  {
-    id: 'info',
-    step: '04',
-    label: 'Relevant Business Information',
-    detail: 'Real offerings & strengths clearly described',
-    x: 514,
-    y: 78
-  },
-  {
-    id: 'trust',
-    step: '05',
-    label: 'Customer Trust & Discovery Opportunities',
-    detail: 'Credibility across Google Search & Maps',
-    x: 668,
-    y: 38
-  }
-];
-
-interface KeywordHighlight {
-  id: string;
-  phrase: string;
-  category: string;
-  explanation: string;
-}
-
-const KEYWORD_HIGHLIGHTS: KeywordHighlight[] = [
-  {
-    id: 'italian-food',
-    phrase: 'Italian food',
-    category: 'Cuisine Identity',
-    explanation:
-      'Helps prospective diners browsing Search & Maps quickly confirm the restaurant’s authentic culinary specialty from a real visitor.'
-  },
-  {
-    id: 'fresh-pasta',
-    phrase: 'fresh pasta',
-    category: 'Signature Offering',
-    explanation:
-      'Describes a specific menu highlight in the customer’s own words — giving future guests useful dish-level expectations.'
-  },
-  {
-    id: 'friendly-staff',
-    phrase: 'friendly staff',
-    category: 'Hospitality Quality',
-    explanation:
-      'Communicates service warmth and responsiveness naturally, helping families and first-time visitors feel confident choosing the place.'
-  },
-  {
-    id: 'beautiful-ambience',
-    phrase: 'beautiful ambience',
-    category: 'Atmosphere Context',
-    explanation:
-      'Sets clear atmosphere expectations for date nights or celebrations without needing promotional claims from the business.'
-  }
-];
-
-const GBP_BENEFITS = [
+const BENEFIT_CARDS: BenefitCard[] = [
   {
     num: '01',
-    title: 'BUILD CUSTOMER TRUST',
-    desc: 'Genuine reviews provide prospective customers with useful experiences and social proof.',
-    icon: ShieldCheck,
-    accent: 'bg-[#F0EEFF] text-[#5145D9]'
+    tag: 'BUILD CUSTOMER TRUST',
+    shortLabel: 'Trust',
+    title: 'Build Trust, One Review at a Time.',
+    description:
+      'Genuine customer experiences help new customers feel more confident about choosing your business.',
+    footerNote: 'Credible social proof from real visits',
+    icon: ShieldCheck
   },
   {
     num: '02',
-    title: 'IMPROVE BUSINESS DISCOVERY',
-    desc: 'A complete and well-maintained Google Business Profile, combined with relevant reviews, can support local discovery. Rankings always depend on multiple factors.',
-    icon: Compass,
-    accent: 'bg-[#EAF1FF] text-[#302A91]'
+    tag: 'BUSINESS DISCOVERY',
+    shortLabel: 'Discovery',
+    title: 'Help Customers Understand What You Offer.',
+    description:
+      'Relevant details in genuine reviews give people a clearer picture of your products and services.',
+    footerNote: 'Clarity across Google Search & Maps',
+    icon: Compass
   },
   {
     num: '03',
-    title: 'UNDERSTAND CUSTOMER SENTIMENT',
-    desc: 'Learn what customers appreciate about your products, service, ambience and overall experience.',
-    icon: MessageSquareHeart,
-    accent: 'bg-[#F0EEFF] text-[#5145D9]'
+    tag: 'CUSTOMER INSIGHTS',
+    shortLabel: 'Insights',
+    title: 'Understand What Customers Value.',
+    description:
+      'Learn from customer feedback and identify what your business is doing well.',
+    footerNote: 'Actionable patterns across feedback',
+    icon: MessageSquareText
   },
   {
     num: '04',
-    title: 'CREATE MORE REVIEW OPPORTUNITIES',
-    desc: 'Make it easier for satisfied customers to find your feedback and review journey using QR and NFC.',
-    icon: QrCode,
-    accent: 'bg-[#EAF1FF] text-[#302A91]'
+    tag: 'CONSISTENT FEEDBACK',
+    shortLabel: 'Feedback',
+    title: 'Make Sharing Feedback Easier.',
+    description:
+      'Give customers a simple way to access your review experience through QR codes and NFC.',
+    footerNote: 'Seamless QR & NFC access',
+    icon: QrCode
   }
 ];
 
 export const GrowthSignalsSection: React.FC = () => {
-  const sectionRef = useRef<HTMLElement>(null);
-  const curvePathRef = useRef<SVGPathElement>(null);
-  const areaPathRef = useRef<SVGPathElement>(null);
-  const [activeKeywordId, setActiveKeywordId] = useState<string>('italian-food');
-
-  const activeKeyword =
-    KEYWORD_HIGHLIGHTS.find((k) => k.id === activeKeywordId) || KEYWORD_HIGHLIGHTS[0];
+  const trackRef = useRef<HTMLElement>(null);
+  const progressBarRef = useRef<HTMLDivElement>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
 
   useEffect(() => {
-    const root = sectionRef.current;
-    const curve = curvePathRef.current;
-    const area = areaPathRef.current;
-    if (!root || !curve) return;
+    const trackEl = trackRef.current;
+    if (!trackEl) return;
 
-    const length = curve.getTotalLength ? curve.getTotalLength() : 780;
+    const mm = gsap.matchMedia();
 
-    const ctx = gsap.context(() => {
-      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (reducedMotion) {
-        gsap.set(curve, { strokeDasharray: length, strokeDashoffset: 0 });
-        if (area) gsap.set(area, { opacity: 1 });
-        return;
-      }
+    // 1. Desktop (1024px+): Single master ScrollTrigger on deterministic CSS sticky track.
+    // Strictly one card at a time enters from below, settles, holds readable, and exits upward
+    // before the next card starts entering — preventing any overlap or self-covering.
+    mm.add('(min-width: 1024px) and (prefers-reduced-motion: no-preference)', () => {
+      const cards = gsap.utils.toArray<HTMLElement>('.growth-benefit-card', trackEl);
+      if (cards.length !== 4) return;
 
-      gsap.set(curve, { strokeDasharray: length, strokeDashoffset: length });
-      if (area) gsap.set(area, { opacity: 0 });
+      gsap.set('.growth-header-col', { opacity: 1, y: 0 });
+      gsap.set(cards, {
+        opacity: 0,
+        y: 44,
+        scale: 0.96,
+        rotateX: 4,
+        transformPerspective: 1200,
+        transformOrigin: 'center center'
+      });
 
-      // Scrubbed ScrollTrigger for SVG line draw & nodes — naturally reverses when scrolling up
-      const graphTl = gsap.timeline({
+      const masterTl = gsap.timeline({
         scrollTrigger: {
-          trigger: '.growth-dashboard-panel',
-          start: 'top 88%',
-          end: 'top 38%',
+          trigger: trackEl,
+          start: 'top 66%',
+          end: 'bottom bottom',
           scrub: 0.55,
-          invalidateOnRefresh: true
+          invalidateOnRefresh: true,
+          onUpdate: (self) => {
+            if (progressBarRef.current) {
+              progressBarRef.current.style.transform = `scaleX(${Math.max(0.06, self.progress)})`;
+            }
+            const t = self.progress * 4;
+            const nextIdx = t < 1.25 ? 0 : t < 2.15 ? 1 : t < 3.05 ? 2 : 3;
+            setActiveIndex((prev) => (prev === nextIdx ? prev : nextIdx));
+          }
         }
       });
 
-      graphTl
-        .to(curve, { strokeDashoffset: 0, duration: 1, ease: 'none' }, 0)
-        .to(area, { opacity: 1, duration: 0.6, ease: 'power1.out' }, 0.35)
+      // Subtle header entrance right as section arrives
+      masterTl.fromTo(
+        '.growth-header-col',
+        { y: 20, opacity: 0.35 },
+        { y: 0, opacity: 1, duration: 0.35, ease: 'power2.out' },
+        0
+      );
+
+      // CARD 01 (0.08 -> 1.24): Completes entrance right as sticky locks, holds crisp, exits before 02
+      masterTl
         .fromTo(
-          '.growth-stage-node',
-          { scale: 0.55, opacity: 0 },
-          { scale: 1, opacity: 1, stagger: 0.14, duration: 0.3, ease: 'back.out(1.6)' },
+          cards[0],
+          { y: 44, opacity: 0, scale: 0.96, rotateX: 4 },
+          { y: 0, opacity: 1, scale: 1, rotateX: 0, duration: 0.42, ease: 'power2.out' },
           0.08
+        )
+        .to(cards[0], { y: 0, opacity: 1, duration: 0.48, ease: 'none' }, 0.5)
+        .to(
+          cards[0],
+          { y: -38, opacity: 0, scale: 0.97, rotateX: -3, duration: 0.26, ease: 'power2.in' },
+          0.98
         );
 
-      // Directional side card entrances with reversible scroll actions
-      gsap.fromTo(
-        '.growth-card-left',
-        { x: -24, opacity: 0 },
-        {
-          x: 0,
-          opacity: 1,
-          duration: 0.55,
-          ease: 'power2.out',
-          clearProps: 'transform',
-          scrollTrigger: {
-            trigger: '.growth-secondary-grid',
-            start: 'top 86%',
-            toggleActions: 'play none none reverse'
-          }
-        }
-      );
+      // CARD 02 (1.24 -> 2.14): Enters cleanly only after Card 01 reaches opacity 0
+      masterTl
+        .fromTo(
+          cards[1],
+          { y: 44, opacity: 0, scale: 0.96, rotateX: 4 },
+          { y: 0, opacity: 1, scale: 1, rotateX: 0, duration: 0.28, ease: 'power2.out' },
+          1.24
+        )
+        .to(cards[1], { y: 0, opacity: 1, duration: 0.36, ease: 'none' }, 1.52)
+        .to(
+          cards[1],
+          { y: -38, opacity: 0, scale: 0.97, rotateX: -3, duration: 0.26, ease: 'power2.in' },
+          1.88
+        );
 
-      gsap.fromTo(
-        '.growth-card-right',
-        { x: 24, opacity: 0 },
-        {
-          x: 0,
-          opacity: 1,
-          duration: 0.55,
-          ease: 'power2.out',
-          clearProps: 'transform',
-          scrollTrigger: {
-            trigger: '.growth-secondary-grid',
-            start: 'top 86%',
-            toggleActions: 'play none none reverse'
-          }
-        }
-      );
+      // CARD 03 (2.14 -> 3.04): Enters cleanly after Card 02 clears
+      masterTl
+        .fromTo(
+          cards[2],
+          { y: 44, opacity: 0, scale: 0.96, rotateX: 4 },
+          { y: 0, opacity: 1, scale: 1, rotateX: 0, duration: 0.28, ease: 'power2.out' },
+          2.14
+        )
+        .to(cards[2], { y: 0, opacity: 1, duration: 0.36, ease: 'none' }, 2.42)
+        .to(
+          cards[2],
+          { y: -38, opacity: 0, scale: 0.97, rotateX: -3, duration: 0.26, ease: 'power2.in' },
+          2.78
+        );
 
-      gsap.fromTo(
-        '.gbp-benefit-card',
-        { y: 22, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.5,
-          stagger: 0.08,
-          ease: 'power2.out',
-          clearProps: 'transform',
-          scrollTrigger: {
-            trigger: '.gbp-benefits-grid',
-            start: 'top 88%',
-            toggleActions: 'play none none reverse'
-          }
-        }
-      );
-    }, root);
+      // CARD 04 (3.04 -> 4.00): Enters cleanly and stays crisp & readable to section exit
+      masterTl
+        .fromTo(
+          cards[3],
+          { y: 44, opacity: 0, scale: 0.96, rotateX: 4 },
+          { y: 0, opacity: 1, scale: 1, rotateX: 0, duration: 0.32, ease: 'power2.out' },
+          3.04
+        )
+        .to(cards[3], { y: 0, opacity: 1, duration: 0.64, ease: 'none' }, 3.36);
 
-    return () => ctx.revert();
+      ScrollTrigger.refresh();
+    });
+
+    // 2. Tablet & Mobile (< 1024px): Natural vertical sequence with gentle reversible entrances (no pinning)
+    mm.add('(max-width: 1023px) and (prefers-reduced-motion: no-preference)', () => {
+      const cards = gsap.utils.toArray<HTMLElement>('.growth-benefit-card', trackEl);
+      cards.forEach((card) => {
+        gsap.fromTo(
+          card,
+          { y: 24, opacity: 0.25, scale: 0.985 },
+          {
+            y: 0,
+            opacity: 1,
+            scale: 1,
+            duration: 0.45,
+            ease: 'power2.out',
+            clearProps: 'transform,opacity',
+            scrollTrigger: {
+              trigger: card,
+              start: 'top 92%',
+              toggleActions: 'play none none reverse'
+            }
+          }
+        );
+      });
+      ScrollTrigger.refresh();
+    });
+
+    return () => mm.revert();
   }, []);
 
   return (
     <section
       id="growth-signals"
-      ref={sectionRef}
-      className="relative overflow-hidden bg-[#F5F7FA] py-20 sm:py-28 px-4 sm:px-6 lg:px-8 border-b border-[#E9EAF0]"
+      ref={trackRef}
+      className="relative bg-[#FAFAFC] border-b border-[#E9EAF0] lg:motion-safe:h-[310vh] motion-reduce:h-auto"
     >
-      {/* Subtle Parallax Background Grid */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#E2E5F060_1px,transparent_1px),linear-gradient(to_bottom,#E2E5F060_1px,transparent_1px)] bg-[size:64px_64px] [mask-image:radial-gradient(ellipse_at_50%_20%,black_30%,transparent_80%)]"
-      />
-
-      <div className="relative max-w-7xl mx-auto space-y-12 sm:space-y-14">
-        {/* Section Header */}
-        <div className="qorbiq-reveal max-w-3xl space-y-4">
-          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#EAF1FF] border border-[#5145D9]/15 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#302A91]">
-            <TrendingUp className="w-3.5 h-3.5 text-[#5145D9]" />
-            <span>The Power Of Better Reviews</span>
-          </span>
-          <h2 className="text-[clamp(2rem,4vw,3.45rem)] font-medium tracking-[-0.03em] text-[#111318] leading-[1.08]">
-            Your Reviews Are More Than Feedback.{' '}
-            <span className="text-[#5145D9]">They&apos;re Growth Signals.</span>
-          </h2>
-          <p className="text-[16px] sm:text-[18px] text-[#697080] leading-[1.65]">
-            Every genuine customer review helps your business build credibility, communicate what makes it different and strengthen its presence across Google Search and Maps.
-          </p>
-        </div>
-
-        {/* Interactive Growth Dashboard Composition */}
-        <div className="growth-dashboard-panel rounded-[28px] bg-[#FFFFFF] border border-[#E9EAF0] shadow-[0_24px_70px_rgba(17,19,24,0.06)] p-5 sm:p-8 space-y-6">
-          {/* Top Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E9EAF0] pb-4">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-[#F0EEFF] text-[#5145D9] flex items-center justify-center">
-                <TrendingUp className="w-4 h-4" />
-              </div>
-              <div>
-                <h3 className="text-sm font-semibold text-[#111318]">
-                  Customer Experience to Discovery Journey
-                </h3>
-                <p className="text-[11px] text-[#697080]">
-                  Conceptual feedback cycle across Search &amp; Maps
-                </p>
-              </div>
-            </div>
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium px-3 py-1 rounded-full bg-[#F5F7FA] border border-[#E9EAF0] text-[#697080]">
-              <Info className="w-3.5 h-3.5 text-[#5145D9]" />
-              <span>Illustrative Sample View · No Guaranteed Rankings</span>
-            </span>
-          </div>
-
-          {/* 5-Stage Progressive SVG Growth Graph */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-            <div className="lg:col-span-8 rounded-2xl bg-[#FAFBFD] border border-[#E9EAF0] p-4 sm:p-5">
-              <div className="w-full overflow-hidden">
-                <svg
-                  viewBox="0 0 720 240"
-                  className="w-full h-auto"
-                  role="img"
-                  aria-label="Five stage conceptual growth curve from customer experience to customer trust and discovery opportunities"
-                >
-                  <defs>
-                    <linearGradient id="qorbiqStrokeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                      <stop offset="0%" stopColor="#302A91" />
-                      <stop offset="55%" stopColor="#5145D9" />
-                      <stop offset="100%" stopColor="#4F46E5" />
-                    </linearGradient>
-                    <linearGradient id="qorbiqAreaGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                      <stop offset="0%" stopColor="#5145D9" stopOpacity="0.22" />
-                      <stop offset="100%" stopColor="#5145D9" stopOpacity="0.01" />
-                    </linearGradient>
-                  </defs>
-
-                  {/* Horizontal Reference Lines */}
-                  {[48, 98, 148, 198].map((yPos) => (
-                    <line
-                      key={yPos}
-                      x1="28"
-                      y1={yPos}
-                      x2="692"
-                      y2={yPos}
-                      stroke="#E9EAF0"
-                      strokeWidth="1"
-                      strokeDasharray="4 4"
-                    />
-                  ))}
-
-                  {/* Gradient Area Fill */}
-                  <path
-                    ref={areaPathRef}
-                    d="M 44 196 C 120 182, 145 168, 198 158 C 258 146, 296 130, 356 118 C 420 105, 456 90, 514 78 C 578 65, 622 48, 668 38 L 668 214 L 44 214 Z"
-                    fill="url(#qorbiqAreaGrad)"
-                  />
-
-                  {/* Animated Progressive Curve */}
-                  <path
-                    ref={curvePathRef}
-                    d="M 44 196 C 120 182, 145 168, 198 158 C 258 146, 296 130, 356 118 C 420 105, 456 90, 514 78 C 578 65, 622 48, 668 38"
-                    fill="none"
-                    stroke="url(#qorbiqStrokeGrad)"
-                    strokeWidth="3.5"
-                    strokeLinecap="round"
-                  />
-
-                  {/* Stage Data Points */}
-                  {GROWTH_STAGES.map((stage) => (
-                    <g
-                      key={stage.id}
-                      className="growth-stage-node"
-                      style={{ transformOrigin: `${stage.x}px ${stage.y}px` }}
-                    >
-                      <circle cx={stage.x} cy={stage.y} r="11" fill="#F0EEFF" />
-                      <circle
-                        cx={stage.x}
-                        cy={stage.y}
-                        r="5.5"
-                        fill="#5145D9"
-                        stroke="#FFFFFF"
-                        strokeWidth="2"
-                      />
-                      <text
-                        x={stage.x}
-                        y={stage.y + 24}
-                        textAnchor="middle"
-                        fill="#302A91"
-                        fontSize="10"
-                        fontWeight="700"
-                      >
-                        {stage.step}
-                      </text>
-                    </g>
-                  ))}
-                </svg>
-              </div>
-
-              {/* Stage Labels Below Chart */}
-              <div className="mt-3 grid grid-cols-1 sm:grid-cols-5 gap-2.5">
-                {GROWTH_STAGES.map((stage) => (
-                  <div
-                    key={stage.id}
-                    className="rounded-xl bg-white border border-[#E9EAF0] p-2.5 space-y-1"
-                  >
-                    <div className="text-[10px] font-mono font-bold text-[#5145D9]">{stage.step}</div>
-                    <div className="text-[11px] font-semibold text-[#111318] leading-snug">
-                      {stage.label}
-                    </div>
-                  </div>
-                ))}
-              </div>
+      <div className="lg:motion-safe:sticky lg:motion-safe:top-16 lg:motion-safe:h-[calc(100vh-4rem)] lg:motion-safe:min-h-[580px] flex items-center py-20 sm:py-24 lg:motion-safe:py-0 px-4 sm:px-6 lg:px-8 overflow-x-clip">
+        <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
+          {/* Left Editorial Story Anchor */}
+          <div className="growth-header-col lg:col-span-5 space-y-6">
+            <div className="space-y-4">
+              <span className="inline-block text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5145D9]">
+                Business Growth &amp; Benefits
+              </span>
+              <h2 className="text-[clamp(2rem,3.6vw,3.15rem)] font-medium tracking-[-0.03em] text-[#111318] leading-[1.1]">
+                Your Reviews Are More Than Feedback.{' '}
+                <span className="text-[#5145D9]">They&apos;re Growth Signals.</span>
+              </h2>
+              <p className="text-[15px] sm:text-[17px] text-[#697080] leading-[1.68] max-w-lg">
+                Every genuine customer review helps your business build credibility, communicate what makes it different and strengthen its presence across Google Search and Maps.
+              </p>
             </div>
 
-            {/* Right Column Inside Dashboard: Sample Activity + GBP Insights Preview */}
-            <div className="lg:col-span-4 space-y-4">
-              {/* Sample Review Activity Card */}
-              <div className="rounded-2xl bg-[#0B0B0F] text-white p-5 space-y-4 border border-white/10">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#A9A2FF]">
-                    Review Activity (Sample)
-                  </span>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-slate-300">
-                    Demo Preview
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  {[
-                    { label: 'Stand Taps', val: 'Sample' },
-                    { label: 'Unique Drafts', val: '1-Per-User' },
-                    { label: 'Google Clicks', val: 'Direct' }
-                  ].map((metric) => (
-                    <div
-                      key={metric.label}
-                      className="rounded-xl bg-[#15151D] border border-white/10 p-2.5"
-                    >
-                      <div className="text-[12px] font-semibold text-white">{metric.val}</div>
-                      <div className="text-[9px] text-slate-400 mt-0.5">{metric.label}</div>
-                    </div>
-                  ))}
-                </div>
-                <p className="text-[11px] text-slate-400 leading-relaxed">
-                  Real shop accounts display live scan, draft, and Google redirect metrics per location.
-                </p>
-              </div>
-
-              {/* Google Business Profile Insights-Inspired Card */}
-              <div className="rounded-2xl bg-[#EAF1FF] border border-[#5145D9]/15 p-5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <MapPin className="w-4 h-4 text-[#302A91]" />
-                    <span className="text-xs font-semibold text-[#111318]">
-                      Google Profile Signals
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-semibold text-[#302A91] bg-white px-2 py-0.5 rounded-full">
-                    Search &amp; Maps
-                  </span>
-                </div>
-                <p className="text-[12px] text-[#302A91]/90 leading-relaxed">
-                  Clear, consistent customer descriptions help Search &amp; Maps visitors understand your menu, hygiene, and service strengths before visiting.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Secondary Row: Interactive Keyword Relevance Card (Italian Cafe) + Customer Trust Card */}
-          <div className="growth-secondary-grid grid grid-cols-1 lg:grid-cols-12 gap-6 pt-2">
-            {/* Keyword Relevance Interactive Visual */}
-            <div className="growth-card-left lg:col-span-7 rounded-2xl bg-[#FAFBFD] border border-[#E9EAF0] p-5 sm:p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="px-2.5 py-1 rounded-full bg-[#F0EEFF] text-[#5145D9] text-[10px] font-semibold uppercase tracking-wider">
-                    Keyword Relevance Example
-                  </span>
-                  <span className="text-xs font-semibold text-[#111318]">Italian Cafe (Sample)</span>
-                </div>
-                <span className="text-[11px] text-[#697080]">Hover or tap highlighted phrases</span>
-              </div>
-
-              <div className="rounded-xl bg-white border border-[#E9EAF0] p-4 sm:p-5 text-[15px] sm:text-[16px] text-[#111318] leading-relaxed">
-                &ldquo;Great{' '}
-                {KEYWORD_HIGHLIGHTS.map((kw, idx) => {
-                  const isActive = kw.id === activeKeyword.id;
-                  const suffix = idx < 2 ? ',' : idx === 2 ? ' and' : '.”';
+            {/* Minimal Desktop Step Rail & Progress Hairline */}
+            <div className="hidden lg:motion-safe:block pt-4 space-y-3 max-w-md border-t border-[#E9EAF0]">
+              <div className="grid grid-cols-4 gap-2">
+                {BENEFIT_CARDS.map((card, idx) => {
+                  const isActive = idx === activeIndex;
                   return (
-                    <React.Fragment key={kw.id}>
-                      <span className="inline-flex items-baseline whitespace-nowrap">
-                        <button
-                          type="button"
-                          onMouseEnter={() => setActiveKeywordId(kw.id)}
-                          onFocus={() => setActiveKeywordId(kw.id)}
-                          onClick={() => setActiveKeywordId(kw.id)}
-                          className={`inline-block px-2 py-0.5 rounded-lg font-semibold transition-colors cursor-pointer ${
-                            isActive
-                              ? 'bg-[#5145D9] text-white shadow-xs'
-                              : 'bg-[#F0EEFF] text-[#302A91] hover:bg-[#5145D9]/15'
-                          }`}
-                        >
-                          {kw.phrase}
-                        </button>
-                        <span>{suffix}</span>
-                      </span>
-                      {idx < KEYWORD_HIGHLIGHTS.length - 1 ? ' ' : ''}
-                    </React.Fragment>
+                    <div key={card.num} className="space-y-0.5">
+                      <div
+                        className={`text-[10px] font-mono font-semibold transition-colors ${
+                          isActive ? 'text-[#5145D9]' : 'text-[#697080]/70'
+                        }`}
+                      >
+                        {card.num}
+                      </div>
+                      <div
+                        className={`text-[12px] font-medium transition-colors ${
+                          isActive ? 'text-[#111318] font-semibold' : 'text-[#697080]'
+                        }`}
+                      >
+                        {card.shortLabel}
+                      </div>
+                    </div>
                   );
                 })}
               </div>
 
-              {/* Active Highlight Explanation */}
-              <div className="rounded-xl bg-[#F0EEFF]/80 border border-[#5145D9]/15 p-4 flex items-start gap-3">
-                <PenLine className="w-4 h-4 text-[#5145D9] shrink-0 mt-0.5" />
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-[#302A91]">
-                      &ldquo;{activeKeyword.phrase}&rdquo;
-                    </span>
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white text-[#5145D9]">
-                      {activeKeyword.category}
-                    </span>
-                  </div>
-                  <p className="text-[12px] text-[#111318]/85 leading-relaxed">
-                    {activeKeyword.explanation}
-                  </p>
-                </div>
-              </div>
-
-              <p className="text-[11px] text-[#697080] leading-relaxed">
-                <strong>Strict Authenticity Rule:</strong> Qorbiq AI never suggests required keywords or injects unverified claims. Customers always decide their own authentic words, and relevant language does not guarantee Google rankings.
-              </p>
-            </div>
-
-            {/* Customer Feedback & Trust Visual */}
-            <div className="growth-card-right lg:col-span-5 rounded-2xl bg-[#FFFFFF] border border-[#E9EAF0] p-5 sm:p-6 flex flex-col justify-between space-y-5">
-              <div className="space-y-3">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#5145D9]">
-                  Customer Trust Foundation
-                </span>
-                <h4 className="text-[19px] font-semibold tracking-[-0.02em] text-[#111318]">
-                  Observational Insights Without Manipulation
-                </h4>
-                <p className="text-[13px] text-[#697080] leading-relaxed">
-                  Your dashboard aggregates recurring customer themes per shop automatically — helping you spot what delights guests without altering anyone&apos;s authentic review.
-                </p>
-              </div>
-
-              <div className="rounded-xl bg-[#F5F7FA] border border-[#E9EAF0] p-4 space-y-2.5">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#697080]">
-                  Sample Customer Highlights Detected
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {KEYWORD_HIGHLIGHTS.map((kw) => (
-                    <button
-                      key={kw.id}
-                      type="button"
-                      onClick={() => setActiveKeywordId(kw.id)}
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors cursor-pointer ${
-                        activeKeywordId === kw.id
-                          ? 'bg-[#5145D9] text-white border-[#5145D9]'
-                          : 'bg-white text-[#111318] border-[#E9EAF0] hover:border-[#5145D9]/40'
-                      }`}
-                    >
-                      {kw.phrase}
-                    </button>
-                  ))}
-                </div>
+              <div className="h-[2px] w-full bg-[#E9EAF0] rounded-full overflow-hidden">
+                <div
+                  ref={progressBarRef}
+                  className="h-full w-full origin-left bg-[#5145D9] rounded-full"
+                  style={{ transform: 'scaleX(0.06)' }}
+                />
               </div>
             </div>
           </div>
-        </div>
 
-        {/* 4 Google Business Profile Benefit Cards */}
-        <div className="gbp-benefits-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {GBP_BENEFITS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <div
-                key={item.num}
-                className="gbp-benefit-card qorbiq-card-lift rounded-[22px] bg-[#FFFFFF] border border-[#E9EAF0] p-6 flex flex-col justify-between space-y-5 shadow-[0_10px_28px_rgba(17,19,24,0.03)]"
-              >
-                <div className="flex items-center justify-between">
-                  <div className={`w-10 h-10 rounded-xl ${item.accent} flex items-center justify-center`}>
-                    <Icon className="w-5 h-5" />
-                  </div>
-                  <span className="text-[11px] font-mono font-semibold text-[#697080]">{item.num}</span>
-                </div>
-                <div className="space-y-2">
-                  <h3 className="text-[13px] font-bold tracking-[0.04em] text-[#111318] uppercase">
-                    {item.title}
-                  </h3>
-                  <p className="text-[13px] text-[#697080] leading-relaxed">{item.desc}</p>
-                </div>
-              </div>
-            );
-          })}
+          {/* Right Presentation Stage: Desktop = 1 Card at a Time | Tablet/Mobile = Natural Vertical Stack */}
+          <div className="lg:col-span-7 flex justify-center lg:justify-end">
+            <div className="w-full motion-reduce:grid motion-reduce:grid-cols-1 motion-reduce:sm:grid-cols-2 motion-reduce:gap-5 motion-safe:flex motion-safe:flex-col motion-safe:gap-5 motion-safe:lg:block motion-safe:lg:relative motion-safe:lg:w-full motion-safe:lg:max-w-[560px] motion-safe:lg:h-[330px]">
+              {BENEFIT_CARDS.map((card) => {
+                const Icon = card.icon;
+                return (
+                  <article
+                    key={card.num}
+                    className="growth-benefit-card motion-safe:lg:absolute motion-safe:lg:inset-0 w-full rounded-[20px] bg-[#FFFFFF] border border-[#E9EAF0] shadow-[0_20px_50px_rgba(17,19,24,0.05)] p-7 sm:p-9 flex flex-col justify-between space-y-6"
+                  >
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-[11px] font-mono font-semibold text-[#5145D9]">
+                          CARD {card.num}
+                        </span>
+                        <span className="text-[#E9EAF0]">—</span>
+                        <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#697080]">
+                          {card.tag}
+                        </span>
+                      </div>
+                      <div className="w-10 h-10 rounded-xl bg-[#F5F7FA] border border-[#E9EAF0] text-[#5145D9] flex items-center justify-center shrink-0">
+                        <Icon className="w-4 h-4" />
+                      </div>
+                    </div>
+
+                    <div className="space-y-3">
+                      <h3 className="text-[22px] sm:text-[26px] font-medium tracking-[-0.025em] text-[#111318] leading-[1.2]">
+                        {card.title}
+                      </h3>
+                      <p className="text-[15px] sm:text-[16px] text-[#697080] leading-[1.65]">
+                        {card.description}
+                      </p>
+                    </div>
+
+                    <div className="pt-4 border-t border-[#E9EAF0] flex items-center justify-between text-[12px] text-[#697080]">
+                      <span>{card.footerNote}</span>
+                      <span className="font-mono text-[11px] text-[#111318]/60">{card.num} / 04</span>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </div>
     </section>
