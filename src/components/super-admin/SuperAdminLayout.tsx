@@ -44,27 +44,33 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ children }) 
 
   // Release 2 feature flag (SPEC.md §7 & §8: hide unfinished Release 2 sections)
   const ENABLE_RELEASE_2 = false;
+  const isMasterAdmin = Boolean(user?.isMasterAdmin || user?.role === 'SUPER_ADMIN');
+  const allowedEmployeeSections = Array.isArray(user?.allowedAdminSections) ? user.allowedAdminSections : [];
 
-  const navItems = [
+  const allNavItems = [
     {
+      section: 'dashboard',
       label: 'Dashboard',
       path: '/super-admin',
       icon: LayoutDashboard,
       active: location.pathname === '/super-admin' || location.pathname === '/super-admin/dashboard'
     },
     {
+      section: 'businesses',
       label: 'Businesses',
       path: '/super-admin/businesses',
       icon: Building2,
       active: location.pathname === '/super-admin/businesses' || location.pathname.startsWith('/super-admin/clients')
     },
     {
+      section: 'subscriptions',
       label: 'Subscriptions',
       path: '/super-admin/subscriptions',
       icon: CreditCard,
       active: location.pathname === '/super-admin/subscriptions'
     },
     {
+      section: 'invoices',
       label: 'Invoices',
       path: '/super-admin/invoices',
       icon: Receipt,
@@ -73,6 +79,7 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ children }) 
     ...(ENABLE_RELEASE_2
       ? [
           {
+            section: 'orders',
             label: 'Standee Orders',
             path: '/super-admin/orders',
             icon: Package,
@@ -81,33 +88,38 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ children }) 
         ]
       : []),
     {
+      section: 'payments',
       label: 'Payments',
       path: '/super-admin/payments',
       icon: CreditCard,
       active: location.pathname === '/super-admin/payments'
     },
     {
+      section: 'plans',
       label: 'Plans & Pricing',
       path: '/super-admin/plans',
       icon: Layers,
       active: location.pathname === '/super-admin/plans'
     },
     {
+      section: 'dynamic-qr',
       label: 'Dynamic QR',
       path: '/super-admin/dynamic-qr',
       icon: QrCode,
       active: location.pathname === '/super-admin/dynamic-qr'
     },
     {
+      section: 'ai-usage',
       label: 'AI Usage',
       path: '/super-admin/ai-usage',
       icon: Cpu,
       active: location.pathname === '/super-admin/ai-usage'
     },
-    ...(ENABLE_RELEASE_2
+    ...(isMasterAdmin
       ? [
           {
-            label: 'Employees',
+            section: 'employees',
+            label: 'Employees & Access',
             path: '/super-admin/employees',
             icon: UserCheck,
             active: location.pathname === '/super-admin/employees'
@@ -115,30 +127,40 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ children }) 
         ]
       : []),
     {
+      section: 'leads',
       label: 'Contact Leads',
       path: '/super-admin/leads',
       icon: Inbox,
       active: location.pathname === '/super-admin/crm' || location.pathname === '/super-admin/leads'
     },
     {
+      section: 'analytics',
       label: 'Analytics',
       path: '/super-admin/analytics',
       icon: BarChart3,
       active: location.pathname === '/super-admin/analytics'
     },
     {
+      section: 'audit-logs',
       label: 'Audit Logs',
       path: '/super-admin/audit-logs',
       icon: FileText,
       active: location.pathname === '/super-admin/audit-logs'
     },
     {
+      section: 'settings',
       label: 'Settings',
       path: '/super-admin/settings',
       icon: SettingsIcon,
       active: location.pathname === '/super-admin/settings' || location.pathname === '/super-admin/system'
     }
   ];
+
+  const navItems = isMasterAdmin
+    ? allNavItems
+    : allNavItems.filter(
+        (item) => item.section !== 'employees' && allowedEmployeeSections.includes(item.section)
+      );
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col md:flex-row font-sans">
@@ -176,7 +198,7 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ children }) 
                   Qorbiq AI
                 </span>
                 <span className="text-[10px] text-blue-600 font-mono tracking-wider uppercase font-semibold">
-                  Super Admin Master
+                  {isMasterAdmin ? 'Super Admin Master' : 'Staff Portal'}
                 </span>
               </div>
             </div>
@@ -223,10 +245,10 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ children }) 
           <div className="px-3 py-2.5 bg-slate-50 rounded-xl space-y-1 border border-slate-200">
             <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
               <ShieldAlert className="w-3 h-3 text-blue-600" />
-              <span>Super Administrator</span>
+              <span>{isMasterAdmin ? 'Master Super Admin' : 'Authorized Employee'}</span>
             </div>
             <div className="font-semibold text-xs text-slate-900 truncate">
-              {user?.displayName || 'Super Admin'}
+              {user?.displayName || (isMasterAdmin ? 'Master Super Admin' : 'Employee')}
             </div>
             <div className="text-[11px] text-slate-500 truncate font-mono">{user?.email || '—'}</div>
           </div>

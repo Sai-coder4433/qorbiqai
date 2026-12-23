@@ -30,47 +30,26 @@ interface Employee {
   role: 'SALES_TEAM' | 'STAFF' | 'MANAGER' | 'SUB_ADMIN';
   department: string;
   status: 'active' | 'suspended';
+  portalAccess?: boolean;
+  allowedSections?: string[];
   permissions: string[];
   assignedLeadsCount?: number;
   createdAt: string;
 }
 
 const AVAILABLE_PERMISSIONS: { key: string; label: string; desc: string }[] = [
-  {
-    key: 'leads:manage',
-    label: 'CRM Leads & Inquiries',
-    desc: 'View, call, follow up, and manage leads received from website inquiry form.'
-  },
-  {
-    key: 'clients:manage',
-    label: 'Client Management',
-    desc: 'View client accounts, business profiles, and manage onboarding status.'
-  },
-  {
-    key: 'businesses:view',
-    label: 'Businesses & QR Codes',
-    desc: 'Inspect registered businesses, Google review links, and QR codes.'
-  },
-  {
-    key: 'subscriptions:manage',
-    label: 'Plans & Subscriptions',
-    desc: 'View client plan tiers, credit quotas, and update limits.'
-  },
-  {
-    key: 'analytics:view',
-    label: 'Platform Analytics',
-    desc: 'Access conversion metrics, review generation stats, and system performance.'
-  },
-  {
-    key: 'settings:manage',
-    label: 'System & AI Settings',
-    desc: 'View and edit Gemini AI engine models, fallback modes, and platform config.'
-  },
-  {
-    key: 'audit_logs:view',
-    label: 'Security Audit Logs',
-    desc: 'View platform audit history, security timestamps, and administrative actions.'
-  }
+  { key: 'dashboard', label: 'Dashboard Overview', desc: 'Platform summary metrics and quick status overview.' },
+  { key: 'businesses', label: 'Businesses & Owners', desc: 'View/manage registered shops, clients, manual onboarding & lifecycle.' },
+  { key: 'subscriptions', label: 'Subscriptions & AutoPay', desc: 'Manage recurring subscriptions, billing settings & hardware orders.' },
+  { key: 'invoices', label: 'Invoices & Credit Notes', desc: 'View GST invoices, issue reversals & export billing documents.' },
+  { key: 'payments', label: 'Payments Ledger', desc: 'Inspect Cashfree AutoPay and manual payment transaction history.' },
+  { key: 'plans', label: 'Plans & Pricing', desc: 'View and edit versioned recurring pricing plans.' },
+  { key: 'dynamic-qr', label: 'Dynamic QR', desc: 'Inspect permanent shop QR codes, links and scan metrics.' },
+  { key: 'ai-usage', label: 'AI Usage & Keywords', desc: 'Monitor AI review generation telemetry, uniqueness metrics & keywords.' },
+  { key: 'leads', label: 'Contact Leads / CRM', desc: 'View and follow up on website inquiry leads.' },
+  { key: 'analytics', label: 'Platform Analytics', desc: 'Access platform-wide scan, draft and Google click analytics.' },
+  { key: 'audit-logs', label: 'Audit Logs', desc: 'View immutable security and administrative audit logs.' },
+  { key: 'settings', label: 'System & AI Settings', desc: 'Configure Gemini model, compliance settings & system diagnostics.' }
 ];
 
 export const SuperAdminEmployeesPage: React.FC = () => {
@@ -88,8 +67,8 @@ export const SuperAdminEmployeesPage: React.FC = () => {
   const [newPhone, setNewPhone] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newRole, setNewRole] = useState<'SALES_TEAM' | 'STAFF' | 'MANAGER' | 'SUB_ADMIN'>('SALES_TEAM');
-  const [newDepartment, setNewDepartment] = useState('Sales & Inquiries');
-  const [newPermissions, setNewPermissions] = useState<string[]>(['leads:manage']);
+  const [newDepartment, setNewDepartment] = useState('Operations');
+  const [newPermissions, setNewPermissions] = useState<string[]>(['dashboard', 'businesses', 'leads']);
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
@@ -132,31 +111,44 @@ export const SuperAdminEmployeesPage: React.FC = () => {
 
   const handleCreateEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim() || !newEmail.trim() || !newPhone.trim() || newPassword.trim().length < 8) {
-      setErrorMessage('Please fill in name, email, phone number, and a password of at least 8 characters.');
+    if (!newName.trim() || !newEmail.trim() || !newPhone.trim()) {
+      setErrorMessage('Please fill in employee name, email, and phone number.');
+      return;
+    }
+    if (newPassword.trim() && newPassword.trim().length < 8) {
+      setErrorMessage('If setting an initial password, use at least 8 characters (or leave blank to send an email setup link).');
+      return;
+    }
+    if (newPermissions.length === 0) {
+      setErrorMessage('Select at least one Super Admin section to grant access.');
       return;
     }
 
     try {
       setSubmitting(true);
       setErrorMessage(null);
-      await freshTestApi.createAdminEmployee({
+      const created = await freshTestApi.createAdminEmployee({
         name: newName.trim(),
         email: newEmail.trim().toLowerCase(),
         phone: newPhone.trim(),
-        password: newPassword.trim(),
+        ...(newPassword.trim() ? { password: newPassword.trim() } : {}),
         role: newRole,
         department: newDepartment.trim(),
+        allowedSections: newPermissions,
         permissions: newPermissions
       });
 
-      setSuccessMessage(`Employee "${newName}" added successfully with custom access permissions.`);
+      setSuccessMessage(
+        created?.inviteSent
+          ? `Employee "${newName}" added! A Firebase password setup link was emailed and selected Super Admin sections are now active.`
+          : `Employee "${newName}" added with ${newPermissions.length} enabled Super Admin section(s).`
+      );
       setShowAddModal(false);
       setNewName('');
       setNewEmail('');
       setNewPhone('');
       setNewPassword('');
-      setNewPermissions(['leads:manage']);
+      setNewPermissions(['dashboard', 'businesses', 'leads']);
       await loadEmployees();
     } catch (err: any) {
       setErrorMessage(err.message || 'Failed to add employee');
@@ -167,7 +159,10 @@ export const SuperAdminEmployeesPage: React.FC = () => {
 
   const handleOpenEdit = (emp: Employee) => {
     setEditingEmployee(emp);
-    setEditPermissions([...emp.permissions]);
+    const activeList = Array.isArray(emp.allowedSections) && emp.allowedSections.length > 0
+      ? emp.allowedSections
+      : emp.permissions || [];
+    setEditPermissions([...activeList]);
     setEditRole(emp.role);
     setEditDepartment(emp.department || 'General');
     setEditPassword('');
@@ -175,11 +170,17 @@ export const SuperAdminEmployeesPage: React.FC = () => {
 
   const handleSaveEdit = async () => {
     if (!editingEmployee) return;
+    if (editPermissions.length === 0) {
+      setErrorMessage('Select at least one Super Admin section, or suspend the employee instead.');
+      return;
+    }
     try {
       setSavingEdit(true);
       setErrorMessage(null);
       await freshTestApi.updateAdminEmployee(editingEmployee.uid, {
+        allowedSections: editPermissions,
         permissions: editPermissions,
+        portalAccess: true,
         role: editRole,
         department: editDepartment,
         ...(editPassword.trim() ? { password: editPassword.trim() } : {})
@@ -517,19 +518,18 @@ export const SuperAdminEmployeesPage: React.FC = () => {
                   <input
                     type="email"
                     required
-                    placeholder="employee@reviewflow.com"
+                    placeholder="employee@qorbiqai.com"
                     value={newEmail}
                     onChange={e => setNewEmail(e.target.value)}
                     className="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-600 outline-hidden font-mono"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700">Password *</label>
+                  <label className="text-xs font-semibold text-slate-700">Initial Password (optional — invite emailed if blank)</label>
                   <div className="relative">
                     <input
                       type={showPassword ? 'text' : 'password'}
-                      required
-                      placeholder="Enter employee password"
+                      placeholder="Leave blank to email setup link"
                       value={newPassword}
                       onChange={e => setNewPassword(e.target.value)}
                       className="w-full text-xs p-2.5 pr-8 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-600 outline-hidden font-mono"

@@ -35,12 +35,18 @@ export const LoginPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
-  // If already authenticated, proceed directly
+  const isAdminPortalUser = Boolean(
+    user?.isMasterAdmin ||
+      user?.role === 'SUPER_ADMIN' ||
+      (Array.isArray(user?.allowedAdminSections) && user.allowedAdminSections.length > 0)
+  );
+
+  // If already authenticated, proceed directly (Master Super Admin & Staff always go to /super-admin)
   useEffect(() => {
     if (user) {
-      navigate(redirectUrl, { replace: true });
+      navigate(isAdminPortalUser ? '/super-admin' : redirectUrl, { replace: true });
     }
-  }, [user, redirectUrl, navigate]);
+  }, [user, isAdminPortalUser, redirectUrl, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,8 +65,13 @@ export const LoginPage: React.FC = () => {
     setErrorMessage('');
     try {
       const loggedIn = await loginWithEmail(cleanEmail, password, rememberMe);
-      if (loggedIn.role === 'SUPER_ADMIN') {
-        navigate('/super-admin');
+      const isPortalStaff = Boolean(
+        loggedIn.isMasterAdmin ||
+          loggedIn.role === 'SUPER_ADMIN' ||
+          (Array.isArray(loggedIn.allowedAdminSections) && loggedIn.allowedAdminSections.length > 0)
+      );
+      if (isPortalStaff) {
+        navigate('/super-admin', { replace: true });
       } else {
         const target =
           redirectUrl && redirectUrl !== '/onboarding' && redirectUrl !== '/verify-email'
@@ -254,9 +265,18 @@ export const SignupPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
-  // If already authenticated, proceed directly to Pricing page
+  // If already authenticated, route Admin/Staff to /super-admin and Clients to Pricing
   useEffect(() => {
     if (user) {
+      const isPortalStaff = Boolean(
+        user.isMasterAdmin ||
+          user.role === 'SUPER_ADMIN' ||
+          (Array.isArray(user.allowedAdminSections) && user.allowedAdminSections.length > 0)
+      );
+      if (isPortalStaff) {
+        navigate('/super-admin', { replace: true });
+        return;
+      }
       const destinationShopId = preselectedShopId || '';
       navigate(`/app/pricing?shopId=${encodeURIComponent(destinationShopId)}&planId=${encodeURIComponent(preselectedPlanId)}`, { replace: true });
     }

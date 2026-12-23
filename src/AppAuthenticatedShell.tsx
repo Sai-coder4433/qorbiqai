@@ -326,11 +326,7 @@ export const AppAuthenticatedShell: React.FC = () => {
             <Route
               path="/super-admin/employees"
               element={
-                ENABLE_RELEASE_2 ? (
-                  <ProtectedRoute requireSuperAdmin={true}><SuperAdminLayout><SuperAdminEmployeesPage /></SuperAdminLayout></ProtectedRoute>
-                ) : (
-                  <Navigate to="/super-admin" replace />
-                )
+                <ProtectedRoute requireSuperAdmin={true}><SuperAdminLayout><SuperAdminEmployeesPage /></SuperAdminLayout></ProtectedRoute>
               }
             />
             <Route

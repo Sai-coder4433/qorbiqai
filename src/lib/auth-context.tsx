@@ -23,6 +23,8 @@ import {
 
 export type UserRole =
   | 'SUPER_ADMIN'
+  | 'SUB_ADMIN'
+  | 'SALES_TEAM'
   | 'AGENCY_OWNER'
   | 'ADMIN'
   | 'MANAGER'
@@ -36,6 +38,8 @@ export interface AuthUser {
   photoURL?: string | null;
   phone?: string | null;
   role: UserRole;
+  isMasterAdmin?: boolean;
+  allowedAdminSections?: string[];
   organizationId: string;
   status: 'active' | 'invited' | 'suspended';
   language: 'en' | 'hi' | 'mr';
@@ -86,6 +90,8 @@ interface AuthContextType {
 
 const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
   SUPER_ADMIN: ['*'],
+  SUB_ADMIN: ['*'],
+  SALES_TEAM: ['business.read', 'reviews.read', 'analytics.read'],
   AGENCY_OWNER: [
     'organization.read', 'organization.update',
     'business.read', 'business.write',
@@ -212,8 +218,48 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
     }
 
+    // Resolve server-authoritative Master Admin vs Employee section access before routing
+    type ServerSyncUser = {
+      role?: string;
+      isMasterAdmin?: boolean;
+      allowedAdminSections?: string[];
+    };
+    let serverSyncUser: ServerSyncUser | null = null;
+    try {
+      const idToken = await fbUser.getIdToken();
+      const syncRes = await fetch('/api/auth/sync', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`
+        },
+        body: JSON.stringify({
+          uid: fbUser.uid,
+          email: cleanEmail,
+          displayName: profile?.fullName || profile?.displayName || fbUser.displayName || cleanEmail.split('@')[0]
+        })
+      });
+      if (syncRes.ok) {
+        const syncJson = (await syncRes.json()) as { user?: ServerSyncUser };
+        if (syncJson?.user) serverSyncUser = syncJson.user;
+      }
+    } catch {
+      // Offline/fallback handled cleanly below from token claims
+    }
+
+    const resolvedSyncUser = serverSyncUser as ServerSyncUser | null;
+    const isMasterAdmin = Boolean(isSuperAdmin || resolvedSyncUser?.isMasterAdmin);
+    const allowedAdminSections = Array.isArray(resolvedSyncUser?.allowedAdminSections)
+      ? resolvedSyncUser.allowedAdminSections
+      : [];
+    const resolvedRole: UserRole = isMasterAdmin
+      ? 'SUPER_ADMIN'
+      : allowedAdminSections.length > 0 && resolvedSyncUser?.role
+      ? (resolvedSyncUser.role as UserRole)
+      : 'CLIENT';
+
     const hasCompletedOnboarding =
-      profile?.onboardingStatus === 'COMPLETED' || isSuperAdmin;
+      profile?.onboardingStatus === 'COMPLETED' || isMasterAdmin || allowedAdminSections.length > 0;
 
     const authUser: AuthUser = {
       uid: fbUser.uid,
@@ -221,8 +267,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       displayName: profile?.fullName || profile?.displayName || fbUser.displayName || cleanEmail.split('@')[0] || 'Business Owner',
       photoURL: fbUser.photoURL || null,
       phone: profile?.mobile || profile?.phone || fbUser.phoneNumber || '',
-      role: isSuperAdmin ? 'SUPER_ADMIN' : 'CLIENT',
-      organizationId: 'org_' + fbUser.uid,
+      role: resolvedRole,
+      isMasterAdmin,
+      allowedAdminSections,
+      organizationId: isMasterAdmin ? 'platform_master' : 'org_' + fbUser.uid,
       status: (profile?.status as any) || 'active',
       language: 'en',
       timezone: 'UTC',
@@ -236,22 +284,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       localStorage.setItem('saas_auth_user', JSON.stringify(authUser));
     } catch {}
-
-    // Non-blocking sync to edge API with verified Firebase ID token
-    fbUser.getIdToken().then(token => {
-      fetch('/api/auth/sync', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          uid: fbUser.uid,
-          email: cleanEmail,
-          displayName: authUser.displayName
-        })
-      }).catch(() => {});
-    }).catch(() => {});
 
     return authUser;
   };
@@ -511,13 +543,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const cred = await signInWithEmailAndPassword(auth, cleanEmail, pass);
       const idToken = await cred.user.getIdToken(true);
       const res = await freshTestApi.adminLogin(idToken);
-      if (res && res.success && res.user && res.user.role === 'SUPER_ADMIN') {
+      const isMaster = Boolean(res?.user?.isMasterAdmin || res?.user?.role === 'SUPER_ADMIN');
+      const allowedSections = Array.isArray(res?.user?.allowedSections) ? res.user.allowedSections : [];
+      if (res && res.success && res.user && (isMaster || allowedSections.length > 0)) {
         const adminUser: AuthUser = {
           uid: res.user.uid,
           email: res.user.email || cleanEmail,
-          displayName: res.user.displayName || cred.user.displayName || 'Super Admin',
-          role: 'SUPER_ADMIN',
-          organizationId: 'platform_master',
+          displayName:
+            res.user.displayName ||
+            cred.user.displayName ||
+            (isMaster ? 'Master Super Admin' : cleanEmail.split('@')[0]),
+          role: isMaster ? 'SUPER_ADMIN' : ((res.user.role as UserRole) || 'STAFF'),
+          isMasterAdmin: isMaster,
+          allowedAdminSections: allowedSections,
+          organizationId: isMaster ? 'platform_master' : 'platform_staff',
           status: 'active',
           language: 'en',
           timezone: 'UTC',
@@ -537,7 +576,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await signOut(auth).catch((errOut: unknown) => {
         console.warn('[auth] non-admin signOut note:', errOut instanceof Error ? errOut.message : 'unknown');
       });
-      throw new Error('Access Denied: Your Firebase account does not have SUPER_ADMIN privileges.');
+      throw new Error('Access Denied: Your account does not have Master Super Admin or authorized Employee access.');
     } catch (err: unknown) {
       if (auth.currentUser && err instanceof Error && err.message.includes('Super Admin access is required')) {
         await signOut(auth).catch((errOut: unknown) => {

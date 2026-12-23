@@ -1,4 +1,5 @@
-import { requireSuperAdmin } from '../../_lib/auth.ts';
+import { resolveRequiredAdminSection } from '../../_lib/admin-sections.ts';
+import { requireAdminAccess } from '../../_lib/auth.ts';
 import { getFirebaseAdminAuthHeader } from '../../_lib/firebase-admin.ts';
 import {
   createFirestoreDoc,
@@ -22,6 +23,7 @@ import {
 import type { ApiContext } from '../../_lib/types.ts';
 import { DEFAULT_PLAN_FEATURES, OFFICIAL_PLANS, loadActivePlanConfig } from '../billing/index.ts';
 import { allocateUniqueShopQrSlug } from '../qr/slug.ts';
+import { handleAdminEmployeeRoutes } from './employees.ts';
 import { handleAdminManualRoutes } from './manual.ts';
 import { handleAdminPartDRoutes } from './subscriptions.admin.ts';
 
@@ -86,26 +88,54 @@ export async function handleAdminRoutes(ctx: ApiContext): Promise<Response | nul
     return null;
   }
 
-  // Strict RBAC guard on EVERY /api/admin* route (401 unauthenticated, 403 non-SUPER_ADMIN)
-  const adminErr = await requireSuperAdmin(ctx);
+  // Strict RBAC guard on EVERY /api/admin* route + section-level authorization for employees
+  const requiredSection = resolveRequiredAdminSection(url.pathname);
+  const adminErr = await requireAdminAccess(ctx, requiredSection);
   if (adminErr) return adminErr;
 
+  // For active Employees (without SUPER_ADMIN JWT custom claim), elevate Firestore REST header
+  // strictly AFTER server-side section authorization succeeds, preserving ctx.authUser for audit logs.
+  let effectiveCtx = ctx;
+  if (!ctx.authUser?.isMasterAdmin) {
+    const adminHeader = await getFirebaseAdminAuthHeader({
+      clientEmail: env.FIREBASE_CLIENT_EMAIL,
+      privateKey: env.FIREBASE_PRIVATE_KEY
+    }).catch(() => null);
+    if (adminHeader) {
+      effectiveCtx = { ...ctx, authHeader: adminHeader };
+    }
+  }
+
+  // Master Super Admin exclusive Employee & Section Access CRUD
+  const employeeRes = await handleAdminEmployeeRoutes(ctx, recordAdminAudit);
+  if (employeeRes) return employeeRes;
+
   // Delegate manual onboarding, payment immutability, reversal/credit notes & shop lifecycle
-  const manualResponse = await handleAdminManualRoutes(ctx);
+  const manualResponse = await handleAdminManualRoutes(effectiveCtx);
   if (manualResponse) return manualResponse;
 
-  // POST /api/admin/login — verifies Firebase Super Admin token session
+  // POST /api/admin/login — verifies Master Super Admin or active Employee portal session
   if (url.pathname === '/api/admin/login' && request.method === 'POST') {
     return jsonResponse({
       success: true,
       user: {
         uid: ctx.authUser!.uid,
         email: ctx.authUser!.email,
-        role: ctx.authUser!.role
+        role: ctx.authUser!.role,
+        isMasterAdmin: Boolean(ctx.authUser!.isMasterAdmin),
+        allowedSections: ctx.authUser!.allowedSections || []
       },
-      message: 'Super Admin session verified.'
+      message: ctx.authUser!.isMasterAdmin
+        ? 'Master Super Admin session verified.'
+        : 'Authorized Employee portal session verified.'
     });
   }
+
+  return await handleAdminModuleRoutes(effectiveCtx);
+}
+
+async function handleAdminModuleRoutes(ctx: ApiContext): Promise<Response | null> {
+  const { url, request, env } = ctx;
 
   // GET /api/admin/overview
   if (url.pathname === '/api/admin/overview' && request.method === 'GET') {

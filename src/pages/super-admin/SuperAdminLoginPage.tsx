@@ -1,11 +1,22 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { ShieldCheck, Lock, AlertCircle, ArrowRight, RefreshCw, KeyRound, Server } from 'lucide-react';
+import { ShieldCheck, Lock, AlertCircle, ArrowRight, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../lib/auth-context.tsx';
 
 export const SuperAdminLoginPage: React.FC = () => {
   const navigate = useNavigate();
   const { user, loginSuperAdmin } = useAuth();
+
+  useEffect(() => {
+    const isPortalStaff = Boolean(
+      user?.isMasterAdmin ||
+        user?.role === 'SUPER_ADMIN' ||
+        (Array.isArray(user?.allowedAdminSections) && user.allowedAdminSections.length > 0)
+    );
+    if (isPortalStaff) {
+      navigate('/super-admin', { replace: true });
+    }
+  }, [user, navigate]);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -125,7 +136,7 @@ export const SuperAdminLoginPage: React.FC = () => {
           {/* Security Notice */}
           <div className="pt-3 border-t border-slate-100 text-center">
             <span className="text-[11px] text-slate-400">
-              Sign in with your Firebase Administrator email &amp; password (requires server <code>SUPER_ADMIN</code> custom claim).
+              Sign in with your Master Super Admin credentials or authorized Employee account with section access.
             </span>
           </div>
         </div>

@@ -75,8 +75,44 @@ export const AuthGate: React.FC<AuthGateProps> = ({ children, requireSuperAdmin 
     return <Navigate to={`/login?redirect=${encodeURIComponent(fullRedirect)}`} replace />;
   }
 
-  // 3. Super Admin Authorization Check
-  if (requireSuperAdmin && user.role !== 'SUPER_ADMIN') {
+  const ADMIN_SECTION_ROUTES: Record<string, string> = {
+    dashboard: '/super-admin',
+    businesses: '/super-admin/businesses',
+    subscriptions: '/super-admin/subscriptions',
+    invoices: '/super-admin/invoices',
+    payments: '/super-admin/payments',
+    plans: '/super-admin/plans',
+    'dynamic-qr': '/super-admin/dynamic-qr',
+    'ai-usage': '/super-admin/ai-usage',
+    leads: '/super-admin/leads',
+    analytics: '/super-admin/analytics',
+    'audit-logs': '/super-admin/audit-logs',
+    settings: '/super-admin/settings'
+  };
+
+  const resolveSuperAdminRouteSection = (path: string): string => {
+    if (path === '/super-admin' || path === '/super-admin/dashboard') return 'dashboard';
+    if (path.startsWith('/super-admin/employees')) return 'employees';
+    if (path.startsWith('/super-admin/businesses') || path.startsWith('/super-admin/shops') || path.startsWith('/super-admin/clients') || path.startsWith('/super-admin/owners')) return 'businesses';
+    if (path.startsWith('/super-admin/subscriptions')) return 'subscriptions';
+    if (path.startsWith('/super-admin/invoices')) return 'invoices';
+    if (path.startsWith('/super-admin/payments')) return 'payments';
+    if (path.startsWith('/super-admin/plans')) return 'plans';
+    if (path.startsWith('/super-admin/dynamic-qr')) return 'dynamic-qr';
+    if (path.startsWith('/super-admin/ai-usage')) return 'ai-usage';
+    if (path.startsWith('/super-admin/leads') || path.startsWith('/super-admin/crm')) return 'leads';
+    if (path.startsWith('/super-admin/analytics')) return 'analytics';
+    if (path.startsWith('/super-admin/audit-logs')) return 'audit-logs';
+    if (path.startsWith('/super-admin/settings') || path.startsWith('/super-admin/system')) return 'settings';
+    return 'dashboard';
+  };
+
+  const isMasterAdmin = Boolean(user.isMasterAdmin || user.role === 'SUPER_ADMIN');
+  const employeeSections = Array.isArray(user.allowedAdminSections) ? user.allowedAdminSections : [];
+  const hasAdminPortalAccess = isMasterAdmin || employeeSections.length > 0;
+
+  // 3. Super Admin / Employee Portal Authorization Check
+  if (requireSuperAdmin && !hasAdminPortalAccess) {
     return (
       <div className="min-h-screen bg-zinc-950 text-zinc-100 flex items-center justify-center p-6 font-sans">
         <div className="max-w-md w-full bg-zinc-900 border border-zinc-800 rounded-3xl p-8 text-center space-y-4 shadow-2xl">
@@ -86,7 +122,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({ children, requireSuperAdmin 
           <div>
             <h2 className="text-xl font-bold text-white tracking-tight">403 — Access Denied</h2>
             <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">
-              Super Admin authorization is strictly required to access this portal. Your account does not have administrative privileges.
+              Super Admin or authorized employee access is strictly required to view this portal.
             </p>
           </div>
           <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2">
@@ -102,8 +138,45 @@ export const AuthGate: React.FC<AuthGateProps> = ({ children, requireSuperAdmin 
     );
   }
 
-  // Super Admin bypass for client workspace checks
-  if (user.role === 'SUPER_ADMIN') {
+  // Enforce Employee Section-Level Permissions inside /super-admin/*
+  if (requireSuperAdmin && !isMasterAdmin) {
+    const requestedSection = resolveSuperAdminRouteSection(cleanPath);
+    if (requestedSection === 'employees' || !employeeSections.includes(requestedSection)) {
+      const firstAllowedPath = ADMIN_SECTION_ROUTES[employeeSections[0] || ''] || '';
+      if ((cleanPath === '/super-admin' || cleanPath === '/super-admin/dashboard') && firstAllowedPath && firstAllowedPath !== '/super-admin') {
+        return <Navigate to={firstAllowedPath} replace />;
+      }
+      return (
+        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans">
+          <div className="max-w-md w-full bg-white border border-slate-200 rounded-3xl p-8 text-center space-y-4 shadow-sm">
+            <div className="w-12 h-12 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center mx-auto">
+              <ShieldAlert className="w-6 h-6" />
+            </div>
+            <h2 className="text-lg font-bold text-slate-900">Section Access Restricted</h2>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Master Super Admin has not enabled the <strong>{requestedSection}</strong> section for your employee account.
+            </p>
+            {firstAllowedPath && (
+              <Link
+                to={firstAllowedPath}
+                className="inline-flex items-center justify-center px-5 py-2.5 bg-blue-600 text-white rounded-xl text-xs font-semibold hover:bg-blue-700 transition"
+              >
+                Open Allowed Workspace
+              </Link>
+            )}
+          </div>
+        </div>
+      );
+    }
+  }
+
+  // Strictly route Master Super Admin & Super Admin Employees to /super-admin (never open Client /app portal)
+  if (!requireSuperAdmin && hasAdminPortalAccess) {
+    const firstEmployeePath = ADMIN_SECTION_ROUTES[employeeSections[0] || 'dashboard'] || '/super-admin';
+    return <Navigate to={isMasterAdmin ? '/super-admin' : firstEmployeePath} replace />;
+  }
+
+  if (requireSuperAdmin && hasAdminPortalAccess) {
     return <>{children}</>;
   }
 

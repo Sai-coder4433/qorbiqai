@@ -417,3 +417,28 @@ export const AdminExtendShopSchema = z.object({
 export const AdminReissueQrSchema = z.object({
   reason: z.string().trim().min(3).max(400)
 });
+
+export const AdminEmployeeCreateSchema = z.object({
+  name: z.string().trim().min(2, 'Employee name is required').max(120),
+  email: z.string().trim().email('Valid email address is required').max(160),
+  phone: z.string().trim().min(6, 'Valid phone number is required').max(24),
+  password: safeOptionalString(120),
+  role: z.enum(['SALES_TEAM', 'STAFF', 'MANAGER', 'SUB_ADMIN']).default('STAFF'),
+  department: safeOptionalString(100),
+  allowedSections: z
+    .array(z.string().trim().min(1).max(40))
+    .min(1, 'Select at least one Super Admin section to grant access'),
+  permissions: z.array(z.string().trim().max(60)).optional()
+});
+
+export const AdminEmployeeUpdateSchema = z.object({
+  name: safeOptionalString(120),
+  phone: safeOptionalString(24),
+  password: safeOptionalString(120),
+  role: z.enum(['SALES_TEAM', 'STAFF', 'MANAGER', 'SUB_ADMIN']).optional(),
+  department: safeOptionalString(100),
+  status: z.enum(['active', 'suspended']).optional(),
+  portalAccess: z.boolean().optional(),
+  allowedSections: z.array(z.string().trim().min(1).max(40)).optional(),
+  permissions: z.array(z.string().trim().max(60)).optional()
+});

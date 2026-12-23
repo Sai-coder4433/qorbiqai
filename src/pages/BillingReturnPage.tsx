@@ -3,11 +3,18 @@ import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { CheckCircle2, AlertCircle, Clock, RefreshCw, ArrowRight, ShieldCheck } from 'lucide-react';
 import { freshTestApi } from '../lib/fresh-test-api.ts';
 import { useBusiness } from '../lib/business-context.tsx';
+import { useAuth } from '../lib/auth-context.tsx';
 
 export function BillingReturnPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { refreshBusinesses } = useBusiness();
+  const { user } = useAuth();
+  const isAdminPortalUser = Boolean(
+    user?.isMasterAdmin ||
+      user?.role === 'SUPER_ADMIN' ||
+      (Array.isArray(user?.allowedAdminSections) && user.allowedAdminSections.length > 0)
+  );
 
   const [status, setStatus] = useState<'VERIFYING' | 'SUCCESS' | 'PENDING' | 'FAILED'>('VERIFYING');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -151,7 +158,9 @@ export function BillingReturnPage() {
 
             <button
               onClick={() => {
-                if (verifiedBusinessId) {
+                if (isAdminPortalUser) {
+                  navigate('/super-admin/subscriptions', { replace: true });
+                } else if (verifiedBusinessId) {
                   navigate(`/app/onboarding/${verifiedBusinessId}`);
                 } else {
                   navigate('/app/businesses');
@@ -159,7 +168,11 @@ export function BillingReturnPage() {
               }}
               className="w-full py-3.5 px-6 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-2 hover:scale-[1.01] cursor-pointer"
             >
-              <span>Continue to Business Onboarding</span>
+              <span>
+                {isAdminPortalUser
+                  ? 'Return to Super Admin Subscriptions'
+                  : 'Continue to Business Onboarding'}
+              </span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
@@ -185,10 +198,10 @@ export function BillingReturnPage() {
                 <span>Re-check Verification Status</span>
               </button>
               <Link
-                to="/app/billing"
+                to={isAdminPortalUser ? '/super-admin/subscriptions' : '/app/billing'}
                 className="block w-full py-2.5 px-6 border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-xl transition-colors"
               >
-                Go to Billing Dashboard
+                {isAdminPortalUser ? 'Go to Super Admin Subscriptions' : 'Go to Billing Dashboard'}
               </Link>
             </div>
           </div>

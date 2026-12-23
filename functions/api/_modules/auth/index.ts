@@ -1,4 +1,4 @@
-import { requireAuthenticated } from '../../_lib/auth.ts';
+import { requireAuthenticated, resolveAdminPortalAccess } from '../../_lib/auth.ts';
 import { getFirebaseAdminAuthHeader } from '../../_lib/firebase-admin.ts';
 import {
   getFirestoreDoc,
@@ -144,7 +144,10 @@ export async function handleAuthRoutes(ctx: ApiContext): Promise<Response | null
     if (authErr) return authErr;
     const authUser = ctx.authUser!;
 
-    const profile = await loadOwnerProfile(ctx, authUser.uid);
+    const [profile, adminAccess] = await Promise.all([
+      loadOwnerProfile(ctx, authUser.uid),
+      resolveAdminPortalAccess(ctx)
+    ]);
     const displayName =
       typeof profile?.displayName === 'string' && profile.displayName
         ? profile.displayName
@@ -157,10 +160,16 @@ export async function handleAuthRoutes(ctx: ApiContext): Promise<Response | null
         uid: authUser.uid,
         email: authUser.email,
         displayName,
-        role: authUser.role,
+        role: adminAccess.isMasterAdmin
+          ? 'SUPER_ADMIN'
+          : adminAccess.allowed
+          ? String(adminAccess.employeeDoc?.role || 'STAFF')
+          : authUser.role,
+        isMasterAdmin: adminAccess.isMasterAdmin,
+        allowedAdminSections: adminAccess.allowedSections,
         status: typeof profile?.status === 'string' ? profile.status : 'active',
         onboardingStatus:
-          authUser.role === 'SUPER_ADMIN'
+          adminAccess.allowed || authUser.role === 'SUPER_ADMIN'
             ? 'COMPLETED'
             : typeof profile?.onboardingStatus === 'string'
             ? profile.onboardingStatus
@@ -180,24 +189,35 @@ export async function handleAuthRoutes(ctx: ApiContext): Promise<Response | null
     if (!parsed.ok) return parsed.response;
 
     const cleanName = (parsed.data.displayName || authUser.email.split('@')[0] || 'User').trim();
-    const profile = await loadOwnerProfile(ctx, authUser.uid);
+    const [profile, adminAccess] = await Promise.all([
+      loadOwnerProfile(ctx, authUser.uid),
+      resolveAdminPortalAccess(ctx)
+    ]);
 
     return jsonResponse({
       user: {
         uid: authUser.uid,
         email: authUser.email,
         displayName: cleanName,
-        role: authUser.role,
+        role: adminAccess.isMasterAdmin
+          ? 'SUPER_ADMIN'
+          : adminAccess.allowed
+          ? String(adminAccess.employeeDoc?.role || 'STAFF')
+          : authUser.role,
+        isMasterAdmin: adminAccess.isMasterAdmin,
+        allowedAdminSections: adminAccess.allowedSections,
         status: typeof profile?.status === 'string' ? profile.status : 'active',
         emailVerified: authUser.emailVerified,
         onboardingStatus:
-          authUser.role === 'SUPER_ADMIN'
+          adminAccess.allowed || authUser.role === 'SUPER_ADMIN'
             ? 'COMPLETED'
             : typeof profile?.onboardingStatus === 'string'
             ? profile.onboardingStatus
             : 'NOT_STARTED',
         onboardingCompletedAt:
-          authUser.role === 'SUPER_ADMIN' ? new Date().toISOString() : profile?.onboardingCompletedAt ?? null,
+          adminAccess.allowed || authUser.role === 'SUPER_ADMIN'
+            ? new Date().toISOString()
+            : profile?.onboardingCompletedAt ?? null,
         onboardingVersion: 1
       },
       subscription: null,
@@ -211,7 +231,10 @@ export async function handleAuthRoutes(ctx: ApiContext): Promise<Response | null
     if (authErr) return authErr;
     const authUser = ctx.authUser!;
 
-    const profile = await loadOwnerProfile(ctx, authUser.uid);
+    const [profile, adminAccess] = await Promise.all([
+      loadOwnerProfile(ctx, authUser.uid),
+      resolveAdminPortalAccess(ctx)
+    ]);
     const displayName =
       typeof profile?.displayName === 'string' && profile.displayName
         ? profile.displayName
@@ -224,10 +247,16 @@ export async function handleAuthRoutes(ctx: ApiContext): Promise<Response | null
         uid: authUser.uid,
         email: authUser.email,
         displayName,
-        role: authUser.role,
+        role: adminAccess.isMasterAdmin
+          ? 'SUPER_ADMIN'
+          : adminAccess.allowed
+          ? String(adminAccess.employeeDoc?.role || 'STAFF')
+          : authUser.role,
+        isMasterAdmin: adminAccess.isMasterAdmin,
+        allowedAdminSections: adminAccess.allowedSections,
         status: typeof profile?.status === 'string' ? profile.status : 'active',
         onboardingStatus:
-          authUser.role === 'SUPER_ADMIN'
+          adminAccess.allowed || authUser.role === 'SUPER_ADMIN'
             ? 'COMPLETED'
             : typeof profile?.onboardingStatus === 'string'
             ? profile.onboardingStatus

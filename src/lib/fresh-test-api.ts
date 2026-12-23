@@ -1259,7 +1259,17 @@ export const freshTestApi = {
   },
 
   // Super Admin Endpoints (Section 5, 6, 8, 9, 10)
-  async adminLogin(idToken?: string): Promise<{ success: boolean; user: { uid: string; email: string; role: string; displayName?: string } }> {
+  async adminLogin(idToken?: string): Promise<{
+    success: boolean;
+    user: {
+      uid: string;
+      email: string;
+      role: string;
+      displayName?: string;
+      isMasterAdmin?: boolean;
+      allowedSections?: string[];
+    };
+  }> {
     const headers: Record<string, string> = idToken
       ? { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` }
       : { 'Content-Type': 'application/json', ...(await getAuthHeaders()) };
@@ -1390,6 +1400,7 @@ export const freshTestApi = {
     password?: string;
     role?: string;
     department?: string;
+    allowedSections: string[];
     permissions?: string[];
   }) {
     const res = await fetch('/api/admin/employees', {

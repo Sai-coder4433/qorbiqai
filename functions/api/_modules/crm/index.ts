@@ -1,4 +1,5 @@
-import { requireSuperAdmin } from '../../_lib/auth.ts';
+import { requireAdminAccess } from '../../_lib/auth.ts';
+import { getFirebaseAdminAuthHeader } from '../../_lib/firebase-admin.ts';
 import {
   createFirestoreDoc,
   getFirestoreDoc,
@@ -78,10 +79,17 @@ export async function handleCrmRoutes(ctx: ApiContext): Promise<Response | null>
     );
   }
 
-  // Admin CRM Lead Management Routes (Super Admin protected)
+  // Admin CRM Lead Management Routes (Master Super Admin or Employee with 'leads' section enabled)
   if (url.pathname.startsWith('/api/crm/')) {
-    const adminErr = await requireSuperAdmin(ctx);
+    const adminErr = await requireAdminAccess(ctx, 'leads');
     if (adminErr) return adminErr;
+    const adminHeader = !ctx.authUser?.isMasterAdmin
+      ? await getFirebaseAdminAuthHeader({
+          clientEmail: ctx.env.FIREBASE_CLIENT_EMAIL,
+          privateKey: ctx.env.FIREBASE_PRIVATE_KEY
+        }).catch(() => null)
+      : null;
+    const readAuth = adminHeader || ctx.authHeader;
 
     if (url.pathname === '/api/crm/leads' && request.method === 'GET') {
       try {
@@ -90,7 +98,7 @@ export async function handleCrmRoutes(ctx: ApiContext): Promise<Response | null>
           apiKey: ctx.apiKey,
           collectionId: 'crm_leads',
           limit: 200,
-          authHeader: ctx.authHeader
+          authHeader: readAuth
         });
         return jsonResponse({ leads });
       } catch (err: unknown) {
@@ -108,7 +116,7 @@ export async function handleCrmRoutes(ctx: ApiContext): Promise<Response | null>
           apiKey: ctx.apiKey,
           collectionPath: 'crm_leads',
           docId: leadId,
-          authHeader: ctx.authHeader
+          authHeader: readAuth
         });
         if (!existing) {
           return errorResponse('LEAD_NOT_FOUND', 'Inquiry lead not found.', 404);
@@ -120,7 +128,7 @@ export async function handleCrmRoutes(ctx: ApiContext): Promise<Response | null>
           collectionPath: 'crm_leads',
           docId: leadId,
           data: { status: 'CONVERTED', updatedAt: nowIso },
-          authHeader: ctx.authHeader
+          authHeader: readAuth
         });
         return jsonResponse({ success: true, leadId, status: 'CONVERTED' });
       } catch (err: unknown) {
@@ -142,7 +150,7 @@ export async function handleCrmRoutes(ctx: ApiContext): Promise<Response | null>
             apiKey: ctx.apiKey,
             collectionPath: 'crm_leads',
             docId: leadId,
-            authHeader: ctx.authHeader
+            authHeader: readAuth
           }),
           runFirestoreQuery({
             projectId: ctx.projectId,
@@ -151,7 +159,7 @@ export async function handleCrmRoutes(ctx: ApiContext): Promise<Response | null>
             field: 'leadId',
             value: leadId,
             limit: 50,
-            authHeader: ctx.authHeader
+            authHeader: readAuth
           }).catch(() => [])
         ]);
         if (!lead) {
@@ -178,7 +186,7 @@ export async function handleCrmRoutes(ctx: ApiContext): Promise<Response | null>
           apiKey: ctx.apiKey,
           collectionPath: 'crm_leads',
           docId: leadId,
-          authHeader: ctx.authHeader
+          authHeader: readAuth
         });
         if (!existing) {
           return errorResponse('LEAD_NOT_FOUND', 'Inquiry lead not found.', 404);
@@ -190,7 +198,7 @@ export async function handleCrmRoutes(ctx: ApiContext): Promise<Response | null>
           collectionPath: 'crm_leads',
           docId: leadId,
           data: updateData,
-          authHeader: ctx.authHeader
+          authHeader: readAuth
         });
         return jsonResponse({ success: true, lead: { ...existing, ...updateData } });
       } catch (err: unknown) {
@@ -210,7 +218,7 @@ export async function handleCrmRoutes(ctx: ApiContext): Promise<Response | null>
           apiKey: ctx.apiKey,
           collectionId: 'subscriptions',
           limit: 300,
-          authHeader: ctx.authHeader
+          authHeader: readAuth
         });
         const nowMs = Date.now();
         const horizonMs = nowMs + daysWindow * 86_400_000;
@@ -264,7 +272,7 @@ export async function handleCrmRoutes(ctx: ApiContext): Promise<Response | null>
           collectionPath: 'crm_notes',
           docId: noteId,
           data: note,
-          authHeader: ctx.authHeader
+          authHeader: readAuth
         });
         return jsonResponse({ success: true, note }, 201);
       } catch (err: unknown) {

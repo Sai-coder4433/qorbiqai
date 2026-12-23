@@ -4,12 +4,20 @@
  * Fail-closed: never falls back to client-supplied UID/email headers.
  */
 
+import { ALL_ADMIN_SECTIONS, AdminSectionKey, sanitizeEmployeeSections } from './admin-sections.ts';
+import { getFirebaseAdminAuthHeader } from './firebase-admin.ts';
+import { getFirestoreDoc, runFirestoreQuery } from './firestore.repo.ts';
+import { errorResponse } from './http.ts';
+import type { ApiContext } from './types.ts';
+
 export interface VerifiedAuthUser {
   uid: string;
   email: string;
   role: 'SUPER_ADMIN' | 'SALES_TEAM' | 'SUPPORT' | 'CLIENT';
   emailVerified: boolean;
   mfaVerified: boolean;
+  isMasterAdmin?: boolean;
+  allowedSections?: string[];
 }
 
 export interface AuthVerificationResult {
@@ -216,8 +224,83 @@ export async function verifyFirebaseBearerToken(
   }
 }
 
-import { errorResponse } from './http.ts';
-import type { ApiContext } from './types.ts';
+export interface AdminPortalAccessResult {
+  allowed: boolean;
+  isMasterAdmin: boolean;
+  allowedSections: string[];
+  employeeDoc?: Record<string, unknown>;
+}
+
+/**
+ * Resolves whether the authenticated caller is Master Super Admin (custom claim SUPER_ADMIN)
+ * or an active Employee explicitly granted section-level access by the Master Super Admin.
+ */
+export async function resolveAdminPortalAccess(ctx: ApiContext): Promise<AdminPortalAccessResult> {
+  if (!ctx.authUser) {
+    return { allowed: false, isMasterAdmin: false, allowedSections: [] };
+  }
+
+  if (ctx.authUser.role === 'SUPER_ADMIN') {
+    const all = [...ALL_ADMIN_SECTIONS];
+    ctx.authUser.isMasterAdmin = true;
+    ctx.authUser.allowedSections = all;
+    return { allowed: true, isMasterAdmin: true, allowedSections: all };
+  }
+
+  try {
+    const adminHeader = await getFirebaseAdminAuthHeader({
+      clientEmail: ctx.env.FIREBASE_CLIENT_EMAIL,
+      privateKey: ctx.env.FIREBASE_PRIVATE_KEY
+    }).catch(() => null);
+    if (!adminHeader) {
+      return { allowed: false, isMasterAdmin: false, allowedSections: [] };
+    }
+
+    let empDoc = await getFirestoreDoc({
+      projectId: ctx.projectId,
+      apiKey: ctx.apiKey,
+      collectionPath: 'employees',
+      docId: ctx.authUser.uid,
+      authHeader: adminHeader
+    }).catch(() => null);
+
+    if (!empDoc && ctx.authUser.email) {
+      const matches = await runFirestoreQuery({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionId: 'employees',
+        field: 'email',
+        value: ctx.authUser.email.toLowerCase().trim(),
+        limit: 1,
+        authHeader: adminHeader
+      }).catch(() => []);
+      empDoc = matches[0] || null;
+    }
+
+    if (!empDoc) {
+      return { allowed: false, isMasterAdmin: false, allowedSections: [] };
+    }
+
+    const isActive = String(empDoc.status || 'active').toLowerCase() === 'active';
+    const portalEnabled = empDoc.portalAccess !== false;
+    const allowedSections = sanitizeEmployeeSections(empDoc.allowedSections ?? empDoc.permissions);
+
+    if (!isActive || !portalEnabled || allowedSections.length === 0) {
+      return { allowed: false, isMasterAdmin: false, allowedSections: [] };
+    }
+
+    ctx.authUser.isMasterAdmin = false;
+    ctx.authUser.allowedSections = allowedSections;
+    return {
+      allowed: true,
+      isMasterAdmin: false,
+      allowedSections,
+      employeeDoc: empDoc
+    };
+  } catch {
+    return { allowed: false, isMasterAdmin: false, allowedSections: [] };
+  }
+}
 
 /**
  * Verifies the Bearer JWT on an ApiContext and attaches `ctx.authUser`.
@@ -233,20 +316,54 @@ export async function requireAuthenticated(ctx: ApiContext): Promise<Response | 
 }
 
 /**
- * Ensures the request has a valid Bearer token with SUPER_ADMIN role claims.
- * Returns `null` when authorized, or HTTP 401/403 Response otherwise.
+ * Enforces Master Super Admin OR authorized Employee with explicit section permission enabled.
  */
-export async function requireSuperAdmin(ctx: ApiContext): Promise<Response | null> {
+export async function requireAdminAccess(
+  ctx: ApiContext,
+  requiredSection?: AdminSectionKey | null
+): Promise<Response | null> {
   const authErr = await requireAuthenticated(ctx);
   if (authErr) return authErr;
-  if (!ctx.authUser || ctx.authUser.role !== 'SUPER_ADMIN') {
-    return errorResponse('FORBIDDEN', 'Super Admin access is required for this endpoint.', 403);
+
+  const access = await resolveAdminPortalAccess(ctx);
+  if (!access.allowed) {
+    return errorResponse(
+      'FORBIDDEN',
+      'Super Admin or authorized employee access is required for this endpoint.',
+      403
+    );
   }
+
+  if (requiredSection === 'employees' && !access.isMasterAdmin) {
+    return errorResponse(
+      'MASTER_ADMIN_REQUIRED',
+      'Only Master Super Admin can access employee permissions management.',
+      403
+    );
+  }
+
+  if (requiredSection && !access.isMasterAdmin && !access.allowedSections.includes(requiredSection)) {
+    return errorResponse(
+      'SECTION_ACCESS_DENIED',
+      `Your account does not have access to the "${requiredSection}" Super Admin section.`,
+      403
+    );
+  }
+
   return null;
 }
 
 /**
- * Enforces SUPER_ADMIN role plus MFA verification when `REQUIRE_ADMIN_MFA === 'true'`.
+ * Ensures the request has a valid Bearer token with SUPER_ADMIN role claims
+ * (or Master-authorized Employee section access when requiredSection is verified).
+ * Returns `null` when authorized, or HTTP 401/403 Response otherwise.
+ */
+export async function requireSuperAdmin(ctx: ApiContext): Promise<Response | null> {
+  return requireAdminAccess(ctx, null);
+}
+
+/**
+ * Enforces Master/Authorized Admin role plus MFA verification when `REQUIRE_ADMIN_MFA === 'true'`.
  */
 export async function requireSuperAdminMfa(ctx: ApiContext): Promise<Response | null> {
   const adminErr = await requireSuperAdmin(ctx);
