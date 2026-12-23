@@ -1,48 +1,70 @@
 @import "tailwindcss";
 
+@layer base {
+  html {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    scroll-behavior: smooth;
+  }
+}
+
 /* Prevent Chrome autofill bright blue background glitch */
 input:-webkit-autofill,
-input:-webkit-autofill:hover, 
+input:-webkit-autofill:hover,
 input:-webkit-autofill:focus,
 input:-webkit-autofill:active {
   -webkit-box-shadow: 0 0 0 1000px #f8fafc inset !important;
-  -webkit-text-fill-color: #0f172a !important;
+  -webkit-text-fill-color: #111318 !important;
   transition: background-color 5000s ease-in-out 0s;
 }
 
 input:focus:-webkit-autofill {
   -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important;
-  -webkit-text-fill-color: #0f172a !important;
+  -webkit-text-fill-color: #111318 !important;
 }
 
-/* Part C §5 Motion: animate transform and opacity only, honoring prefers-reduced-motion */
+/* Landing Motion Choreography: GPU transform & opacity only + prefers-reduced-motion */
 @keyframes qorbiqFloat {
   0%, 100% {
-    transform: translateY(0px);
-    opacity: 1;
+    transform: translate3d(0, 0, 0);
   }
   50% {
-    transform: translateY(-4px);
-    opacity: 0.96;
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+@keyframes qorbiqFloatSlow {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0) scale(1.02);
   }
 }
 
 .qorbiq-card-lift {
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease, border-color 240ms ease;
 }
 
 .qorbiq-card-lift:hover {
-  transform: translateY(-4px);
+  transform: translate3d(0, -4px, 0);
 }
 
 .qorbiq-demo-pulse {
-  animation: qorbiqFloat 3.6s ease-in-out infinite;
+  animation: qorbiqFloat 5s ease-in-out infinite;
+}
+
+.qorbiq-orb-float {
+  animation: qorbiqFloatSlow 8s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   .qorbiq-card-lift,
   .qorbiq-card-lift:hover,
-  .qorbiq-demo-pulse {
+  .qorbiq-demo-pulse,
+  .qorbiq-orb-float {
     animation: none !important;
     transition: none !important;
     transform: none !important;
