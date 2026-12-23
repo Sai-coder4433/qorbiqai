@@ -190,7 +190,7 @@ export async function createRecurringSubscriptionIntent(params: {
   if (!ensurePlanRes.ok) {
     return {
       ok: false,
-      status: 502,
+      status: ensurePlanRes.status >= 400 && ensurePlanRes.status < 500 ? ensurePlanRes.status : 422,
       code: 'CASHFREE_PLAN_ERROR',
       message: ensurePlanRes.message
     };
@@ -229,7 +229,7 @@ export async function createRecurringSubscriptionIntent(params: {
   if (!cfSub.ok) {
     return {
       ok: false,
-      status: 502,
+      status: cfSub.status >= 400 && cfSub.status < 500 ? cfSub.status : 422,
       code: 'CASHFREE_SUBSCRIPTION_FAILED',
       message: cfSub.message
     };
@@ -886,7 +886,11 @@ export async function verifySubscriptionS2S(params: {
   ]);
 
   if (!cfSubRes.ok) {
-    return { ok: false, status: 502, message: cfSubRes.message };
+    return {
+      ok: false,
+      status: cfSubRes.status >= 400 && cfSubRes.status < 500 ? cfSubRes.status : 422,
+      message: cfSubRes.message
+    };
   }
 
   const cfStatus = String(cfSubRes.data.subscription_status || '');
@@ -1024,7 +1028,11 @@ export async function cancelAutopaySubscription(params: {
     remarks: params.reason || 'Cancelled via portal'
   });
   if (!cfRes.ok) {
-    return { ok: false, status: 502, message: `Cashfree cancellation failed: ${cfRes.message}` };
+    return {
+      ok: false,
+      status: cfRes.status >= 400 && cfRes.status < 500 ? cfRes.status : 422,
+      message: `Cashfree cancellation failed: ${cfRes.message}`
+    };
   }
 
   await processVerifiedSubscriptionEvent({
@@ -1205,7 +1213,13 @@ export async function retryFailedCharge(params: {
     subscriptionId: params.subscriptionId,
     paymentId: params.paymentId
   });
-  if (!res.ok) return { ok: false, status: 502, message: res.message };
+  if (!res.ok) {
+    return {
+      ok: false,
+      status: res.status >= 400 && res.status < 500 ? res.status : 422,
+      message: res.message
+    };
+  }
 
   await commitFirestoreWrites({
     projectId: params.ctx.projectId,
@@ -1300,7 +1314,11 @@ export async function approveSubscriptionPlanChange(params: {
     newCfPlanId: targetPlan.cashfreePlanId
   });
   if (!manageRes.ok) {
-    return { ok: false, status: 502, message: `Cashfree plan change failed: ${manageRes.message}` };
+    return {
+      ok: false,
+      status: manageRes.status >= 400 && manageRes.status < 500 ? manageRes.status : 422,
+      message: `Cashfree plan change failed: ${manageRes.message}`
+    };
   }
 
   await commitFirestoreWrites({

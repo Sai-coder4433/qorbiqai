@@ -1,4 +1,5 @@
 import { requireAuthenticated } from '../../_lib/auth.ts';
+import { getFirebaseAdminAuthHeader } from '../../_lib/firebase-admin.ts';
 import {
   createFirestoreDoc,
   getFirestoreDoc,
@@ -48,12 +49,18 @@ export async function verifyShopOwnership(
   }
 
   try {
+    const adminHeader = await getFirebaseAdminAuthHeader({
+      clientEmail: ctx.env.FIREBASE_CLIENT_EMAIL,
+      privateKey: ctx.env.FIREBASE_PRIVATE_KEY
+    }).catch(() => null);
+    const lookupAuthHeader = adminHeader || ctx.authHeader;
+
     let doc = await getFirestoreDoc({
       projectId: ctx.projectId,
       apiKey: ctx.apiKey,
       collectionPath: 'businesses',
       docId: cleanId,
-      authHeader: ctx.authHeader
+      authHeader: lookupAuthHeader
     });
     if (!doc) {
       doc = await getFirestoreDoc({
@@ -61,7 +68,7 @@ export async function verifyShopOwnership(
         apiKey: ctx.apiKey,
         collectionPath: 'shops',
         docId: cleanId,
-        authHeader: ctx.authHeader
+        authHeader: lookupAuthHeader
       });
     }
 
@@ -96,7 +103,7 @@ export async function verifyShopOwnership(
       response: errorResponse(
         'BUSINESS_LOOKUP_FAILED',
         err instanceof Error ? err.message : 'Unable to verify business ownership.',
-        502
+        500
       )
     };
   }

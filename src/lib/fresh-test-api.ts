@@ -494,7 +494,7 @@ async function parseJsonResponse(res: Response, defaultError: string) {
   }
   try {
     const data = JSON.parse(text);
-    if (!res.ok) throw new Error(data.error || data.message || defaultError);
+    if (!res.ok) throw new Error(data.message || data.error || defaultError);
     return data;
   } catch (err: any) {
     if (err.message && !err.message.includes('JSON')) throw err;

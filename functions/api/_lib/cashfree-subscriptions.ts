@@ -50,6 +50,19 @@ function buildHeaders(cfg: CashfreeSubsConfig, requestId?: string): Record<strin
   };
 }
 
+function sanitizeCashfreePlanName(planName: string): string {
+  const cleaned = planName
+    .replace(/[–—]/g, '-')
+    .replace(/[^a-zA-Z0-9 _-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return (cleaned || 'Qorbiq AI Plan').slice(0, 40);
+}
+
+function normalizeCashfreeFailureStatus(httpStatus: number): number {
+  return httpStatus >= 400 && httpStatus < 500 ? 422 : 500;
+}
+
 export async function ensureCashfreePlan(params: {
   cfg: CashfreeSubsConfig;
   planId: string;
@@ -76,39 +89,50 @@ export async function ensureCashfreePlan(params: {
     // Proceed to create
   }
 
-  const createRes = await fetch(`${cfg.baseUrl}/plans`, {
-    method: 'POST',
-    headers: buildHeaders(cfg, `plan_${params.planId}`),
-    body: JSON.stringify({
-      plan_id: params.planId.slice(0, 40),
-      plan_name: params.planName.slice(0, 40),
-      plan_type: 'PERIODIC',
-      plan_currency: 'INR',
-      plan_recurring_amount: Number(params.recurringAmount.toFixed(2)),
-      plan_max_amount: Number(Math.max(params.maxAmount, params.recurringAmount).toFixed(2)),
-      plan_max_cycles: Math.max(1, Math.trunc(params.maxCycles)),
-      plan_intervals: Math.max(1, Math.trunc(params.intervalCount)),
-      plan_interval_type: params.intervalType,
-      plan_note: (params.note || `${params.planName} recurring plan`).slice(0, 200)
-    }),
-    signal: AbortSignal.timeout(10000)
-  });
+  try {
+    const createRes = await fetch(`${cfg.baseUrl}/plans`, {
+      method: 'POST',
+      headers: buildHeaders(cfg, `plan_${params.planId}`),
+      body: JSON.stringify({
+        plan_id: params.planId.slice(0, 40),
+        plan_name: sanitizeCashfreePlanName(params.planName),
+        plan_type: 'PERIODIC',
+        plan_currency: 'INR',
+        plan_recurring_amount: Number(params.recurringAmount.toFixed(2)),
+        plan_max_amount: Number(Math.max(params.maxAmount, params.recurringAmount).toFixed(2)),
+        plan_max_cycles: Math.max(1, Math.trunc(params.maxCycles)),
+        plan_intervals: Math.max(1, Math.trunc(params.intervalCount)),
+        plan_interval_type: params.intervalType,
+        plan_note: (params.note || `${params.planName} recurring plan`).slice(0, 200)
+      }),
+      signal: AbortSignal.timeout(10000)
+    });
 
-  const payload = (await createRes.json().catch(() => ({}))) as {
-    plan_id?: string;
-    message?: string;
-    code?: string;
-  };
+    const payload = (await createRes.json().catch(() => ({}))) as {
+      plan_id?: string;
+      message?: string;
+      code?: string;
+    };
 
-  if (createRes.ok || createRes.status === 409 || payload.code === 'plan_already_exists') {
-    return { ok: true, cfPlanId: payload.plan_id || params.planId };
+    if (createRes.ok || createRes.status === 409 || payload.code === 'plan_already_exists') {
+      return { ok: true, cfPlanId: payload.plan_id || params.planId };
+    }
+
+    return {
+      ok: false,
+      status: normalizeCashfreeFailureStatus(createRes.status),
+      message: payload.message || `Cashfree Create Plan returned status ${createRes.status}`
+    };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      status: 500,
+      message:
+        err instanceof Error
+          ? `Cashfree Create Plan network error: ${err.message}`
+          : 'Cashfree Create Plan request failed.'
+    };
   }
-
-  return {
-    ok: false,
-    status: createRes.status || 502,
-    message: payload.message || `Cashfree Create Plan returned status ${createRes.status}`
-  };
 }
 
 export interface CashfreeCreateSubscriptionResult {
@@ -151,53 +175,64 @@ export async function createCashfreeSubscription(params: {
   | { ok: false; status: number; message: string }
 > {
   const { cfg } = params;
-  const res = await fetch(`${cfg.baseUrl}/subscriptions`, {
-    method: 'POST',
-    headers: buildHeaders(cfg, params.requestId),
-    body: JSON.stringify({
-      subscription_id: params.subscriptionId,
-      customer_details: {
-        customer_id: params.customerId.slice(0, 50),
-        customer_name: params.customerName.slice(0, 100),
-        customer_email: params.customerEmail,
-        customer_phone: params.customerPhone
-      },
-      plan_details: {
-        plan_id: params.cfPlanId
-      },
-      authorization_details: {
-        authorization_amount: Number(params.authorizationAmount.toFixed(2)),
-        authorization_amount_refund: params.authorizationRefund,
-        payment_methods: ['upi', 'card', 'enach']
-      },
-      subscription_meta: {
-        return_url: params.returnUrl,
-        notification_channel: ['EMAIL', 'SMS']
-      },
-      subscription_first_charge_time: params.firstChargeTimeIso,
-      subscription_expiry_time: params.expiryTimeIso
-    }),
-    signal: AbortSignal.timeout(10000)
-  });
+  try {
+    const res = await fetch(`${cfg.baseUrl}/subscriptions`, {
+      method: 'POST',
+      headers: buildHeaders(cfg, params.requestId),
+      body: JSON.stringify({
+        subscription_id: params.subscriptionId,
+        customer_details: {
+          customer_id: params.customerId.slice(0, 50),
+          customer_name: params.customerName.slice(0, 100),
+          customer_email: params.customerEmail,
+          customer_phone: params.customerPhone
+        },
+        plan_details: {
+          plan_id: params.cfPlanId
+        },
+        authorization_details: {
+          authorization_amount: Number(params.authorizationAmount.toFixed(2)),
+          authorization_amount_refund: params.authorizationRefund,
+          payment_methods: ['upi', 'card', 'enach']
+        },
+        subscription_meta: {
+          return_url: params.returnUrl,
+          notification_channel: ['EMAIL', 'SMS']
+        },
+        subscription_first_charge_time: params.firstChargeTimeIso,
+        subscription_expiry_time: params.expiryTimeIso
+      }),
+      signal: AbortSignal.timeout(10000)
+    });
 
-  const data = (await res.json().catch(() => ({}))) as CashfreeCreateSubscriptionResult;
-  if (!res.ok || data.type === 'error' || !data.subscription_session_id) {
+    const data = (await res.json().catch(() => ({}))) as CashfreeCreateSubscriptionResult;
+    if (!res.ok || data.type === 'error' || !data.subscription_session_id) {
+      return {
+        ok: false,
+        status: normalizeCashfreeFailureStatus(res.status),
+        message: data.message || `Cashfree Create Subscription failed (${res.status})`
+      };
+    }
+
+    return {
+      ok: true,
+      subscriptionId: data.subscription_id || params.subscriptionId,
+      cfSubscriptionId: String(data.cf_subscription_id || ''),
+      subscriptionSessionId: data.subscription_session_id,
+      authLink:
+        data.authorization_details?.authorization_link || data.authorization_details?.auth_link,
+      subscriptionStatus: data.subscription_status || 'INITIALIZED'
+    };
+  } catch (err: unknown) {
     return {
       ok: false,
-      status: res.status || 502,
-      message: data.message || `Cashfree Create Subscription failed (${res.status})`
+      status: 500,
+      message:
+        err instanceof Error
+          ? `Cashfree Create Subscription network error: ${err.message}`
+          : 'Cashfree Create Subscription request failed.'
     };
   }
-
-  return {
-    ok: true,
-    subscriptionId: data.subscription_id || params.subscriptionId,
-    cfSubscriptionId: String(data.cf_subscription_id || ''),
-    subscriptionSessionId: data.subscription_session_id,
-    authLink:
-      data.authorization_details?.authorization_link || data.authorization_details?.auth_link,
-    subscriptionStatus: data.subscription_status || 'INITIALIZED'
-  };
 }
 
 export async function fetchCashfreeSubscription(params: {
@@ -216,7 +251,7 @@ export async function fetchCashfreeSubscription(params: {
   if (!res.ok) {
     return {
       ok: false,
-      status: res.status || 502,
+      status: normalizeCashfreeFailureStatus(res.status),
       message: String(data.message || `Cashfree subscription status fetch returned ${res.status}`)
     };
   }
@@ -243,7 +278,7 @@ export async function fetchCashfreeSubscriptionPayments(params: {
     const errObj = data as { message?: string };
     return {
       ok: false,
-      status: res.status || 502,
+      status: normalizeCashfreeFailureStatus(res.status),
       message: errObj.message || `Cashfree payments fetch returned ${res.status}`
     };
   }
@@ -285,7 +320,7 @@ export async function manageCashfreeSubscription(params: {
   if (!res.ok) {
     return {
       ok: false,
-      status: res.status || 502,
+      status: normalizeCashfreeFailureStatus(res.status),
       message: String(data.message || `Cashfree ${params.action} returned ${res.status}`)
     };
   }
@@ -310,7 +345,7 @@ export async function retryCashfreeSubscriptionPayment(params: {
   if (!res.ok) {
     return {
       ok: false,
-      status: res.status || 502,
+      status: normalizeCashfreeFailureStatus(res.status),
       message: String(data.message || `Cashfree retry payment returned ${res.status}`)
     };
   }
