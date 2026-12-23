@@ -203,7 +203,7 @@ export const LandingBelowFold: React.FC = () => {
       <section id="platform" className="bg-[#FFFFFF] py-24 sm:py-28 px-4 sm:px-6 lg:px-8 border-b border-[#E9EAF0]">
         <div id="features" className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-14 items-start">
           {/* Sticky Left Heading */}
-          <div className="lg:col-span-5 lg:sticky lg:top-28 space-y-6">
+          <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-6">
             <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-[#5145D9]">
               <Sparkles className="w-3.5 h-3.5" />
               <span>Core Infrastructure</span>
@@ -424,8 +424,8 @@ export const LandingBelowFold: React.FC = () => {
           {/* Overlapping Desktop Workspace + Floating Mobile Interface */}
           <motion.div {...revealMotion} className="relative max-w-5xl mx-auto pb-8 sm:pb-12">
             {/* Desktop Dashboard UI */}
-            <div className="rounded-[24px] bg-[#FFFFFF] border border-[#E9EAF0] shadow-[0_30px_80px_rgba(48,42,145,0.12)] overflow-hidden lg:mr-20">
-              <div className="px-6 py-4 bg-[#F5F7FA] border-b border-[#E9EAF0] flex items-center justify-between">
+            <div className="rounded-[24px] bg-[#FFFFFF] border border-[#E9EAF0] shadow-[0_30px_80px_rgba(48,42,145,0.12)] overflow-hidden lg:mr-28">
+              <div className="px-6 py-4 bg-[#F5F7FA] border-b border-[#E9EAF0] flex items-center justify-between lg:pr-52">
                 <div className="flex items-center gap-2.5">
                   <div className="w-7 h-7 rounded-lg bg-[#5145D9] text-white flex items-center justify-center">
                     <QrCode className="w-4 h-4" />
@@ -440,7 +440,7 @@ export const LandingBelowFold: React.FC = () => {
                 </div>
               </div>
 
-              <div className="p-6 sm:p-8 grid grid-cols-1 md:grid-cols-3 gap-5">
+              <div className="p-6 sm:p-8 lg:pr-52 grid grid-cols-1 md:grid-cols-3 gap-5">
                 <div className="md:col-span-2 rounded-2xl border border-[#E9EAF0] bg-[#FFFFFF] p-5 space-y-4">
                   <div className="flex items-center justify-between">
                     <div>
