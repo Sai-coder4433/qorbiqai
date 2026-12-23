@@ -1,236 +1,228 @@
 import React from 'react';
-import { MotionValue, motion, useReducedMotion, useTransform } from 'motion/react';
-import { Check, Copy, ExternalLink, QrCode, Radio, ShieldCheck } from 'lucide-react';
+import {
+  BarChart3,
+  Check,
+  Copy,
+  ExternalLink,
+  QrCode,
+  Radio,
+  ShieldCheck,
+  Sparkles,
+  Star
+} from 'lucide-react';
 
 interface Hero3DCompositionProps {
-  scrollYProgress: MotionValue<number>;
-  mouseRotateX: MotionValue<number>;
-  mouseRotateY: MotionValue<number>;
   reviewInputText: string;
   reviewDraftText: string;
 }
 
+/**
+ * Qorbiq AI 3D Product Ecosystem for GSAP ScrollTrigger Choreography.
+ * All animated layers expose stable `.hero-*` selectors targeted by LandingPage's
+ * gsap.matchMedia() timeline so transforms & opacity stay 100% GPU-composited.
+ */
 export const Hero3DComposition: React.FC<Hero3DCompositionProps> = ({
-  scrollYProgress,
-  mouseRotateX,
-  mouseRotateY,
   reviewInputText,
   reviewDraftText
 }) => {
-  const shouldReduceMotion = useReducedMotion();
-
-  // Cinematic scroll-linked transforms (GPU transform & opacity only)
-  const stageScale = useTransform(scrollYProgress, [0, 0.85], shouldReduceMotion ? [1, 1] : [1, 1.05]);
-  const stageY = useTransform(scrollYProgress, [0, 1], shouldReduceMotion ? [0, 0] : [0, 26]);
-
-  // Smartphone rotates subtly toward straight-on on scroll to showcase the review interface
-  const phoneRotateY = useTransform(scrollYProgress, [0, 0.7], shouldReduceMotion ? [0, 0] : [-10, -1]);
-  const phoneX = useTransform(scrollYProgress, [0, 0.7], shouldReduceMotion ? [0, 0] : [0, -10]);
-  const phoneY = useTransform(scrollYProgress, [0, 0.7], shouldReduceMotion ? [0, 0] : [0, -14]);
-
-  // Floating QR card glides closer into the stand/phone composition
-  const qrCardX = useTransform(scrollYProgress, [0, 0.7], shouldReduceMotion ? [0, 0] : [12, -4]);
-  const qrCardY = useTransform(scrollYProgress, [0, 0.7], shouldReduceMotion ? [0, 0] : [-8, 8]);
-
-  // Subtle status notification elevation
-  const pillY = useTransform(scrollYProgress, [0, 0.7], shouldReduceMotion ? [0, 0] : [0, -18]);
-
   return (
-    <motion.div
-      initial={shouldReduceMotion ? false : { opacity: 0, y: 24 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.75, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
-      style={{
-        scale: stageScale,
-        y: stageY,
-        perspective: 1600
-      }}
-      className="relative mx-auto w-full max-w-[560px] py-4 sm:py-6"
+    <div
+      className="hero-3d-wrapper relative mx-auto w-full max-w-[600px] lg:max-w-none select-none"
+      style={{ perspective: '1700px' }}
     >
-      {/* Ambient Ice-Blue & Indigo Studio Halo */}
+      {/* Atmospheric Ice-Blue & Indigo Lighting Halo */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-6 rounded-full bg-[radial-gradient(circle_at_55%_45%,rgba(234,241,255,0.95),rgba(81,69,217,0.12)_52%,transparent_76%)] blur-2xl"
+        className="hero-bg-halo pointer-events-none absolute -inset-6 rounded-full bg-[radial-gradient(circle_at_55%_45%,rgba(234,241,255,0.95),rgba(81,69,217,0.14)_52%,transparent_76%)] blur-3xl"
       />
 
-      {/* Abstract Translucent Glass Orbs for 3D Depth */}
+      {/* Abstract Frosted Glass Depth Orbs */}
       <div
         aria-hidden="true"
-        className="qorbiq-orb-float hidden sm:block pointer-events-none absolute -top-2 right-6 w-20 h-20 rounded-full bg-gradient-to-br from-white via-[#EAF1FF] to-[#5145D9]/25 border border-white/80 shadow-[0_18px_40px_rgba(81,69,217,0.18)]"
+        className="hero-orb-a hidden sm:block pointer-events-none absolute -top-6 right-10 w-20 h-20 rounded-full bg-gradient-to-br from-white via-[#EAF1FF] to-[#5145D9]/25 border border-white/80 shadow-[0_18px_45px_rgba(81,69,217,0.18)]"
       />
       <div
         aria-hidden="true"
-        className="hidden sm:block pointer-events-none absolute bottom-10 -left-4 w-12 h-12 rounded-full bg-gradient-to-tr from-[#302A91]/20 via-[#EAF1FF] to-white border border-white/90 shadow-md"
+        className="hero-orb-b hidden sm:block pointer-events-none absolute bottom-12 left-4 w-14 h-14 rounded-full bg-gradient-to-tr from-[#302A91]/20 via-[#EAF1FF] to-white border border-white/90 shadow-md"
       />
 
-      {/* Mouse-Responsive 3D Stage */}
-      <motion.div
-        style={{
-          rotateX: shouldReduceMotion ? 0 : mouseRotateX,
-          rotateY: shouldReduceMotion ? 0 : mouseRotateY,
-          transformStyle: 'preserve-3d'
-        }}
-        className="relative grid grid-cols-1 sm:grid-cols-12 gap-5 sm:gap-4 items-center"
+      {/* Interactive Mouse-Tilt 3D Stage */}
+      <div
+        className="hero-3d-stage relative min-h-[470px] sm:min-h-[540px] lg:min-h-[570px] flex flex-col lg:block items-center justify-center gap-4"
+        style={{ transformStyle: 'preserve-3d' }}
       >
-        {/* Minimal Server Notification Pill (Top Left Floating Layer) */}
-        <motion.div
-          style={{ y: pillY }}
-          className="sm:col-span-12 flex justify-center sm:justify-start sm:pl-4 z-20"
-        >
-          <div className="inline-flex items-center gap-2 rounded-full bg-white/95 backdrop-blur-md border border-[#E9EAF0] px-3.5 py-1.5 shadow-[0_10px_28px_rgba(17,19,24,0.07)]">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            <span className="text-[11px] font-semibold text-[#111318]">
-              Uniqueness Gate Reserved
-            </span>
-            <span className="text-[10px] font-mono text-[#5145D9] bg-[#F0EEFF] px-2 py-0.5 rounded-full">
-              EN · MR · HI
-            </span>
-          </div>
-        </motion.div>
-
-        {/* 1. LEFT PHYSICAL RENDER: Sculpted Matte Obsidian & Indigo NFC Counter Stand */}
-        <div className="sm:col-span-5 flex flex-col items-center sm:items-end justify-center relative z-10 order-2 sm:order-1">
-          <div className="relative w-[205px] sm:w-[215px]">
-            {/* Tilted Acrylic/Anodized Stand Body */}
-            <div className="rounded-[26px] bg-gradient-to-b from-[#1A1C26] via-[#11131B] to-[#0A0B10] p-5 text-white border border-white/15 shadow-[0_30px_60px_rgba(11,11,15,0.34),inset_0_1px_0_rgba(255,255,255,0.2)] sm:[transform:perspective(1000px)_rotateY(10deg)_rotateX(3deg)]">
-              {/* Specular Light Reflection Strip */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-4 top-2 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent"
-              />
-
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-semibold tracking-[0.14em] uppercase text-[#A9A2FF]">
-                  Qorbiq Stand
-                </span>
-                <div className="w-7 h-7 rounded-full bg-[#5145D9]/25 border border-[#5145D9]/50 flex items-center justify-center text-[#C2BCFF]">
-                  <Radio className="w-3.5 h-3.5" />
-                </div>
+        {/* TOP CARD — AI Review Assistant Card (Enters from TOP in Phase 2) */}
+        <div className="hero-ai-card lg:absolute lg:top-1 lg:left-4 z-30 w-full max-w-[270px] rounded-2xl bg-white/95 backdrop-blur-md border border-[#E9EAF0] px-4 py-3 shadow-[0_18px_45px_rgba(17,19,24,0.09)]">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-xl bg-[#F0EEFF] text-[#5145D9] flex items-center justify-center shrink-0">
+                <Sparkles className="w-3.5 h-3.5" />
               </div>
-
-              {/* Embedded Minimal QR Matrix */}
-              <div className="my-4 rounded-2xl bg-white p-3.5 text-[#111318] shadow-inner flex flex-col items-center space-y-2">
-                <div className="w-20 h-20 rounded-xl bg-[#F5F7FA] border border-[#E9EAF0] flex items-center justify-center">
-                  <QrCode className="w-12 h-12 text-[#111318]" strokeWidth={1.6} />
-                </div>
-                <span className="text-[10px] font-mono font-semibold text-[#5145D9]">
-                  /r/yourshop
-                </span>
-              </div>
-
-              <div className="space-y-1 text-center">
-                <div className="text-xs font-semibold tracking-tight text-white">
-                  Tap NFC or Scan QR
-                </div>
-                <div className="text-[10px] text-slate-400">
-                  Share your Google review in seconds
-                </div>
+              <div>
+                <div className="text-[11px] font-bold text-[#111318]">AI Review Draft</div>
+                <div className="text-[10px] text-[#697080]">Server Uniqueness Gate</div>
               </div>
             </div>
-
-            {/* Weighted Brushed Base Plinth */}
-            <div className="mx-auto w-[86%] h-4 rounded-b-2xl bg-gradient-to-b from-[#2A2D3B] to-[#12131B] border-x border-b border-white/15 shadow-[0_18px_36px_rgba(48,42,145,0.22)]" />
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+              Unique
+            </span>
           </div>
         </div>
 
-        {/* 2. RIGHT FOREGROUND: Precision Smartphone Displaying Qorbiq Customer Review UI */}
-        <motion.div
-          style={{
-            rotateY: phoneRotateY,
-            x: phoneX,
-            y: phoneY
-          }}
-          className="sm:col-span-7 relative z-20 order-1 sm:order-2"
-        >
-          <div className="mx-auto max-w-[300px] sm:max-w-[310px] rounded-[34px] bg-[#111318] p-2.5 shadow-[0_36px_80px_rgba(17,19,24,0.22),0_0_0_1px_rgba(255,255,255,0.1)]">
-            {/* Inner Glass Screen */}
+        {/* LEFT CARD 1 — Dynamic QR Card (Enters from LEFT in Phase 2) */}
+        <div className="hero-qr-card lg:absolute lg:top-24 lg:left-0 z-20 w-full max-w-[230px] rounded-2xl bg-white/95 backdrop-blur-md border border-[#E9EAF0] p-3.5 shadow-[0_20px_50px_rgba(17,19,24,0.1)]">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-xl bg-[#EAF1FF] text-[#302A91] flex items-center justify-center shrink-0 border border-[#5145D9]/15">
+              <QrCode className="w-6 h-6" strokeWidth={1.7} />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold text-[#111318]">Dynamic QR Card</div>
+              <div className="text-[10px] font-mono text-[#5145D9] truncate">qorbiqai.com/r/shop</div>
+              <div className="text-[10px] text-[#697080]">Permanent · Editable URL</div>
+            </div>
+          </div>
+        </div>
+
+        {/* LEFT CARD 2 — Google Review-Inspired Rating Card (Enters from LEFT in Phase 2) */}
+        <div className="hero-rating-card hidden sm:block lg:absolute lg:bottom-20 lg:left-0 z-20 w-[235px] rounded-2xl bg-[#F0EEFF]/95 backdrop-blur-md border border-[#5145D9]/15 p-3.5 shadow-[0_18px_42px_rgba(81,69,217,0.14)]">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[#302A91]">
+              Direct Google Flow
+            </span>
+            <div className="flex items-center gap-0.5 text-amber-500">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <Star key={i} className="w-3 h-3 fill-amber-400 text-amber-500" />
+              ))}
+            </div>
+          </div>
+          <p className="text-[11px] text-[#111318] leading-snug">
+            Customer reviews their own experience and posts directly on Google.
+          </p>
+        </div>
+
+        {/* BOTTOM-LEFT ANCHOR — Sculpted Matte Obsidian & Indigo NFC Counter Stand (Enters from BOTTOM) */}
+        <div className="hero-nfc-stand lg:absolute lg:bottom-3 lg:left-16 z-30 w-[195px] sm:w-[205px]">
+          <div className="relative rounded-[24px] bg-gradient-to-b from-[#1C1F2B] via-[#12141D] to-[#0A0B10] p-4 text-white border border-white/15 shadow-[0_30px_65px_rgba(11,11,15,0.34),inset_0_1px_0_rgba(255,255,255,0.22)]">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-4 top-2 h-px bg-gradient-to-r from-transparent via-white/45 to-transparent"
+            />
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A9A2FF]">
+                NFC Stand
+              </span>
+              <span className="w-6 h-6 rounded-full bg-[#5145D9]/30 border border-[#5145D9]/60 flex items-center justify-center text-[#C6C1FF]">
+                <Radio className="w-3.5 h-3.5" />
+              </span>
+            </div>
+
+            <div className="my-3 rounded-xl bg-white p-2.5 text-[#111318] flex flex-col items-center gap-1.5 shadow-inner">
+              <QrCode className="w-11 h-11 text-[#111318]" strokeWidth={1.6} />
+              <span className="text-[9px] font-mono font-semibold text-[#5145D9]">
+                Tap NFC · Scan QR
+              </span>
+            </div>
+
+            <div className="text-center text-[10px] text-slate-300 font-medium">
+              Instant Counter Touchpoint
+            </div>
+          </div>
+          {/* Architectural Weighted Base Plinth */}
+          <div className="mx-auto w-[86%] h-3.5 rounded-b-xl bg-gradient-to-b from-[#2E3140] to-[#13141D] border-x border-b border-white/15 shadow-[0_16px_32px_rgba(48,42,145,0.25)]" />
+        </div>
+
+        {/* CENTER/RIGHT FOCAL OBJECT — Precision Smartphone Interface (Enters from RIGHT, transforms to focal center) */}
+        <div className="hero-phone lg:absolute lg:top-8 lg:right-8 z-[25] w-full max-w-[295px] sm:max-w-[305px]">
+          <div className="rounded-[34px] bg-[#111318] p-2.5 shadow-[0_38px_90px_rgba(17,19,24,0.24),0_0_0_1px_rgba(255,255,255,0.12)]">
             <div className="rounded-[26px] bg-white overflow-hidden border border-slate-200/70">
-              {/* Top Notch & Route Header */}
-              <div className="px-4 pt-3 pb-2.5 bg-[#F8FAFC] border-b border-[#E9EAF0] flex items-center justify-between">
+              {/* Top Phone Bar */}
+              <div className="px-4 py-3 bg-[#F8FAFC] border-b border-[#E9EAF0] flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
                   <div className="w-5 h-5 rounded-md bg-blue-600 text-white flex items-center justify-center">
                     <QrCode className="w-3 h-3" />
                   </div>
-                  <span className="text-[11px] font-semibold text-[#111318]">
-                    Your Shop Name
-                  </span>
+                  <span className="text-[11px] font-bold text-[#111318]">Your Shop Name</span>
                 </div>
-                <span className="text-[9px] font-mono text-[#697080]">qorbiqai.com/r/shop</span>
+                <span className="text-[9px] font-mono text-[#697080]">EN · मराठी · हिंदी</span>
               </div>
 
-              {/* Clean Review Interface */}
               <div className="p-4 space-y-3">
-                {/* Customer Visit Topics */}
-                <div className="space-y-1.5">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[#697080]">
-                    Selected Visit Highlights
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {['Staff Hospitality', 'Cleanliness', 'Quick Billing'].map((topic, idx) => (
-                      <span
-                        key={topic}
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-medium border ${
-                          idx < 2
-                            ? 'bg-[#F0EEFF] text-[#5145D9] border-[#5145D9]/20'
-                            : 'bg-[#F5F7FA] text-[#697080] border-[#E9EAF0]'
-                        }`}
-                      >
-                        {topic}
-                      </span>
-                    ))}
-                  </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {['Customer Care', 'Cleanliness', 'Billing'].map((chip, idx) => (
+                    <span
+                      key={chip}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-medium border ${
+                        idx < 2
+                          ? 'bg-[#F0EEFF] text-[#5145D9] border-[#5145D9]/20'
+                          : 'bg-[#F5F7FA] text-[#697080] border-[#E9EAF0]'
+                      }`}
+                    >
+                      {chip}
+                    </span>
+                  ))}
                 </div>
 
-                {/* Customer Input */}
                 <div className="rounded-xl bg-[#F5F7FA] border border-[#E9EAF0] p-2.5 space-y-1">
                   <div className="text-[9px] font-semibold uppercase tracking-wider text-[#697080]">
-                    Customer Note
+                    Customer Visit Input
                   </div>
                   <p className="text-[11px] text-[#111318] leading-snug">{reviewInputText}</p>
                 </div>
 
-                {/* AI Assisted Unique Draft */}
-                <div className="rounded-xl bg-[#EAF1FF]/70 border border-[#5145D9]/20 p-3 space-y-1.5">
+                <div className="rounded-xl bg-[#EAF1FF]/80 border border-[#5145D9]/20 p-3 space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-semibold text-[#302A91] flex items-center gap-1">
                       <ShieldCheck className="w-3 h-3 text-[#5145D9]" />
                       <span>Unique Draft Ready</span>
                     </span>
-                    <span className="text-[9px] font-medium text-[#5145D9]">Editable</span>
+                    <span className="text-[9px] font-semibold text-[#5145D9] flex items-center gap-0.5">
+                      <Check className="w-2.5 h-2.5" />
+                      <span>Reserved</span>
+                    </span>
                   </div>
                   <p className="text-[11px] text-[#111318] leading-relaxed">{reviewDraftText}</p>
                 </div>
 
-                {/* Copy & Open Google Review Action */}
-                <div className="pt-0.5 flex items-center gap-2">
-                  <div className="px-2.5 py-2 rounded-xl border border-[#E9EAF0] bg-[#FFFFFF] text-[10px] font-semibold text-[#111318] flex items-center gap-1">
+                <div className="flex items-center gap-2 pt-0.5">
+                  <div className="px-2.5 py-2 rounded-xl border border-[#E9EAF0] bg-white text-[10px] font-semibold text-[#111318] flex items-center gap-1">
                     <Copy className="w-3 h-3 text-[#5145D9]" />
                     <span>Copy</span>
                   </div>
-                  <div className="flex-1 py-2 px-3 rounded-xl bg-[#5145D9] text-white text-[10px] font-semibold flex items-center justify-center gap-1.5 shadow-[0_8px_18px_rgba(81,69,217,0.28)]">
-                    <span>Post on Google</span>
+                  <div className="flex-1 py-2 px-3 rounded-xl bg-[#5145D9] text-white text-[10px] font-semibold flex items-center justify-center gap-1.5 shadow-[0_8px_20px_rgba(81,69,217,0.3)]">
+                    <span>Continue to Google</span>
                     <ExternalLink className="w-3 h-3" />
                   </div>
                 </div>
               </div>
             </div>
           </div>
+        </div>
 
-          {/* 3. SUPPORTING FLOATING QR CARD (glides smoothly into composition on scroll) */}
-          <motion.div
-            style={{ x: qrCardX, y: qrCardY }}
-            className="hidden sm:flex items-center gap-3 absolute -bottom-5 -right-2 rounded-2xl bg-white/95 backdrop-blur-md border border-[#E9EAF0] px-4 py-3 shadow-[0_18px_40px_rgba(17,19,24,0.12)]"
-          >
-            <div className="w-9 h-9 rounded-xl bg-[#EAF1FF] text-[#5145D9] flex items-center justify-center shrink-0">
-              <Check className="w-4 h-4" />
-            </div>
-            <div>
-              <div className="text-[11px] font-semibold text-[#111318]">Dynamic QR Card</div>
-              <div className="text-[10px] text-[#697080]">Permanent link · Zero reprints</div>
-            </div>
-          </motion.div>
-        </motion.div>
-      </motion.div>
-    </motion.div>
+        {/* BOTTOM-RIGHT PANEL — Analytics Dashboard Panel (Emerges from BOTTOM-RIGHT in Phase 2) */}
+        <div className="hero-analytics-card hidden sm:block lg:absolute lg:bottom-4 lg:right-0 z-30 w-[235px] rounded-2xl bg-white/95 backdrop-blur-md border border-[#E9EAF0] p-3.5 shadow-[0_22px_50px_rgba(17,19,24,0.12)]">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-bold text-[#111318] flex items-center gap-1.5">
+              <BarChart3 className="w-3.5 h-3.5 text-[#5145D9]" />
+              <span>Funnel Activity</span>
+            </span>
+            <span className="text-[9px] font-semibold text-[#5145D9] bg-[#F0EEFF] px-2 py-0.5 rounded-full">
+              Live
+            </span>
+          </div>
+          <div className="grid grid-cols-6 gap-1.5 items-end h-10">
+            {[42, 60, 52, 76, 84, 96].map((h, i) => (
+              <div
+                key={i}
+                className={`rounded-t-md ${i >= 4 ? 'bg-[#5145D9]' : 'bg-[#EAF1FF]'}`}
+                style={{ height: `${h}%` }}
+              />
+            ))}
+          </div>
+          <div className="mt-1.5 text-[10px] text-[#697080]">
+            Scans · AI Drafts · Google Clicks
+          </div>
+        </div>
+      </div>
+    </div>
   );
 };
