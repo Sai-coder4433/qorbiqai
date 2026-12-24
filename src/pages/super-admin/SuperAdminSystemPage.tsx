@@ -62,7 +62,7 @@ export const SuperAdminSystemPage: React.FC = () => {
     pinCode: '',
     country: 'India',
     supportHours: 'Monday – Friday, 10:00 AM – 6:00 PM IST',
-    websiteUrl: 'https://qorbiq.ai',
+    websiteUrl: 'https://qorbiqai.com',
     gstin: '',
     taxApplicable: false
   });
@@ -533,7 +533,7 @@ export const SuperAdminSystemPage: React.FC = () => {
 
               {/* Checklist items list */}
               <div className="space-y-3">
-                {checklist.items
+                {(Array.isArray(checklist.items) ? checklist.items : [])
                   .filter((item: any) => checklistFilter === 'all' || item.category === checklistFilter)
                   .map((item: any) => (
                     <div
