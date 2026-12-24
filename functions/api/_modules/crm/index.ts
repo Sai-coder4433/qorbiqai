@@ -42,32 +42,90 @@ export async function handleCrmRoutes(ctx: ApiContext): Promise<Response | null>
     }
 
     const leadId = `lead_${crypto.randomUUID().replace(/-/g, '').substring(0, 12)}`;
+    const notifId = `notif_${Date.now()}_${leadId.slice(-6)}`;
     const nowIso = new Date().toISOString();
 
-    // Fault-isolated CRM persistence: failure must never disrupt website availability
-    createFirestoreDoc({
-      projectId: ctx.projectId,
-      apiKey: ctx.apiKey,
-      collectionPath: 'crm_leads',
-      docId: leadId,
-      data: {
-        id: leadId,
-        name: parsed.data.name,
-        email: parsed.data.email,
-        phone: parsed.data.phone || '',
-        businessName: parsed.data.businessName || '',
-        category: parsed.data.category || 'General Inquiry',
-        city: parsed.data.city || '',
-        googleBusinessUrl: parsed.data.googleBusinessUrl || '',
-        message: parsed.data.message || '',
-        status: 'NEW',
-        source: url.pathname,
-        createdAt: nowIso,
-        updatedAt: nowIso
+    // Fault-isolated CRM persistence + admin notification + owner email alert
+    (async () => {
+      try {
+        const adminHeader = await getFirebaseAdminAuthHeader({
+          clientEmail: ctx.env.FIREBASE_CLIENT_EMAIL,
+          privateKey: ctx.env.FIREBASE_PRIVATE_KEY
+        }).catch(() => null);
+
+        await createFirestoreDoc({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionPath: 'crm_leads',
+          docId: leadId,
+          authHeader: adminHeader || undefined,
+          data: {
+            id: leadId,
+            name: parsed.data.name,
+            email: parsed.data.email,
+            phone: parsed.data.phone || '',
+            businessName: parsed.data.businessName || '',
+            category: parsed.data.category || 'General Inquiry',
+            city: parsed.data.city || '',
+            googleBusinessUrl: parsed.data.googleBusinessUrl || '',
+            message: parsed.data.message || '',
+            status: 'NEW',
+            source: url.pathname,
+            createdAt: nowIso,
+            updatedAt: nowIso
+          }
+        });
+
+        if (adminHeader) {
+          await createFirestoreDoc({
+            projectId: ctx.projectId,
+            apiKey: ctx.apiKey,
+            collectionPath: 'admin_notifications',
+            docId: notifId,
+            authHeader: adminHeader,
+            data: {
+              id: notifId,
+              type: 'CONTACT_LEAD',
+              title: `New Contact Inquiry: ${parsed.data.name}`,
+              message: `${parsed.data.businessName ? `${parsed.data.businessName} · ` : ''}${parsed.data.phone || parsed.data.email}${parsed.data.message ? ` — ${parsed.data.message.slice(0, 100)}` : ''}`,
+              leadId,
+              read: false,
+              link: '/super-admin/leads',
+              createdAt: nowIso
+            }
+          }).catch(() => undefined);
+        }
+
+        const resendKey = (ctx.env.RESEND_API_KEY || '').trim();
+        if (resendKey) {
+          await fetch('https://api.resend.com/emails', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${resendKey}`
+            },
+            body: JSON.stringify({
+              from: ctx.env.RESEND_FROM_EMAIL || 'Qorbiq AI Alerts <noreply@qorbiqai.com>',
+              to: ['chakankarsai@gmail.com'],
+              subject: `[Qorbiq AI Lead] ${parsed.data.name}${parsed.data.businessName ? ` (${parsed.data.businessName})` : ''}`,
+              html: `
+                <h2>New Contact Us Inquiry</h2>
+                <p><strong>Name:</strong> ${parsed.data.name}</p>
+                <p><strong>Email:</strong> ${parsed.data.email}</p>
+                <p><strong>Phone:</strong> ${parsed.data.phone || '—'}</p>
+                <p><strong>Business:</strong> ${parsed.data.businessName || '—'}</p>
+                <p><strong>City:</strong> ${parsed.data.city || '—'}</p>
+                <p><strong>Message:</strong> ${parsed.data.message || '—'}</p>
+                <p><a href="https://qorbiqai.com/super-admin/leads">Open Contact Leads in Super Admin</a></p>
+              `
+            }),
+            signal: AbortSignal.timeout(5000)
+          }).catch(() => undefined);
+        }
+      } catch (err: unknown) {
+        console.warn('[crm] non-fatal lead save error:', err instanceof Error ? err.message : 'unknown');
       }
-    }).catch((err: unknown) => {
-      console.warn('[crm] non-fatal lead save error:', err instanceof Error ? err.message : 'unknown');
-    });
+    })();
 
     return jsonResponse(
       {
@@ -77,6 +135,90 @@ export async function handleCrmRoutes(ctx: ApiContext): Promise<Response | null>
       },
       201
     );
+  }
+
+  // Admin Notifications (Master Super Admin or Employee with 'leads' section)
+  if (url.pathname === '/api/crm/notifications' && request.method === 'GET') {
+    const adminErr = await requireAdminAccess(ctx, 'leads');
+    if (adminErr) return adminErr;
+    const adminHeader = !ctx.authUser?.isMasterAdmin
+      ? await getFirebaseAdminAuthHeader({
+          clientEmail: ctx.env.FIREBASE_CLIENT_EMAIL,
+          privateKey: ctx.env.FIREBASE_PRIVATE_KEY
+        }).catch(() => null)
+      : null;
+    const readAuth = adminHeader || ctx.authHeader;
+
+    try {
+      const [notifs, leads] = await Promise.all([
+        runFirestoreQuery({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionId: 'admin_notifications',
+          orderByDescField: 'createdAt',
+          limit: 30,
+          authHeader: readAuth
+        }).catch(() => []),
+        runFirestoreQuery({
+          projectId: ctx.projectId,
+          apiKey: ctx.apiKey,
+          collectionId: 'crm_leads',
+          orderByDescField: 'createdAt',
+          limit: 20,
+          authHeader: readAuth
+        }).catch(() => [])
+      ]);
+
+      const combined = notifs.length > 0
+        ? notifs
+        : leads.map((l) => ({
+            id: `lead_notif_${String(l.id || '')}`,
+            type: 'CONTACT_LEAD',
+            title: `Contact Inquiry: ${String(l.name || 'Customer')}`,
+            message: `${l.businessName ? `${String(l.businessName)} · ` : ''}${String(l.phone || l.email || '')}`,
+            read: String(l.status || 'NEW').toUpperCase() !== 'NEW',
+            link: '/super-admin/leads',
+            createdAt: String(l.createdAt || new Date().toISOString())
+          }));
+
+      return jsonResponse({ notifications: combined });
+    } catch {
+      return jsonResponse({ notifications: [] });
+    }
+  }
+
+  if (url.pathname === '/api/crm/notifications/read' && request.method === 'POST') {
+    const adminErr = await requireAdminAccess(ctx, 'leads');
+    if (adminErr) return adminErr;
+    const adminHeader = await getFirebaseAdminAuthHeader({
+      clientEmail: ctx.env.FIREBASE_CLIENT_EMAIL,
+      privateKey: ctx.env.FIREBASE_PRIVATE_KEY
+    }).catch(() => null);
+    const writeAuth = adminHeader || ctx.authHeader;
+    try {
+      const notifs = await runFirestoreQuery({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        collectionId: 'admin_notifications',
+        limit: 30,
+        authHeader: writeAuth
+      }).catch(() => []);
+      for (const n of notifs) {
+        if (!n.read && n.id) {
+          await patchFirestoreDoc({
+            projectId: ctx.projectId,
+            apiKey: ctx.apiKey,
+            collectionPath: 'admin_notifications',
+            docId: String(n.id),
+            data: { read: true },
+            authHeader: writeAuth
+          }).catch(() => undefined);
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return jsonResponse({ success: true });
   }
 
   // Admin CRM Lead Management Routes (Master Super Admin or Employee with 'leads' section enabled)

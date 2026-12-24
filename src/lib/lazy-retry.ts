@@ -4,20 +4,8 @@ const RELOAD_STORAGE_KEY = 'qorbiq_chunk_reload_at';
 const RELOAD_COOLDOWN_MS = 12_000;
 
 export function isChunkLoadError(err: unknown): boolean {
-  const msg =
-    err instanceof Error
-      ? err.message
-      : typeof err === 'string'
-      ? err
-      : '';
-  const lower = msg.toLowerCase();
-  return (
-    lower.includes('failed to fetch dynamically imported module') ||
-    lower.includes('importing a module script failed') ||
-    lower.includes('error loading dynamically imported module') ||
-    lower.includes('chunkloaderror') ||
-    lower.includes('loading chunk')
-  );
+  const s = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
+  return /dynamically imported|importing a module|reading 'default'|chunk/.test(s);
 }
 
 /**
@@ -46,10 +34,11 @@ export function lazyWithRetry<T extends ComponentType<any>>(
 ): LazyExoticComponent<T> {
   return lazy(async () => {
     try {
-      return await importer();
+      const mod = await importer();
+      if (!mod?.default) throw new Error("reading 'default'");
+      return mod;
     } catch (err: unknown) {
       if (isChunkLoadError(err) && attemptStaleChunkReload()) {
-        // Wait cleanly while browser reloads into the fresh index.html & chunks
         return await new Promise<{ default: T }>(() => {});
       }
       throw err;

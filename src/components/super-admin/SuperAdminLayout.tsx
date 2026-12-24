@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
+  Bell,
   ShieldAlert,
   ShieldCheck,
   LayoutDashboard,
@@ -25,6 +26,7 @@ import {
   Settings as SettingsIcon
 } from 'lucide-react';
 import { useAuth } from '../../lib/auth-context.tsx';
+import { getAuthHeaders } from '../../lib/fresh-test-api.ts';
 
 interface SuperAdminLayoutProps {
   children: React.ReactNode;
@@ -35,6 +37,47 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ children }) 
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [notifications, setNotifications] = useState<Array<{
+    id: string;
+    title: string;
+    message: string;
+    read: boolean;
+    link?: string;
+    createdAt?: string;
+  }>>([]);
+  const [showNotifications, setShowNotifications] = useState(false);
+
+  const loadNotifications = async () => {
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch('/api/crm/notifications', { headers });
+      if (!res.ok) return;
+      const data = (await res.json()) as { notifications?: Array<any> };
+      if (Array.isArray(data.notifications)) {
+        setNotifications(data.notifications);
+      }
+    } catch {
+      // ignore non-fatal notification poll error
+    }
+  };
+
+  useEffect(() => {
+    loadNotifications();
+    const timer = setInterval(loadNotifications, 30_000);
+    return () => clearInterval(timer);
+  }, [location.pathname]);
+
+  const unreadCount = (Array.isArray(notifications) ? notifications : []).filter((n) => !n.read).length;
+
+  const handleMarkAllRead = async () => {
+    try {
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      const headers = await getAuthHeaders();
+      await fetch('/api/crm/notifications/read', { method: 'POST', headers });
+    } catch {
+      // ignore
+    }
+  };
 
   const handleAdminLogout = async () => {
     await logout();
@@ -171,12 +214,27 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ children }) 
           </div>
           <span className="font-bold text-sm tracking-tight text-slate-900">Qorbiq AI Admin</span>
         </div>
-        <button
-          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
-        >
-          {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowNotifications((s) => !s)}
+            className="relative p-2 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
+            aria-label="Notifications"
+          >
+            <Bell className="w-4 h-4" />
+            {unreadCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">
+                {unreadCount}
+              </span>
+            )}
+          </button>
+          <button
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+          >
+            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+        </div>
       </div>
 
       {/* Super Admin White/Clean Brand Sidebar */}
@@ -188,19 +246,74 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ children }) 
         <div className="space-y-6">
           {/* Header Brand */}
           <div className="space-y-1">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-xs">
-                <ShieldCheck className="w-4 h-4" />
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-xs">
+                  <ShieldCheck className="w-4 h-4" />
+                </div>
+                <div>
+                  <span className="font-extrabold text-sm tracking-tight text-slate-900 block leading-tight">
+                    Qorbiq AI
+                  </span>
+                  <span className="text-[10px] text-blue-600 font-mono tracking-wider uppercase font-semibold">
+                    {isMasterAdmin ? 'Super Admin Master' : 'Staff Portal'}
+                  </span>
+                </div>
               </div>
-              <div>
-                <span className="font-extrabold text-sm tracking-tight text-slate-900 block leading-tight">
-                  Qorbiq AI
-                </span>
-                <span className="text-[10px] text-blue-600 font-mono tracking-wider uppercase font-semibold">
-                  {isMasterAdmin ? 'Super Admin Master' : 'Staff Portal'}
-                </span>
-              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowNotifications((s) => !s)}
+                className="relative p-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 cursor-pointer"
+                aria-label="Admin Notifications"
+                title="Notifications"
+              >
+                <Bell className="w-4 h-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
             </div>
+
+            {showNotifications && (
+              <div className="mt-2 p-3 rounded-2xl bg-white border border-slate-200 shadow-lg space-y-2.5 text-xs">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                  <span className="font-bold text-slate-900">Notifications ({unreadCount} new)</span>
+                  {unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleMarkAllRead}
+                      className="text-[10px] font-bold text-blue-600 hover:underline cursor-pointer"
+                    >
+                      Mark all read
+                    </button>
+                  )}
+                </div>
+                {notifications.length === 0 ? (
+                  <p className="text-[11px] text-slate-500 py-2 text-center">No notifications yet.</p>
+                ) : (
+                  <div className="max-h-56 overflow-y-auto space-y-1.5">
+                    {notifications.slice(0, 8).map((n) => (
+                      <Link
+                        key={n.id}
+                        to={n.link || '/super-admin/leads'}
+                        onClick={() => setShowNotifications(false)}
+                        className={`block p-2 rounded-xl border transition-colors ${
+                          n.read
+                            ? 'bg-slate-50 border-slate-100 text-slate-600'
+                            : 'bg-blue-50/70 border-blue-200 text-slate-900'
+                        }`}
+                      >
+                        <div className="font-bold text-[11px] leading-snug">{n.title}</div>
+                        <div className="text-[10px] text-slate-600 line-clamp-2 mt-0.5">{n.message}</div>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             <div className="mt-2 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between text-[11px] text-slate-600">
               <span className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
