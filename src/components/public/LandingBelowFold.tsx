@@ -340,13 +340,13 @@ export const LandingBelowFold: React.FC = () => {
                   {isMiddleViolet && (
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-y-0 -inset-x-10 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/25 to-transparent translate-x-[260%] group-hover:-translate-x-[260%] transition-transform duration-700 ease-out"
+                      className="pointer-events-none absolute top-0 bottom-0 left-0 w-2/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/35 to-transparent translate-x-[180%] group-hover:-translate-x-[130%] transition-transform duration-700 ease-out"
                     />
                   )}
                   {isDarkFeatured && (
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-y-0 -inset-x-10 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-slate-300/25 to-transparent translate-x-[260%] group-hover:-translate-x-[260%] transition-transform duration-700 ease-out"
+                      className="pointer-events-none absolute top-0 bottom-0 left-0 w-2/3 -skew-x-12 bg-gradient-to-r from-transparent via-slate-100/40 to-transparent translate-x-[180%] group-hover:-translate-x-[130%] transition-transform duration-700 ease-out"
                     />
                   )}
                   <div className="relative z-10 space-y-5">
