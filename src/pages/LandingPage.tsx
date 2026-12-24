@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 
 import { Link } from 'react-router-dom';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { ArrowRight, ShieldCheck } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { PublicNavbar } from '../components/public/PublicNavbar.tsx';
 import { Hero3DComposition } from '../components/public/Hero3DComposition.tsx';
 
@@ -25,7 +25,6 @@ const HERO_CONTENT: Record<
     sub: string;
     ctaPrimary: string;
     ctaSecondary: string;
-    trust: string;
     reviewInput: string;
     reviewDraft: string;
   }
@@ -36,7 +35,6 @@ const HERO_CONTENT: Record<
     sub: 'Collect genuine customer feedback, simplify Google review sharing and understand what your customers think — all through one intelligent platform.',
     ctaPrimary: 'Get Started',
     ctaSecondary: 'Explore How It Works',
-    trust: 'Customers write from real visits and post directly on Google.',
     reviewInput: '"Friendly guidance at the desk, neat display, and quick billing."',
     reviewDraft:
       'Attentive counter assistance, tidy showroom, and clear billing made our visit smooth and effortless.'
@@ -47,7 +45,6 @@ const HERO_CONTENT: Record<
     sub: 'ग्राहकांचा अस्सल अभिप्राय गोळा करा, Google रिव्ह्यू शेअरिंग सोपे करा आणि तुमच्या ग्राहकांना काय आवडते ते समजून घ्या — एकाच स्मार्ट प्लॅटफॉर्मवरून.',
     ctaPrimary: 'Get Started',
     ctaSecondary: 'Explore How It Works',
-    trust: 'ग्राहक स्वतःच्या खऱ्या अनुभवातून लिहितात आणि थेट Google वर पोस्ट करतात.',
     reviewInput: '"काउंटरवर छान मार्गदर्शन, स्वच्छ जागा आणि वेगवान बिलिंग."',
     reviewDraft:
       'काउंटरवरील स्टाफचे सहकार्य उत्तम होते, स्वच्छ वातावरण आणि जलद बिलिंगमुळे आमचा अनुभव खूप चांगला राहिला.'
@@ -58,7 +55,6 @@ const HERO_CONTENT: Record<
     sub: 'ग्राहकों की वास्तविक प्रतिक्रिया जुटाएं, Google रिव्यू शेयर करना आसान बनाएं और समझें कि ग्राहक क्या पसंद करते हैं — एक ही स्मार्ट प्लेटफ़ॉर्म से।',
     ctaPrimary: 'Get Started',
     ctaSecondary: 'Explore How It Works',
-    trust: 'ग्राहक अपने वास्तविक अनुभव से लिखते हैं और सीधे Google पर पोस्ट करते हैं।',
     reviewInput: '"काउंटर पर अच्छा व्यवहार, साफ माहौल और तेज़ बिलिंग।"',
     reviewDraft:
       'काउंटर पर स्टाफ का व्यवहार बहुत अच्छा रहा, साफ-सुथरी जगह और तेज़ बिलिंग से पूरा अनुभव सहज रहा।'
@@ -67,8 +63,7 @@ const HERO_CONTENT: Record<
 
 export const LandingPage: React.FC = () => {
   const [lang, setLang] = useState<LandingLang>('en');
-  const heroTrackRef = useRef<HTMLDivElement>(null);
-  const progressBarRef = useRef<HTMLDivElement>(null);
+  const heroSectionRef = useRef<HTMLElement>(null);
   const quickRotateX = useRef<((val: number) => void) | null>(null);
   const quickRotateY = useRef<((val: number) => void) | null>(null);
 
@@ -77,57 +72,52 @@ export const LandingPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    const trackEl = heroTrackRef.current;
-    if (!trackEl) return;
+    const heroEl = heroSectionRef.current;
+    if (!heroEl) return;
 
     const mm = gsap.matchMedia();
 
-    // Desktop (1024px+): Single master ScrollTrigger on deterministic CSS sticky track (175vh)
+    // Desktop (1024px+): Immediate arrival choreography where all 4 product boxes animate in from distinct directions and settle into their grid positions
     mm.add('(min-width: 1024px) and (prefers-reduced-motion: no-preference)', () => {
-      const stage = trackEl.querySelector('.hero-3d-stage');
+      const stage = heroEl.querySelector('.hero-3d-stage');
       if (stage && window.matchMedia('(pointer: fine)').matches) {
         quickRotateX.current = gsap.quickTo(stage, 'rotateX', { duration: 0.45, ease: 'power3.out' });
         quickRotateY.current = gsap.quickTo(stage, 'rotateY', { duration: 0.45, ease: 'power3.out' });
       }
 
-      // STAGE 1: Ordered cinematic entrance
       const intro = gsap.timeline({ defaults: { ease: 'power3.out' } });
       intro
-        .fromTo('.hero-eyebrow', { y: 12, opacity: 0 }, { y: 0, opacity: 1, duration: 0.4, clearProps: 'transform,opacity' })
-        .fromTo('.hero-line-word', { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, stagger: 0.1, clearProps: 'transform,opacity' }, '-=0.2')
-        .fromTo('.hero-sub', { y: 14, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, clearProps: 'transform,opacity' }, '-=0.3')
-        .fromTo('.hero-cta', { y: 12, opacity: 0 }, { y: 0, opacity: 1, duration: 0.4, stagger: 0.08, clearProps: 'transform,opacity' }, '-=0.25')
-        .fromTo('.hero-trust', { opacity: 0 }, { opacity: 1, duration: 0.35, clearProps: 'opacity' }, '-=0.15')
-        .fromTo('.hero-phone', { y: 20, opacity: 0, scale: 0.97 }, { y: 0, opacity: 1, scale: 1, duration: 0.55, clearProps: 'transform,opacity' }, '-=0.45')
-        .fromTo('.hero-dashboard-card', { y: -16, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, clearProps: 'transform,opacity' }, '-=0.35')
-        .fromTo('.hero-qr-card', { x: 18, opacity: 0 }, { x: 0, opacity: 1, duration: 0.4, clearProps: 'transform,opacity' }, '-=0.3')
-        .fromTo('.hero-nfc-stand', { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, clearProps: 'transform,opacity' }, '-=0.3');
-
-      // STAGES 2 -> 3: Scrubbed scroll composition refinement & natural transition into Section 02
-      const scrollTl = gsap.timeline({
-        scrollTrigger: {
-          trigger: trackEl,
-          start: 'top 64px',
-          end: 'bottom bottom',
-          scrub: 0.65,
-          invalidateOnRefresh: true,
-          onUpdate: (self) => {
-            if (progressBarRef.current) {
-              progressBarRef.current.style.transform = `scaleX(${Math.max(0.08, self.progress)})`;
-            }
-          }
-        }
-      });
-
-      scrollTl
-        .to('.hero-phone', { scale: 1.03, rotateY: -2, duration: 0.55, ease: 'power1.inOut' }, 0)
-        .to('.hero-nfc-stand', { y: -8, rotateY: 4, duration: 0.55, ease: 'power1.inOut' }, 0)
-        .to('.hero-dashboard-card, .hero-qr-card', { y: -6, duration: 0.55, ease: 'power1.inOut' }, 0)
-        .to('.hero-copy-col', { y: -18, opacity: 0.72, duration: 0.45, ease: 'power1.in' }, 0.55)
-        .to('.hero-3d-wrapper', { y: -14, scale: 0.98, duration: 0.45, ease: 'power1.in' }, 0.55);
+        .fromTo('.hero-eyebrow', { y: 12, opacity: 0 }, { y: 0, opacity: 1, duration: 0.38, clearProps: 'transform,opacity' })
+        .fromTo('.hero-line-word', { y: 28, opacity: 0 }, { y: 0, opacity: 1, duration: 0.52, stagger: 0.09, clearProps: 'transform,opacity' }, '-=0.2')
+        .fromTo('.hero-sub', { y: 14, opacity: 0 }, { y: 0, opacity: 1, duration: 0.42, clearProps: 'transform,opacity' }, '-=0.28')
+        .fromTo('.hero-cta', { y: 12, opacity: 0 }, { y: 0, opacity: 1, duration: 0.38, stagger: 0.07, clearProps: 'transform,opacity' }, '-=0.24')
+        .fromTo(
+          '.hero-dashboard-card',
+          { x: -48, y: -28, scale: 0.9, rotateY: -10, opacity: 0 },
+          { x: 0, y: 0, scale: 1, rotateY: 0, opacity: 1, duration: 0.65, clearProps: 'transform,opacity' },
+          0.16
+        )
+        .fromTo(
+          '.hero-qr-card',
+          { x: -56, y: 10, scale: 0.9, rotateY: -8, opacity: 0 },
+          { x: 0, y: 0, scale: 1, rotateY: 0, opacity: 1, duration: 0.62, clearProps: 'transform,opacity' },
+          0.28
+        )
+        .fromTo(
+          '.hero-nfc-stand',
+          { x: -24, y: 48, scale: 0.88, rotateX: 14, opacity: 0 },
+          { x: 0, y: 0, scale: 1, rotateX: 0, opacity: 1, duration: 0.66, clearProps: 'transform,opacity' },
+          0.4
+        )
+        .fromTo(
+          '.hero-phone',
+          { x: 56, y: 26, scale: 0.9, rotateY: 12, opacity: 0 },
+          { x: 0, y: 0, scale: 1, rotateY: 0, opacity: 1, duration: 0.72, clearProps: 'transform,opacity' },
+          0.24
+        );
     });
 
-    // Mobile & Tablet (< 1024px): Dedicated staged vertical choreography (immediate copy + card-by-card entrance)
+    // Mobile & Tablet (< 1024px): Immediate copy entrance + directional entrance as each hero box enters view, settling cleanly in place
     mm.add('(max-width: 1023px) and (prefers-reduced-motion: no-preference)', () => {
       const mobileIntro = gsap.timeline({ defaults: { ease: 'power3.out' } });
       mobileIntro
@@ -135,25 +125,32 @@ export const LandingPage: React.FC = () => {
         .fromTo('.hero-line-word', { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, stagger: 0.08, clearProps: 'transform,opacity' }, '-=0.2')
         .fromTo('.hero-sub, .hero-cta', { y: 12, opacity: 0 }, { y: 0, opacity: 1, duration: 0.4, stagger: 0.06, clearProps: 'transform,opacity' }, '-=0.25');
 
-      // Mobile Hero Visual elements animate into view smoothly when scrolled / mounted
-      ['.hero-dashboard-card', '.hero-qr-card', '.hero-nfc-stand', '.hero-phone'].forEach((sel, idx) => {
-        const el = trackEl.querySelector(sel);
+      const boxAnimations = [
+        { sel: '.hero-dashboard-card', x: -28, y: 18 },
+        { sel: '.hero-qr-card', x: 28, y: 18 },
+        { sel: '.hero-nfc-stand', x: -24, y: 24 },
+        { sel: '.hero-phone', x: 24, y: 28 }
+      ];
+
+      boxAnimations.forEach(({ sel, x, y }, idx) => {
+        const el = heroEl.querySelector(sel);
         if (!el) return;
         gsap.fromTo(
           el,
-          { y: 20, scale: 0.96, opacity: 0.3 },
+          { x, y, scale: 0.92, opacity: 0 },
           {
+            x: 0,
             y: 0,
             scale: 1,
             opacity: 1,
-            duration: 0.45,
-            delay: idx * 0.04,
-            ease: 'power2.out',
+            duration: 0.55,
+            delay: idx * 0.08,
+            ease: 'power3.out',
             clearProps: 'transform,opacity',
             scrollTrigger: {
               trigger: el,
-              start: 'top 95%',
-              toggleActions: 'play none none reverse',
+              start: 'top 98%',
+              once: true,
               invalidateOnRefresh: true
             }
           }
@@ -192,15 +189,12 @@ export const LandingPage: React.FC = () => {
       {/* ================================================================= */}
       {/* SECTION 01: PRODUCT-LED HERO                                      */}
       {/* ================================================================= */}
-      <div
-        ref={heroTrackRef}
-        className="relative lg:h-[175vh] bg-[#FFFFFF] border-b border-[#E9EAF0]"
+      <section
+        ref={heroSectionRef}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+        className="relative bg-[#FFFFFF] border-b border-[#E9EAF0] lg:min-h-[calc(100vh-4rem)] lg:overflow-hidden flex items-center pt-8 pb-12 sm:pt-10 sm:pb-16 lg:py-10 px-4 sm:px-6 lg:px-8"
       >
-        <section
-          onMouseMove={handleMouseMove}
-          onMouseLeave={handleMouseLeave}
-          className="relative lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] lg:min-h-[600px] lg:overflow-hidden flex items-center pt-8 pb-12 sm:pt-10 sm:pb-14 lg:py-4 px-4 sm:px-6 lg:px-8"
-        >
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#E9EAF040_1px,transparent_1px),linear-gradient(to_bottom,#E9EAF040_1px,transparent_1px)] bg-[size:72px_72px] [mask-image:radial-gradient(ellipse_at_60%_35%,black_25%,transparent_80%)]"
@@ -269,24 +263,6 @@ export const LandingPage: React.FC = () => {
                   <span>{copy.ctaSecondary}</span>
                 </a>
               </div>
-
-              <div className="hero-trust pt-1 flex items-center justify-center lg:justify-start gap-2 text-[12px] text-[#697080]">
-                <ShieldCheck className="w-4 h-4 text-[#5145D9] shrink-0" />
-                <span>{copy.trust}</span>
-              </div>
-
-              <div className="hidden lg:flex items-center gap-3 pt-1 max-w-xs">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#697080] whitespace-nowrap">
-                  Scroll to explore
-                </span>
-                <div className="flex-1 h-1 rounded-full bg-[#E9EAF0] overflow-hidden">
-                  <div
-                    ref={progressBarRef}
-                    className="h-full w-full origin-left rounded-full bg-[#5145D9]"
-                    style={{ transform: 'scaleX(0.08)' }}
-                  />
-                </div>
-              </div>
             </div>
 
             <div className="hero-3d-intro lg:col-span-7 min-w-0">
@@ -296,8 +272,7 @@ export const LandingPage: React.FC = () => {
               />
             </div>
           </div>
-        </section>
-      </div>
+      </section>
 
       <Suspense fallback={<div className="py-20 text-center text-xs text-[#697080]">Loading platform experience...</div>}>
         <LandingBelowFold />
