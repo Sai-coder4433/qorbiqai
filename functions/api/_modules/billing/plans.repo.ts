@@ -99,7 +99,7 @@ export const DEFAULT_RECURRING_PLANS: SubscriptionPlanRecord[] = [
     code: 'MONTHLY',
     name: 'Qorbiq AI – Monthly AutoPay',
     tagline: 'Flexible monthly AutoPay with full AI & QR features.',
-    description: 'INR 299 billed every 1 month. Free QR + NFC stand eligible after the 2nd successful recurring debit.',
+    description: 'INR 299 billed every 1 month. NFC + QR Stand available separately at ₹399.',
     price: 299,
     currency: 'INR',
     intervalUnit: 'MONTH',
@@ -123,7 +123,7 @@ export const DEFAULT_RECURRING_PLANS: SubscriptionPlanRecord[] = [
       'Permanent Dynamic QR Code & NFC Smart Link',
       'Unique AI Review Drafts (English, Marathi, Hindi)',
       'AutoPay UPI / Card / eNACH Mandate (Cancel anytime)',
-      'NFC + QR Stand ships after 2nd successful recurring debit',
+      'NFC + QR Stand available separately at ₹399',
       'Instant Digital Payment Invoice'
     ],
     createdAt: '2026-12-22T00:00:00.000Z',

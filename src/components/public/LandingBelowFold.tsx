@@ -309,7 +309,7 @@ export const LandingBelowFold: React.FC = () => {
               const badgeLabel = isYearly ? 'Yearly' : plan.intervalCount === 6 ? '6 Months' : 'Monthly';
               const hardwareLine =
                 plan.hardwareEligibilityRule === 'AFTER_SECOND_RECURRING_DEBIT'
-                  ? 'Includes QR Code + NFC Stand (eligible after 2nd recurring debit)'
+                  ? 'NFC + QR Stand available separately for ₹399'
                   : 'Includes QR Code + NFC Stand shipped after activation';
               const cleanedFeatures = (
                 plan.features && plan.features.length > 0
@@ -320,9 +320,11 @@ export const LandingBelowFold: React.FC = () => {
                       'AI review assistance (EN, MR, HI)',
                       'Business dashboard & analytics'
                     ]
-              ).map((f) =>
-                /sequential gst/i.test(f) ? 'Instant Digital Payment Invoice' : f
-              );
+              ).map((f) => {
+                if (/sequential gst/i.test(f)) return 'Instant Digital Payment Invoice';
+                if (/2nd.*debit/i.test(f)) return 'NFC + QR Stand available separately at ₹399';
+                return f;
+              });
 
               return (
                 <div

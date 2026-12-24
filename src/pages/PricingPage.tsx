@@ -27,7 +27,7 @@ const FALLBACK_RECURRING_PLANS: RecurringPlanItem[] = [
     code: 'MONTHLY',
     name: 'Qorbiq AI – Monthly AutoPay',
     tagline: 'Flexible monthly AutoPay',
-    description: 'Billed ₹299 every 1 month. NFC + QR Stand eligible after the 2nd successful debit.',
+    description: 'Billed ₹299 every 1 month. NFC + QR Stand available separately at ₹399.',
     price: 299,
     currency: 'INR',
     intervalUnit: 'MONTH',
@@ -49,7 +49,7 @@ const FALLBACK_RECURRING_PLANS: RecurringPlanItem[] = [
       'Permanent Dynamic QR Code & NFC Smart Link',
       'Unique AI Review Drafts (English, Marathi, Hindi)',
       'AutoPay UPI / Card / eNACH Mandate (Cancel anytime)',
-      'NFC + QR Stand ships after 2nd successful debit',
+      'NFC + QR Stand available separately at ₹399',
       'Instant Digital Payment Invoice'
     ]
   },
@@ -310,11 +310,14 @@ export const PricingPage: React.FC = () => {
           const unitDisplay = isYearly ? 'year' : plan.intervalCount === 6 ? '6 m' : 'month';
           const hardwareNote =
             plan.hardwareEligibilityRule === 'AFTER_SECOND_RECURRING_DEBIT'
-              ? 'NFC + QR Stand ships after 2nd recurring debit'
+              ? 'NFC + QR Stand available separately at ₹399'
               : 'NFC + QR Stand ships after activation';
-          const cleanedFeatures = (plan.features || []).map((f) =>
-            /sequential gst/i.test(f) ? 'Instant Digital Payment Invoice' : f
-          );
+          const cleanedFeatures = (plan.features || []).map((f) => {
+            if (/sequential gst/i.test(f)) return 'Instant Digital Payment Invoice';
+            if (/2nd.*debit/i.test(f)) return 'NFC + QR Stand available separately at ₹399';
+            return f;
+          });
+          const isDarkFeatured = isFeatured && !isMiddleViolet;
 
           return (
             <div
@@ -323,9 +326,11 @@ export const PricingPage: React.FC = () => {
               className={`group relative overflow-hidden rounded-3xl p-6 sm:p-7 border-2 transition-all flex flex-col justify-between space-y-6 ${
                 isMiddleViolet
                   ? 'bg-gradient-to-br from-[#5145D9] to-[#302A91] text-white border-[#5145D9] shadow-xl'
-                  : isFeatured || isSelected
-                    ? 'bg-white border-[#5145D9] shadow-xl ring-2 ring-[#5145D9]/15'
-                    : 'bg-white border-slate-200 shadow-xs hover:border-slate-300'
+                  : isDarkFeatured
+                    ? 'bg-[#0B0B0F] text-white border-[#5145D9] shadow-2xl'
+                    : isSelected
+                      ? 'bg-white border-[#5145D9] shadow-xl ring-2 ring-[#5145D9]/15'
+                      : 'bg-white border-slate-200 shadow-xs hover:border-slate-300'
               }`}
             >
               {isMiddleViolet && (
@@ -334,8 +339,8 @@ export const PricingPage: React.FC = () => {
                   className="pointer-events-none absolute inset-y-0 -inset-x-10 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/25 to-transparent translate-x-[260%] group-hover:-translate-x-[260%] transition-transform duration-700 ease-out"
                 />
               )}
-              {isFeatured && !isMiddleViolet && (
-                <div className="absolute -top-3 right-6">
+              {isDarkFeatured && (
+                <div className="absolute top-5 right-6 z-10">
                   <span className="inline-flex items-center gap-1 bg-emerald-600 text-white font-black text-[10px] uppercase tracking-wider px-3 py-1 rounded-full shadow-xs">
                     <PenLine className="w-3 h-3" />
                     <span>Best Value</span>
@@ -350,29 +355,28 @@ export const PricingPage: React.FC = () => {
                       className={`text-[11px] font-bold uppercase tracking-wider px-3 py-0.5 rounded-full border ${
                         isMiddleViolet
                           ? 'bg-white/15 text-white border-white/20'
-                          : 'text-[#5145D9] bg-[#F0EEFF] border-[#5145D9]/20'
+                          : isDarkFeatured
+                            ? 'bg-[#5145D9] text-white border-[#5145D9]'
+                            : 'text-[#5145D9] bg-[#F0EEFF] border-[#5145D9]/20'
                       }`}
                     >
                       {intervalLabel}
                     </span>
-                    <span className={`text-[11px] font-mono ${isMiddleViolet ? 'text-white/75' : 'text-slate-500'}`}>
-                      v{plan.currentVersion}
-                    </span>
                   </div>
-                  <h3 className={`text-xl font-black ${isMiddleViolet ? 'text-white' : 'text-slate-900'}`}>{plan.name}</h3>
-                  <p className={`text-xs leading-relaxed ${isMiddleViolet ? 'text-white/80' : 'text-slate-500'}`}>{plan.description}</p>
+                  <h3 className={`text-xl font-black ${isMiddleViolet || isDarkFeatured ? 'text-white' : 'text-slate-900'}`}>{plan.name}</h3>
+                  <p className={`text-xs leading-relaxed ${isMiddleViolet ? 'text-white/80' : isDarkFeatured ? 'text-slate-300' : 'text-slate-500'}`}>{plan.description}</p>
                 </div>
 
-                <div className={`pt-2 pb-3 border-b ${isMiddleViolet ? 'border-white/15' : 'border-slate-100'}`}>
+                <div className={`pt-2 pb-3 border-b ${isMiddleViolet ? 'border-white/15' : isDarkFeatured ? 'border-white/10' : 'border-slate-100'}`}>
                   <div className="flex items-baseline gap-1.5">
-                    <span className={`text-4xl font-black ${isMiddleViolet ? 'text-white' : 'text-slate-900'}`}>
+                    <span className={`text-4xl font-black ${isMiddleViolet || isDarkFeatured ? 'text-white' : 'text-slate-900'}`}>
                       ₹{plan.price.toLocaleString('en-IN')}
                     </span>
-                    <span className={`text-xs font-semibold ${isMiddleViolet ? 'text-white/80' : 'text-slate-500'}`}>
+                    <span className={`text-xs font-semibold ${isMiddleViolet ? 'text-white/80' : isDarkFeatured ? 'text-slate-400' : 'text-slate-500'}`}>
                       / {unitDisplay}
                     </span>
                   </div>
-                  <span className={`text-[11px] mt-1 block ${isMiddleViolet ? 'text-white/75' : 'text-slate-500'}`}>
+                  <span className={`text-[11px] mt-1 block ${isMiddleViolet ? 'text-white/75' : isDarkFeatured ? 'text-slate-400' : 'text-slate-500'}`}>
                     Cancel anytime · Transparent billing
                   </span>
                 </div>
@@ -381,24 +385,26 @@ export const PricingPage: React.FC = () => {
                   className={`p-3 rounded-xl border flex items-center gap-2 text-xs font-semibold ${
                     isMiddleViolet
                       ? 'bg-white/10 border-white/15 text-white'
-                      : 'bg-slate-50 border-slate-200/80 text-slate-700'
+                      : isDarkFeatured
+                        ? 'bg-white/5 border-white/10 text-slate-200'
+                        : 'bg-slate-50 border-slate-200/80 text-slate-700'
                   }`}
                 >
-                  <Package className={`w-4 h-4 shrink-0 ${isMiddleViolet ? 'text-white' : 'text-[#5145D9]'}`} />
+                  <Package className={`w-4 h-4 shrink-0 ${isMiddleViolet ? 'text-white' : isDarkFeatured ? 'text-[#A9A2FF]' : 'text-[#5145D9]'}`} />
                   <span>{hardwareNote}</span>
                 </div>
 
                 <div className="space-y-2">
                   {cleanedFeatures.map((f, i) => (
-                    <div key={i} className={`flex items-start gap-2 text-xs ${isMiddleViolet ? 'text-white/95' : 'text-slate-700'}`}>
-                      <Check className={`w-4 h-4 shrink-0 mt-0.5 ${isMiddleViolet ? 'text-white' : 'text-[#5145D9]'}`} />
+                    <div key={i} className={`flex items-start gap-2 text-xs ${isMiddleViolet ? 'text-white/95' : isDarkFeatured ? 'text-slate-200' : 'text-slate-700'}`}>
+                      <Check className={`w-4 h-4 shrink-0 mt-0.5 ${isMiddleViolet ? 'text-white' : isDarkFeatured ? 'text-[#A9A2FF]' : 'text-[#5145D9]'}`} />
                       <span>{f}</span>
                     </div>
                   ))}
                 </div>
               </div>
 
-              <div className={`relative z-10 pt-4 border-t space-y-2 ${isMiddleViolet ? 'border-white/15' : 'border-slate-100'}`}>
+              <div className={`relative z-10 pt-4 border-t space-y-2 ${isMiddleViolet ? 'border-white/15' : isDarkFeatured ? 'border-white/10' : 'border-slate-100'}`}>
                 <button
                   type="button"
                   onClick={(e) => {
@@ -408,7 +414,7 @@ export const PricingPage: React.FC = () => {
                   className={`w-full py-3.5 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-all ${
                     isMiddleViolet
                       ? 'bg-white text-[#302A91] hover:bg-[#F0EEFF] shadow-md'
-                      : isFeatured
+                      : isDarkFeatured
                         ? 'bg-[#5145D9] hover:bg-[#302A91] text-white shadow-md'
                         : 'bg-slate-900 hover:bg-slate-800 text-white'
                   }`}
@@ -416,7 +422,7 @@ export const PricingPage: React.FC = () => {
                   <span>Subscribe — ₹{plan.price.toLocaleString('en-IN')}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
-                <div className={`flex items-center justify-center gap-1.5 text-[11px] ${isMiddleViolet ? 'text-white/75' : 'text-slate-500'}`}>
+                <div className={`flex items-center justify-center gap-1.5 text-[11px] ${isMiddleViolet ? 'text-white/75' : isDarkFeatured ? 'text-slate-400' : 'text-slate-500'}`}>
                   <Lock className="w-3 h-3" />
                   <span>UPI / Card / eNACH</span>
                 </div>
