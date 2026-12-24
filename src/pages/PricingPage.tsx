@@ -340,6 +340,12 @@ export const PricingPage: React.FC = () => {
                 />
               )}
               {isDarkFeatured && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 -inset-x-10 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-slate-300/25 to-transparent translate-x-[260%] group-hover:-translate-x-[260%] transition-transform duration-700 ease-out"
+                />
+              )}
+              {isDarkFeatured && (
                 <div className="absolute top-5 right-6 z-10">
                   <span className="inline-flex items-center gap-1 bg-emerald-600 text-white font-black text-[10px] uppercase tracking-wider px-3 py-1 rounded-full shadow-xs">
                     <PenLine className="w-3 h-3" />

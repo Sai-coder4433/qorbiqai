@@ -343,6 +343,12 @@ export const LandingBelowFold: React.FC = () => {
                       className="pointer-events-none absolute inset-y-0 -inset-x-10 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/25 to-transparent translate-x-[260%] group-hover:-translate-x-[260%] transition-transform duration-700 ease-out"
                     />
                   )}
+                  {isDarkFeatured && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-y-0 -inset-x-10 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-slate-300/25 to-transparent translate-x-[260%] group-hover:-translate-x-[260%] transition-transform duration-700 ease-out"
+                    />
+                  )}
                   <div className="relative z-10 space-y-5">
                     <div className="flex items-center justify-between gap-2">
                       <span
