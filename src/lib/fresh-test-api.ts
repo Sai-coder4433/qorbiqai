@@ -472,14 +472,15 @@ export async function getAuthHeaders(): Promise<Record<string, string>> {
 }
 
 /**
- * Cleans stray markdown/wrapping quotes and zero-width characters while
- * strictly preserving natural punctuation (., !, ?) and Devanagari danda (।).
+ * Cleans stray markdown/wrapping quotes, punctuation, brackets, hyphens, emojis,
+ * and zero-width characters while strictly preserving words and numeric digits.
  */
 export function sanitizeReviewText(generatedText: string): string {
   if (!generatedText) return '';
   return generatedText
+    .normalize('NFC')
     .replace(/[\u200B-\u200D\uFEFF]/g, '')
-    .replace(/^["'“”`]+|["'“”`]+$/g, '')
+    .replace(/[.,;:!?।॥"'“”‘’`()[\]{}<>\-–—_/\\|~@#$%^&*+=•·…]|\p{Extended_Pictographic}/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -1140,7 +1141,7 @@ export const freshTestApi = {
       sessionId: data.sessionId,
       generationId: data.generationId,
       requestId: data.requestId || payload.requestId,
-      reviewLength: data.reviewLength || params.reviewLength || 'medium',
+      reviewLength: data.reviewLength || params.reviewLength || 'short',
       wordCount: data.wordCount || (cleanDraft ? cleanDraft.split(/\s+/).filter(Boolean).length : 0),
       sentenceCount: data.sentenceCount,
       reviewId: data.reviewId,

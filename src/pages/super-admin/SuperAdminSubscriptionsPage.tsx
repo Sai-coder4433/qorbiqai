@@ -614,6 +614,25 @@ export const SuperAdminSubscriptionsPage: React.FC = () => {
               <div><span className="text-slate-400 block">Paid Through</span><strong>{detail.subscription.paidThroughDate ? new Date(String(detail.subscription.paidThroughDate)).toLocaleDateString('en-IN') : '—'}</strong></div>
             </div>
 
+            {(detail.subscription.cancellationReason || detail.subscription.cancellationDetails?.reason) && (
+              <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 space-y-1 text-xs">
+                <strong className="block">Cancellation Details</strong>
+                <div>
+                  Reason: <span className="font-semibold">{String(detail.subscription.cancellationReason || detail.subscription.cancellationDetails?.reason)}</span>
+                </div>
+                {(detail.subscription.cancelledAt || detail.subscription.cancellationDetails?.cancelledAt) && (
+                  <div>
+                    Cancelled At: {new Date(String(detail.subscription.cancelledAt || detail.subscription.cancellationDetails?.cancelledAt)).toLocaleString('en-IN')}
+                  </div>
+                )}
+                {(detail.subscription.effectiveCancellationDate || detail.subscription.cancellationDetails?.effectiveCancellationDate) && (
+                  <div>
+                    Effective End Date: {new Date(String(detail.subscription.effectiveCancellationDate || detail.subscription.cancellationDetails?.effectiveCancellationDate)).toLocaleDateString('en-IN')}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Audited Action Launcher */}
             <form onSubmit={handleRunAction} className="p-4 rounded-2xl border border-slate-200 space-y-3 bg-slate-50/50">
               <strong className="text-slate-900 block">Audited Admin Action (Requires Reason)</strong>

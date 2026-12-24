@@ -51,8 +51,9 @@ export interface CustomerDraftResult {
 export function sanitizeReviewText(generatedText: string): string {
   if (!generatedText) return '';
   return generatedText
+    .normalize('NFC')
     .replace(/[\u200B-\u200D\uFEFF]/g, '')
-    .replace(/^["'“”`]+|["'“”`]+$/g, '')
+    .replace(/[.,;:!?।॥"'“”‘’`()[\]{}<>\-–—_/\\|~@#$%^&*+=•·…]|\p{Extended_Pictographic}/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -135,7 +136,7 @@ export const customerApi = {
       wordCount: typeof data.wordCount === 'number' ? data.wordCount : undefined,
       sentenceCount: typeof data.sentenceCount === 'number' ? data.sentenceCount : undefined,
       reviewId: typeof data.reviewId === 'string' ? data.reviewId : undefined,
-      reviewLength: (data.reviewLength as CustomerDraftResult['reviewLength']) || params.reviewLength || 'medium',
+      reviewLength: (data.reviewLength as CustomerDraftResult['reviewLength']) || params.reviewLength || 'short',
       model: typeof data.model === 'string' ? data.model : undefined
     };
   }

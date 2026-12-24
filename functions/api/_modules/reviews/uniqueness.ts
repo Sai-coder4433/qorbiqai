@@ -42,7 +42,6 @@ export async function withShopLock<T>(shopId: string, fn: () => Promise<T>): Pro
 /**
  * Step 1: Normalize text for fingerprint hashing & similarity comparison.
  * Unicode NFC -> lowercase -> strip zero-width/emoji/punctuation -> collapse spaces.
- * Note: NEVER use this on the displayed draft — display text must preserve . , ! ? and danda ।.
  */
 export function normalizeForGate(text: string): string {
   return text
@@ -54,25 +53,85 @@ export function normalizeForGate(text: string): string {
     .trim();
 }
 
+const PROHIBITED_PUNCTUATION_REGEX = /[.,;:!?।॥"'“”‘’`()[\]{}<>\-–—_/\\|~@#$%^&*+=•·…]|\p{Extended_Pictographic}/gu;
+
+/**
+ * Safely strips all punctuation, brackets, hyphens, quotes, decorative symbols, and emojis
+ * while preserving every Unicode letter, Devanagari combining mark, and numeric digit.
+ */
+export function stripProhibitedPunctuation(text: string): string {
+  if (!text) return '';
+  return text
+    .normalize('NFC')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(PROHIBITED_PUNCTUATION_REGEX, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function hasProhibitedPunctuation(text: string): boolean {
+  PROHIBITED_PUNCTUATION_REGEX.lastIndex = 0;
+  return PROHIBITED_PUNCTUATION_REGEX.test(text);
+}
+
+/**
+ * Rejects spelled-out number words (e.g., "five stars", "one thousand nine hundred", "एक हजार")
+ * when numeric digits should be used instead.
+ */
+export function validateNumericDigits(
+  draft: string,
+  contextText: string
+): { ok: true } | { ok: false; reason: string } {
+  const spelledEnglishNumber =
+    /\b(?:one|two|three|four|five|six|seven|eight|nine)\s+(?:thousand|hundred)\b|\b(?:nineteen|twenty)\s+(?:fifty|sixty|seventy|eighty|ninety|twenty)\b/i;
+  const spelledDevanagariNumber =
+    /(?:^|\s)(?:एक|दोन|तीन|चार|पाच|सहा|सात|आठ|नऊ|दहा)\s+(?:हजार|शंभर|सौ)(?=\s|$)/u;
+  if (spelledEnglishNumber.test(draft) || spelledDevanagariNumber.test(draft)) {
+    return { ok: false, reason: 'NUMBER_SPELLED_OUT_USE_DIGITS' };
+  }
+
+  const spelledStars = /\b(?:one|two|three|four|five)\s+stars?\b/i;
+  if (spelledStars.test(draft)) {
+    return { ok: false, reason: 'RATING_SPELLED_OUT_USE_DIGITS' };
+  }
+
+  // Preserve explicit multi-digit numbers from business description/input (e.g. 1951) if referenced
+  const explicitYears = contextText.match(/\b(?:19|20)\d{2}\b/g) || [];
+  for (const yr of explicitYears) {
+    const centuryPrefix = yr.slice(0, 2) === '19' ? 'nineteen' : 'twenty';
+    if (new RegExp(`\\b${centuryPrefix}\\b`, 'i').test(draft) && !draft.includes(yr)) {
+      return { ok: false, reason: `YEAR_${yr}_CONVERTED_TO_WORDS` };
+    }
+  }
+
+  return { ok: true };
+}
+
 export function countWords(text: string): number {
   return text.trim().split(/\s+/).filter(Boolean).length;
 }
 
 export function countSentences(text: string, lang: SupportedReviewLang): number {
-  const regex = lang === 'marathi' || lang === 'hindi' ? /[।!?.]+/u : /[.!?]+/;
-  return text
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  const regex = lang === 'marathi' || lang === 'hindi' ? /[।!?.]+|\n+/u : /[.!?]+|\n+/;
+  const parts = trimmed
     .split(regex)
     .map((s) => s.trim())
-    .filter((s) => s.length > 0).length;
+    .filter((s) => s.length > 0);
+  return parts.length || 1;
 }
 
 export function checkLengthBounds(
   text: string,
   lang: SupportedReviewLang,
-  reviewLength: SupportedReviewLength
+  reviewLength: SupportedReviewLength,
+  sentenceCountOverride?: number
 ): { ok: true; words: number; sentences: number } | { ok: false; reason: string; words: number; sentences: number } {
   const words = countWords(text);
-  const sentences = countSentences(text, lang);
+  const sentences = typeof sentenceCountOverride === 'number' && sentenceCountOverride > 0
+    ? sentenceCountOverride
+    : countSentences(text, lang);
 
   if (reviewLength === 'short') {
     if (sentences === 1 && words >= 7 && words <= 22) {

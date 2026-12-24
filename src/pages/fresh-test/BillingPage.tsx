@@ -47,10 +47,22 @@ export const BillingPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Cancel AutoPay confirm modal
+  // Cancel Subscription confirm modal (2-step: Reason selection -> Final confirmation)
   const [showCancelModal, setShowCancelModal] = useState(false);
-  const [cancelReason, setCancelReason] = useState('');
+  const [cancelStep, setCancelStep] = useState<'reason' | 'confirm'>('reason');
+  const [cancelReasonOption, setCancelReasonOption] = useState('');
+  const [cancelOtherText, setCancelOtherText] = useState('');
   const [cancelling, setCancelling] = useState(false);
+
+  const CANCELLATION_REASONS = [
+    'Too expensive.',
+    'Not using the platform enough.',
+    'Missing a feature I need.',
+    'Technical issues.',
+    'Moving to another solution.',
+    'Business temporarily closed.',
+    'Other.'
+  ] as const;
 
   // Upgrade / Downgrade modal
   const [targetChangePlan, setTargetChangePlan] = useState<RecurringPlanItem | null>(null);
@@ -141,17 +153,32 @@ export const BillingPage: React.FC = () => {
   const lastPayment = data?.payments[0] || null;
   const recurringPlans = data?.recurringPlans || [];
 
+  const resolvedCancelReason =
+    cancelReasonOption === 'Other.'
+      ? cancelOtherText.trim()
+        ? `Other: ${cancelOtherText.trim()}`
+        : 'Other.'
+      : cancelReasonOption;
+
+  const openCancelModal = () => {
+    setCancelStep('reason');
+    setCancelReasonOption('');
+    setCancelOtherText('');
+    setShowCancelModal(true);
+  };
+
   const handleConfirmCancelAutopay = async () => {
-    if (!subId) return;
+    if (!subId || !cancelReasonOption) return;
     try {
       setCancelling(true);
       setError(null);
-      const res = await freshTestApi.cancelAutopaySubscription(subId, cancelReason || 'Owner requested cancellation');
+      const res = await freshTestApi.cancelAutopaySubscription(subId, resolvedCancelReason);
       setShowCancelModal(false);
-      setNotice(String(res.message || 'AutoPay cancelled. Your paid access remains active until expiry.'));
+      setCancelStep('reason');
+      setNotice(String(res.message || 'Subscription cancelled. Your paid access remains active until period expiry.'));
       await loadData();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Unable to cancel AutoPay with Cashfree.');
+      setError(err instanceof Error ? err.message : 'Unable to cancel subscription right now.');
     } finally {
       setCancelling(false);
     }
@@ -340,15 +367,14 @@ export const BillingPage: React.FC = () => {
           {/* Customer Self-Service Actions */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <div className="flex flex-wrap items-center gap-2">
-              {paymentSource === 'cashfree_autopay' &&
-                subscriptionStatus !== 'CANCELLED' &&
+              {subscriptionStatus !== 'CANCELLED' &&
                 subscriptionStatus !== 'EXPIRED' && (
                   <button
                     type="button"
-                    onClick={() => setShowCancelModal(true)}
+                    onClick={openCancelModal}
                     className="px-4 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold cursor-pointer"
                   >
-                    Cancel AutoPay
+                    Cancel Subscription
                   </button>
                 )}
 
@@ -616,44 +642,127 @@ export const BillingPage: React.FC = () => {
         )}
       </section>
 
-      {/* Cancel AutoPay Modal */}
+      {/* Cancel Subscription 2-Step Modal */}
       {showCancelModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 border border-slate-200 shadow-2xl">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4 border border-slate-200 shadow-2xl">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-black text-slate-900">Cancel AutoPay Mandate?</h3>
-              <button type="button" onClick={() => setShowCancelModal(false)} className="text-slate-400 cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Future automatic debits will be halted with Cashfree immediately upon confirmation. Your workspace stays active until{' '}
-              <strong>{formatDate(paidThroughDate)}</strong>. Once cancelled, AutoPay cannot be reactivated without a new checkout.
-            </p>
-            <input
-              type="text"
-              value={cancelReason}
-              onChange={(e) => setCancelReason(e.target.value)}
-              placeholder="Optional reason for cancelling..."
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
-            />
-            <div className="flex justify-end gap-2 pt-2">
+              <h3 className="text-lg font-black text-slate-900">
+                {cancelStep === 'reason' ? 'Before You Go' : 'Are you sure you want to cancel your subscription?'}
+              </h3>
               <button
                 type="button"
                 onClick={() => setShowCancelModal(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                aria-label="Close modal"
               >
-                Keep Subscription
-              </button>
-              <button
-                type="button"
-                disabled={cancelling}
-                onClick={handleConfirmCancelAutopay}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-              >
-                {cancelling ? 'Confirming with Cashfree...' : 'Confirm Cancel AutoPay'}
+                <X className="w-4 h-4" />
               </button>
             </div>
+
+            {cancelStep === 'reason' ? (
+              <div className="space-y-3">
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Could you tell us why you are cancelling your subscription?
+                </p>
+                <div className="space-y-2">
+                  {CANCELLATION_REASONS.map((reasonOption) => (
+                    <label
+                      key={reasonOption}
+                      className={`flex items-center gap-2.5 p-2.5 rounded-xl border text-xs font-medium cursor-pointer transition-colors ${
+                        cancelReasonOption === reasonOption
+                          ? 'bg-blue-50 border-blue-300 text-blue-900'
+                          : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="cancelReason"
+                        value={reasonOption}
+                        checked={cancelReasonOption === reasonOption}
+                        onChange={() => setCancelReasonOption(reasonOption)}
+                        className="accent-blue-600"
+                      />
+                      <span>{reasonOption}</span>
+                    </label>
+                  ))}
+                </div>
+                {cancelReasonOption === 'Other.' && (
+                  <textarea
+                    rows={2}
+                    value={cancelOtherText}
+                    onChange={(e) => setCancelOtherText(e.target.value)}
+                    placeholder="Optional: share any additional details..."
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-100"
+                  />
+                )}
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowCancelModal(false)}
+                    className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
+                  >
+                    Keep My Subscription
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!cancelReasonOption}
+                    onClick={() => setCancelStep('confirm')}
+                    className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-40"
+                  >
+                    Continue
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2 text-xs">
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Current Plan</span>
+                    <span className="font-bold text-slate-900">{String(sub?.planName || 'Qorbiq AI')}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Current Status</span>
+                    <span className="font-bold text-slate-900">{subscriptionStatus}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Valid / Paid Through</span>
+                    <span className="font-bold text-slate-900">{formatDate(paidThroughDate)}</span>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <span className="text-slate-500 shrink-0">Reason</span>
+                    <span className="font-semibold text-slate-800 text-right">{resolvedCancelReason}</span>
+                  </div>
+                </div>
+
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  {paymentSource === 'cashfree_autopay'
+                    ? `Future recurring AutoPay debits will stop immediately with Cashfree. Your workspace stays active until ${formatDate(paidThroughDate)}, after which a new checkout is needed to reactivate.`
+                    : `Auto-renewal will remain disabled and your access continues until ${formatDate(paidThroughDate)}.`}{' '}
+                  <Link to="/subscription-terms" className="text-blue-600 underline font-semibold">
+                    View Subscription Policy
+                  </Link>
+                </p>
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowCancelModal(false)}
+                    className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
+                  >
+                    Keep My Subscription
+                  </button>
+                  <button
+                    type="button"
+                    disabled={cancelling}
+                    onClick={handleConfirmCancelAutopay}
+                    className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    {cancelling ? 'Cancelling...' : 'Confirm Cancellation'}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

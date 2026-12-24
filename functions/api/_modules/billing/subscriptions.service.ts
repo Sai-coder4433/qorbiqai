@@ -1015,17 +1015,28 @@ export async function cancelAutopaySubscription(params: {
     return { ok: false, status: 403, message: 'Forbidden: access denied.' };
   }
 
+  const currentStatus = String(subDoc.subscriptionStatus || subDoc.status || '').toUpperCase();
+  if (currentStatus === 'CANCELLED') {
+    return {
+      ok: false,
+      status: 409,
+      message: 'This subscription is already cancelled. Duplicate cancellation is not allowed.'
+    };
+  }
+
   const settings = await loadBillingSettings(params.ctx, adminHeader);
   const cfg = getCashfreeSubscriptionsConfig(params.ctx.env, settings.environment);
   if (!cfg) {
     return { ok: false, status: 500, message: 'Cashfree configuration missing.' };
   }
 
+  const cleanReason = (params.reason || 'User cancelled subscription').trim().slice(0, 300);
+
   const cfRes = await manageCashfreeSubscription({
     cfg,
     subscriptionId: params.subscriptionId,
     action: 'CANCEL',
-    remarks: params.reason || 'Cancelled via portal'
+    remarks: cleanReason
   });
   if (!cfRes.ok) {
     return {
@@ -1047,13 +1058,9 @@ export async function cancelAutopaySubscription(params: {
   });
 
   const nowIso = new Date().toISOString();
-  const updated = await getFirestoreDoc({
-    projectId: params.ctx.projectId,
-    apiKey: params.ctx.apiKey,
-    collectionPath: 'subscriptions',
-    docId: params.subscriptionId,
-    authHeader: adminHeader
-  });
+  const effectiveCancellationDate = String(
+    subDoc.paidThroughDate || subDoc.validUntil || subDoc.currentPeriodEnd || nowIso
+  );
 
   await commitFirestoreWrites({
     projectId: params.ctx.projectId,
@@ -1065,21 +1072,45 @@ export async function cancelAutopaySubscription(params: {
         docId: params.subscriptionId,
         data: {
           autoRenew: false,
+          cancellationReason: cleanReason,
+          cancelledAt: nowIso,
+          effectiveCancellationDate,
           cancellationDetails: {
             cancelledAt: nowIso,
             cancelledBy: params.actorUid,
-            reason: params.reason || 'User cancelled AutoPay'
+            reason: cleanReason,
+            effectiveCancellationDate
           },
           updatedAt: nowIso
+        }
+      },
+      {
+        collectionPath: 'admin_audit_logs',
+        docId: `sub_cancel_${params.subscriptionId}_${Date.now()}`,
+        data: {
+          action: 'CUSTOMER_SUBSCRIPTION_CANCELLED',
+          subscriptionId: params.subscriptionId,
+          actorUid: params.actorUid,
+          reason: cleanReason,
+          effectiveCancellationDate,
+          createdAt: nowIso
         }
       }
     ]
   });
 
+  const updated = await getFirestoreDoc({
+    projectId: params.ctx.projectId,
+    apiKey: params.ctx.apiKey,
+    collectionPath: 'subscriptions',
+    docId: params.subscriptionId,
+    authHeader: adminHeader
+  });
+
   return {
     ok: true,
     status: 200,
-    message: 'AutoPay cancelled with Cashfree. Paid access continues until period expiry.',
+    message: 'Subscription AutoPay cancelled with Cashfree. Paid access continues until period expiry.',
     subscription: updated || subDoc
   };
 }

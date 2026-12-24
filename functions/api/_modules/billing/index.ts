@@ -1277,7 +1277,11 @@ export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | n
       authHeader: adminHeader || ctx.authHeader
     }).catch(() => null);
 
-    if (existingSub && existingSub.paymentSource === 'cashfree_autopay') {
+    if (!existingSub) {
+      return errorResponse('SUBSCRIPTION_NOT_FOUND', 'Subscription record not found.', 404);
+    }
+
+    if (existingSub.paymentSource === 'cashfree_autopay') {
       const cancelRes = await cancelAutopaySubscription({
         ctx,
         subscriptionId: subId,
@@ -1297,11 +1301,51 @@ export async function handleBillingRoutes(ctx: ApiContext): Promise<Response | n
       });
     }
 
+    const isOwner =
+      ctx.authUser!.role === 'SUPER_ADMIN' ||
+      existingSub.ownerId === ctx.authUser!.uid ||
+      existingSub.ownerUid === ctx.authUser!.uid ||
+      existingSub.userId === ctx.authUser!.uid;
+    if (!isOwner) {
+      return errorResponse('FORBIDDEN', 'You do not have permission to cancel this subscription.', 403);
+    }
+    if (String(existingSub.subscriptionStatus || existingSub.status || '').toUpperCase() === 'CANCELLED') {
+      return errorResponse('ALREADY_CANCELLED', 'This subscription is already cancelled.', 409);
+    }
+
+    const nowIso = new Date().toISOString();
+    const cleanReason = (parsed.data.reason || 'Owner cancelled subscription').trim().slice(0, 300);
+    const effectiveCancellationDate = String(
+      existingSub.paidThroughDate || existingSub.validUntil || existingSub.currentPeriodEnd || nowIso
+    );
+    if (adminHeader) {
+      await commitFirestoreWrites({
+        projectId: ctx.projectId,
+        apiKey: ctx.apiKey,
+        authHeader: adminHeader,
+        writes: [
+          {
+            collectionPath: 'subscriptions',
+            docId: subId,
+            data: {
+              subscriptionStatus: 'CANCELLED',
+              status: 'CANCELLED',
+              autoRenew: false,
+              cancellationReason: cleanReason,
+              cancelledAt: nowIso,
+              effectiveCancellationDate,
+              updatedAt: nowIso
+            }
+          }
+        ]
+      });
+    }
+
     return jsonResponse({
       success: true,
       subscriptionId: subId,
       status: 'CANCELLED',
-      message: 'One-time access does not auto-renew; manual renewal remains disabled.'
+      message: 'Subscription cancelled. Paid access continues until validity expiry.'
     });
   }
 

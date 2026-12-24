@@ -120,8 +120,12 @@ export function validateKeywordIntegrity(params: {
   draft: string;
   reviewLength: SupportedReviewLength;
   langKey: SupportedReviewLang;
+  businessContextText?: string;
 }): { ok: true } | { ok: false; reason: string; isStuffing?: boolean } {
-  const inputTokens = normalizeTokens(params.customerInput);
+  const combinedAllowedSource = [params.customerInput, params.businessContextText || '']
+    .filter(Boolean)
+    .join(' ');
+  const inputTokens = normalizeTokens(combinedAllowedSource);
   const draftTokens = normalizeTokens(params.draft);
   if (draftTokens.length === 0) return { ok: true };
 

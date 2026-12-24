@@ -31,11 +31,11 @@ async function runPhase3Tests() {
     assert.equal(reviewsSrc.includes('qorbiq-ai-memory-engine'), false, 'Fake template fallback engine must not exist');
   });
 
-  await test('Static audit: sanitizeReviewText preserves ., !, ? and Devanagari danda ।', () => {
+  await test('Static audit: sanitizeReviewText strips punctuation and emojis while preserving words & digits', () => {
     const apiSrc = fs.readFileSync(path.join(ROOT, 'src/lib/fresh-test-api.ts'), 'utf8');
     const mod = apiSrc.slice(apiSrc.indexOf('export function sanitizeReviewText'), apiSrc.indexOf('async function parseJsonResponse'));
-    assert.equal(mod.includes('\\u0964'), false, 'sanitizeReviewText must NOT strip Devanagari danda \\u0964');
-    assert.equal(mod.includes('[.,!?;'), false, 'sanitizeReviewText must NOT strip punctuation');
+    assert.equal(mod.includes('\\u0964') || mod.includes('।'), true, 'sanitizeReviewText must strip Devanagari danda');
+    assert.equal(mod.includes('[.,;:!?'), true, 'sanitizeReviewText must strip prohibited punctuation');
   });
 
   await test('Static audit: CustomerReviewFlowPage removes rating <= 3 review gating', () => {
@@ -118,8 +118,18 @@ async function runPhase3Tests() {
     assert.equal(validateDraftSafety('The electrician explained the wiring load clearly and finished on time.').ok, true);
   });
 
-  await test('Length & punctuation preservation check (short/medium/long across languages)', () => {
-    const shortEn = checkLengthBounds('Quick billing and clear guidance from the hardware counter helped me pick the right switch.', 'english', 'short');
+  await test('Length, punctuation-free output & numeric digit validation (short/medium/long across languages)', async () => {
+    const { stripProhibitedPunctuation, hasProhibitedPunctuation, validateNumericDigits } = await import(
+      '../functions/api/_modules/reviews/uniqueness.ts'
+    );
+    const cleanedShort = stripProhibitedPunctuation('Quick billing and clear guidance from the 1951 shop counter helped me pick the right switch.');
+    assert.equal(hasProhibitedPunctuation(cleanedShort), false);
+    assert.equal(cleanedShort.includes('1951'), true);
+    assert.equal(validateNumericDigits(cleanedShort, 'Established 1951').ok, true);
+    assert.equal(validateNumericDigits('Trusted since nineteen fifty one', 'Established 1951').ok, false);
+    assert.equal(validateNumericDigits('Rated five stars for service', '5 stars').ok, false);
+
+    const shortEn = checkLengthBounds(cleanedShort, 'english', 'short', 1);
     assert.equal(shortEn.ok, true, `Short check failed: ${JSON.stringify(shortEn)}`);
 
     const medMr = checkLengthBounds(
@@ -359,7 +369,7 @@ async function runPhase3Tests() {
       assert.equal(res.status, 200);
       assert.equal(geminiCallCount, 2);
       const json = (await res.json()) as { draft?: string };
-      assert.equal(json.draft, 'The store maintained neat cleanliness and offered fair pricing for our visit.');
+      assert.equal(json.draft, 'The store maintained neat cleanliness and offered fair pricing for our visit');
     });
 
     await test('FAIL CLOSED: Gemini 500 across 3 attempts returns 503 and zero static template draft', async () => {
@@ -395,8 +405,9 @@ async function runPhase3Tests() {
       forceCommitFailure = false;
     });
 
-    await test('Success + Atomic Reservation + Punctuation Preserved + Idempotent Retry Replay', async () => {
+    await test('Success + Atomic Reservation + Punctuation-Free Output + Idempotent Retry Replay', async () => {
       const uniqueDraft = 'The technician diagnosed our voltage stabilizer quickly and explained the repair charge clearly before starting.';
+      const expectedCleanDraft = 'The technician diagnosed our voltage stabilizer quickly and explained the repair charge clearly before starting';
       geminiQueue = [{ status: 200, text: uniqueDraft }];
       const payload = {
         businessName: 'Atharv Electricals',
@@ -412,7 +423,7 @@ async function runPhase3Tests() {
       const res1 = await callReviewApi(payload);
       assert.equal(res1.status, 200);
       const d1 = (await res1.json()) as Record<string, unknown>;
-      assert.equal(d1.draft, uniqueDraft, 'Draft must preserve period punctuation cleanly');
+      assert.equal(d1.draft, expectedCleanDraft, 'Draft must strip punctuation cleanly while preserving meaning');
       assert.equal(d1.rating, 4, 'Customer rating must remain 4, never forced to 5');
 
       // Retry with SAME sessionId + requestId must NOT call Gemini again and must return exact reserved draft
@@ -422,7 +433,7 @@ async function runPhase3Tests() {
       assert.equal(geminiCallCount, beforeCount);
       const d2 = (await res2.json()) as Record<string, unknown>;
       assert.equal(d2.idempotentReplay, true);
-      assert.equal(d2.draft, uniqueDraft);
+      assert.equal(d2.draft, expectedCleanDraft);
     });
 
     await test('Cross-shop uniqueness: Exact duplicate or 5+ word sentence reuse across Shop B is REJECTED & regenerated', async () => {

@@ -20,7 +20,7 @@ export const AiReviewGeneratorPage: React.FC = () => {
   const { activeBusiness, activeTopics, refreshActiveBusiness } = useBusiness();
 
   const [language, setLanguage] = useState<'English' | 'Marathi' | 'Hindi'>('English');
-  const [reviewLength, setReviewLength] = useState<'short' | 'medium' | 'long'>('medium');
+  const [reviewLength, setReviewLength] = useState<'short' | 'medium' | 'long'>('short');
   const [tone, setTone] = useState<'warm' | 'professional' | 'enthusiastic'>('warm');
   const [customerText, setCustomerText] = useState('');
   const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
@@ -410,9 +410,16 @@ export const AiReviewGeneratorPage: React.FC = () => {
 
             {generatedDraft ? (
               <div className="space-y-4">
-                <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-medium text-slate-800 leading-relaxed min-h-[120px] whitespace-pre-wrap">
-                  {generatedDraft}
-                </div>
+                <textarea
+                  rows={5}
+                  value={generatedDraft}
+                  onChange={(e) => setGeneratedDraft(e.target.value)}
+                  placeholder="Generated review draft..."
+                  className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-medium text-slate-800 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
+                />
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Share only your genuine experience and edit the suggestion to reflect what actually happened.
+                </p>
 
                 {/* Validation & Observability Metrics */}
                 {metrics && (
@@ -499,7 +506,7 @@ export const AiReviewGeneratorPage: React.FC = () => {
                 {persistentHistory.slice(0, 15).map((item, idx) => (
                   <div key={item.reviewId || idx} className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5 text-xs">
                     <div className="flex items-center justify-between text-[10px] text-slate-400 font-bold">
-                      <span className="capitalize">{item.language} • {item.reviewLength || 'medium'}</span>
+                      <span className="capitalize">{item.language} • {item.reviewLength || 'short'}</span>
                       <span>{item.createdAt ? (item.createdAt.includes('T') ? new Date(item.createdAt).toLocaleDateString() : item.createdAt) : ''}</span>
                     </div>
                     <p className="text-slate-800 text-[11px] line-clamp-3 leading-relaxed">{item.text}</p>

@@ -35,7 +35,7 @@ export const CustomerReviewPage: React.FC = () => {
   const [customerRating, setCustomerRating] = useState<number | null>(null);
   const [customerText, setCustomerText] = useState('');
   const [selectedLanguage, setSelectedLanguage] = useState('English');
-  const [reviewLength, setReviewLength] = useState<'short' | 'medium' | 'long'>('medium');
+  const [reviewLength, setReviewLength] = useState<'short' | 'medium' | 'long'>('short');
 
   // Generation & Draft State
   const [generating, setGenerating] = useState(false);
@@ -665,8 +665,8 @@ export const CustomerReviewPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Large Readable Review Textarea (Section 31: comfortable line-height, 80-150 words) */}
-              <div className="space-y-1">
+              {/* Large Readable Review Textarea (Section 31: editable, punctuation-free) */}
+              <div className="space-y-2">
                 <textarea
                   ref={textAreaRef}
                   rows={6}
@@ -678,6 +678,9 @@ export const CustomerReviewPage: React.FC = () => {
                   placeholder="Your review text..."
                   className="w-full p-4 sm:p-5 rounded-2xl border-2 border-slate-200 bg-white text-slate-900 text-sm sm:text-base leading-relaxed outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100/50 transition-all font-sans"
                 />
+                <p className="text-[11px] text-slate-600 leading-relaxed">
+                  Share only your genuine experience and edit the suggestion to reflect what actually happened.
+                </p>
               </div>
 
               {/* Copy Feedback Banner (Section 32) */}
