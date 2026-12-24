@@ -18,6 +18,7 @@ import {
 import { GrowthSignalsSection } from './GrowthSignalsSection.tsx';
 import { PainPointsAndSolutionSection } from './PainPointsAndSolutionSection.tsx';
 import { ProductShowcaseSection } from './ProductShowcaseSection.tsx';
+import { registerScrollReveal } from './landingMotion.ts';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -190,26 +191,7 @@ export const LandingBelowFold: React.FC = () => {
     if (!root) return;
 
     const ctx = gsap.context(() => {
-      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        gsap.utils.toArray<HTMLElement>('.qorbiq-reveal', root).forEach((el) => {
-          gsap.fromTo(
-            el,
-            { y: 16, opacity: 0.25 },
-            {
-              y: 0,
-              opacity: 1,
-              duration: 0.35,
-              ease: 'power2.out',
-              clearProps: 'transform,opacity',
-              scrollTrigger: {
-                trigger: el,
-                start: 'top 95%',
-                toggleActions: 'play none none reverse'
-              }
-            }
-          );
-        });
-      }
+      registerScrollReveal('.qorbiq-reveal', root, { y: 18 });
       ScrollTrigger.refresh();
     }, root);
 
@@ -307,14 +289,14 @@ export const LandingBelowFold: React.FC = () => {
       <section id="pricing" className="bg-[#F5F7FA] py-20 sm:py-28 px-4 sm:px-6 lg:px-8 border-b border-[#E9EAF0]">
         <div className="max-w-7xl mx-auto space-y-12">
           <div className="qorbiq-reveal text-center max-w-2xl mx-auto space-y-3">
-            <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[#5145D9]">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5145D9]">
               Transparent AutoPay Plans
             </span>
-            <h2 className="text-[clamp(2rem,4vw,3.5rem)] font-medium tracking-[-0.03em] text-[#111318] leading-[1.08]">
-              Simple, Transparent Pricing.
+            <h2 className="text-[clamp(1.9rem,4vw,3.35rem)] font-medium tracking-[-0.03em] text-[#111318] leading-[1.08]">
+              Choose a Plan. Start Building Trust.
             </h2>
-            <p className="text-[16px] text-[#697080] leading-relaxed">
-              Every plan includes a permanent Dynamic QR Code and NFC Review Stand entitlement with Cashfree AutoPay and sequential GST tax invoices.
+            <p className="text-[15px] sm:text-[16px] text-[#697080] leading-relaxed">
+              NFC Stand + QR Code included free with every plan, backed by Cashfree AutoPay and sequential GST tax invoices.
             </p>
           </div>
 
