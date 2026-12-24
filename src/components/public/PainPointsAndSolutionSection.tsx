@@ -3,22 +3,15 @@ import { Link } from 'react-router-dom';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import {
-  AlertCircle,
   ArrowRight,
   BarChart3,
   Check,
-  Clock,
-  Compass,
-  EyeOff,
-  FileSearch,
-  MessageSquareText,
   PenLine,
   QrCode,
   Radio,
-  Repeat,
-  ShieldCheck,
-  Smartphone
+  ShieldCheck
 } from 'lucide-react';
+import { BusinessProblemSection } from './BusinessProblemSection.tsx';
 import { registerScrollReveal } from './landingMotion.ts';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -98,7 +91,6 @@ export const PainPointsAndSolutionSection: React.FC = () => {
     if (!root) return;
 
     const ctx = gsap.context(() => {
-      registerScrollReveal('.pain-bento-card', root, { y: 20, stagger: 0.05 });
       registerScrollReveal('.solution-mobile-card', root, { y: 22, stagger: 0.06 });
       registerScrollReveal('.solution-split-anchor', root, { y: 18 });
       ScrollTrigger.refresh();
@@ -110,158 +102,9 @@ export const PainPointsAndSolutionSection: React.FC = () => {
   return (
     <div ref={containerRef}>
       {/* ================================================================= */}
-      {/* SECTION 03: THE BUSINESS PROBLEM (Distinct Asymmetric Bento)      */}
+      {/* SECTION 03: THE BUSINESS PROBLEM (3D Film + 5 Sequential Cards)   */}
       {/* ================================================================= */}
-      <section className="bg-[#FFFFFF] py-20 sm:py-24 lg:py-28 px-4 sm:px-6 lg:px-8 border-b border-[#E9EAF0]">
-        <div className="max-w-7xl mx-auto space-y-10 sm:space-y-12">
-          <div className="max-w-3xl space-y-3.5">
-            <span className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5145D9]">
-              <AlertCircle className="w-3.5 h-3.5" />
-              <span>The Business Problem</span>
-            </span>
-            <h2 className="text-[clamp(1.85rem,3.8vw,3.25rem)] font-medium tracking-[-0.03em] text-[#111318] leading-[1.08]">
-              Great Businesses Deserve to Be Discovered.
-            </h2>
-            <p className="text-[15px] sm:text-[17px] text-[#697080] leading-[1.65] max-w-2xl">
-              Everyday customer goodwill rarely reaches Google unless there is an effortless, consistent process right at the counter.
-            </p>
-          </div>
-
-          {/* 12-Col Distinct Asymmetric Bento (Every cell has unique layout composition) */}
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
-            {/* Tile 1: Wide Visual Friction Journey */}
-            <div className="pain-bento-card qorbiq-card-lift md:col-span-7 rounded-[20px] bg-[#FFFFFF] border border-[#E9EAF0] p-6 sm:p-8 flex flex-col justify-between gap-6 shadow-[0_12px_32px_rgba(17,19,24,0.03)]">
-              <div className="flex items-start justify-between gap-4">
-                <div className="space-y-2 max-w-md">
-                  <span className="text-[11px] font-mono font-semibold text-[#5145D9]">01</span>
-                  <h3 className="text-[20px] sm:text-[22px] font-medium tracking-[-0.02em] text-[#111318]">
-                    Customers forget to leave reviews.
-                  </h3>
-                  <p className="text-[14px] text-[#697080] leading-relaxed">
-                    Happy visitors mean to share feedback when they leave your store, yet daily routines quickly take over.
-                  </p>
-                </div>
-                <div className="w-10 h-10 rounded-xl bg-[#F5F7FA] border border-[#E9EAF0] text-[#5145D9] flex items-center justify-center shrink-0">
-                  <Clock className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="grid grid-cols-3 gap-2 text-[11px]">
-                {['Great In-Store Visit', 'Leaves Counter', 'Forgotten Later'].map((stage, i) => (
-                  <div
-                    key={stage}
-                    className={`rounded-xl px-3 py-2.5 border font-medium ${
-                      i === 2
-                        ? 'bg-[#F0EEFF]/60 border-[#5145D9]/20 text-[#302A91]'
-                        : 'bg-[#F5F7FA] border-[#E9EAF0] text-[#697080]'
-                    }`}
-                  >
-                    {stage}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Tile 2: Soft Lavender Process Contrast */}
-            <div className="pain-bento-card qorbiq-card-lift md:col-span-5 rounded-[20px] bg-[#F0EEFF] border border-[#5145D9]/15 p-6 sm:p-8 flex flex-col justify-between gap-5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-mono font-semibold text-[#302A91]">02</span>
-                <Repeat className="w-4 h-4 text-[#5145D9]" />
-              </div>
-              <div className="space-y-2">
-                <h3 className="text-[20px] font-medium tracking-[-0.02em] text-[#111318]">
-                  No consistent feedback collection process.
-                </h3>
-                <p className="text-[14px] text-[#302A91]/80 leading-relaxed">
-                  Asking verbally at billing depends on busy staff and never happens uniformly across shifts.
-                </p>
-              </div>
-              <div className="text-[12px] font-semibold text-[#302A91] border-t border-[#5145D9]/15 pt-3">
-                Manual requests break during rush hours
-              </div>
-            </div>
-
-            {/* Tile 3: Cool Light Grey Social Proof Gap */}
-            <div className="pain-bento-card qorbiq-card-lift md:col-span-5 rounded-[20px] bg-[#F5F7FA] border border-[#E9EAF0] p-6 sm:p-8 flex flex-col justify-between gap-5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-mono font-semibold text-[#5145D9]">03</span>
-                <EyeOff className="w-4 h-4 text-[#697080]" />
-              </div>
-              <div className="space-y-2">
-                <h3 className="text-[20px] font-medium tracking-[-0.02em] text-[#111318]">
-                  Not enough genuine online social proof.
-                </h3>
-                <p className="text-[14px] text-[#697080] leading-relaxed">
-                  Strong word-of-mouth stays invisible when prospective customers search your business online.
-                </p>
-              </div>
-              <div className="rounded-xl bg-white border border-[#E9EAF0] px-3.5 py-2.5 text-[11px] text-[#697080] flex items-center justify-between">
-                <span>Online profile impression</span>
-                <span className="font-medium text-[#111318]">Understated</span>
-              </div>
-            </div>
-
-            {/* Tile 4: High-Contrast Dark Sentiment Gap */}
-            <div className="pain-bento-card qorbiq-card-lift md:col-span-7 rounded-[20px] bg-[#0B0B0F] text-white border border-white/10 p-6 sm:p-8 flex flex-col justify-between gap-6">
-              <div className="flex items-start justify-between gap-4">
-                <div className="space-y-2 max-w-md">
-                  <span className="text-[11px] font-mono font-semibold text-[#A9A2FF]">04</span>
-                  <h3 className="text-[20px] sm:text-[22px] font-medium tracking-[-0.02em]">
-                    Difficult to understand customer sentiment.
-                  </h3>
-                  <p className="text-[14px] text-slate-300 leading-relaxed">
-                    Without structured observation, owners miss recurring compliments, service strengths, and subtle friction points.
-                  </p>
-                </div>
-                <div className="w-10 h-10 rounded-xl bg-white/10 text-[#A9A2FF] flex items-center justify-center shrink-0">
-                  <FileSearch className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2 text-[11px]">
-                {['Staff Care?', 'Ambience?', 'Service Speed?', 'Product Clarity?'].map((tag) => (
-                  <span
-                    key={tag}
-                    className="px-3 py-1 rounded-full bg-[#15151D] border border-white/10 text-slate-300"
-                  >
-                    {tag}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            {/* Tile 5: Ice Blue Access Friction */}
-            <div className="pain-bento-card qorbiq-card-lift md:col-span-6 rounded-[20px] bg-[#EAF1FF] border border-[#5145D9]/15 p-6 sm:p-7 flex items-start gap-4">
-              <div className="w-10 h-10 rounded-xl bg-white text-[#302A91] flex items-center justify-center shrink-0 shadow-2xs">
-                <Smartphone className="w-4 h-4" />
-              </div>
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-mono font-semibold text-[#302A91]">05</div>
-                <h3 className="text-[18px] sm:text-[19px] font-medium text-[#111318]">
-                  No simple way to encourage feedback.
-                </h3>
-                <p className="text-[14px] text-[#302A91]/80 leading-relaxed">
-                  Searching manually for a Google listing takes too many steps for busy visitors.
-                </p>
-              </div>
-            </div>
-
-            {/* Tile 6: Crisp Editorial Learning Opportunity */}
-            <div className="pain-bento-card qorbiq-card-lift md:col-span-6 rounded-[20px] bg-[#FFFFFF] border border-[#E9EAF0] p-6 sm:p-7 flex items-start gap-4">
-              <div className="w-10 h-10 rounded-xl bg-[#F5F7FA] border border-[#E9EAF0] text-[#5145D9] flex items-center justify-center shrink-0">
-                <Compass className="w-4 h-4" />
-              </div>
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-mono font-semibold text-[#5145D9]">06</div>
-                <h3 className="text-[18px] sm:text-[19px] font-medium text-[#111318]">
-                  Missed opportunities to learn from customers.
-                </h3>
-                <p className="text-[14px] text-[#697080] leading-relaxed">
-                  Every transaction holds direct customer perspective that helps strengthen your business.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+      <BusinessProblemSection />
 
       {/* ================================================================= */}
       {/* SECTION 04: HOW QORBIQ AI SOLVES IT                               */}
