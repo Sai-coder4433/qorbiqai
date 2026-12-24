@@ -227,7 +227,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) =>
     }
   ];
 
-  const unreadCount = notifications.filter(n => !n.read).length;
+  const unreadCount = (Array.isArray(notifications) ? notifications : []).filter(n => !n.read).length;
   const isGoogleConnected = integration?.status !== 'error' && integration?.status !== 'disconnected';
 
   return (

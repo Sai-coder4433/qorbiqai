@@ -50,7 +50,7 @@ export const OwnerInvoicesPage: React.FC = () => {
     }
   };
 
-  const filteredInvoices = invoices.filter(inv => {
+  const filteredInvoices = (Array.isArray(invoices) ? invoices : []).filter(inv => {
     const matchesSearch =
       !searchQuery.trim() ||
       (inv.invoiceNumber || '').toLowerCase().includes(searchQuery.toLowerCase()) ||

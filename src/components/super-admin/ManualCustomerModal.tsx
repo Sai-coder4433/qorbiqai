@@ -53,10 +53,11 @@ export const ManualCustomerModal: React.FC<ManualCustomerModalProps> = ({
   const [languages, setLanguages] = useState<string[]>(['English', 'Marathi', 'Hindi']);
   const [topicsText, setTopicsText] = useState('Service, Quality, Cleanliness');
 
-  // Step 3: Plan & Manual Payment
-  const [durationDays, setDurationDays] = useState<180 | 365>(180);
+  // Step 3: Plan & Manual Payment (Free-hand Super Admin price & validity control)
+  const [durationPreset, setDurationPreset] = useState<'30' | '180' | '365' | 'custom'>('180');
+  const [durationDays, setDurationDays] = useState<number>(180);
   const [mode, setMode] = useState<'cash' | 'upi' | 'bank_transfer' | 'cheque' | 'other'>('upi');
-  const [amount, setAmount] = useState(1800);
+  const [amount, setAmount] = useState(1699);
   const [gstApplicable, setGstApplicable] = useState(false);
   const [gstRatePct, setGstRatePct] = useState(18);
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
@@ -140,14 +141,14 @@ export const ManualCustomerModal: React.FC<ManualCustomerModalProps> = ({
               .filter(Boolean)
           },
           payment: {
-            durationDays,
+            durationDays: Math.max(1, Math.min(1825, Math.trunc(Number(durationDays) || 180))),
             mode,
-            amount: Number(amount),
+            amount: Math.max(0, Number(amount) || 0),
             gstApplicable,
             gstRatePct: Number(gstRatePct),
             paymentDate,
             startDate,
-            referenceNumber: referenceNumber.trim(),
+            referenceNumber: referenceNumber.trim() || (Number(amount) === 0 ? `FREE-${Date.now()}` : ''),
             proofUrl: proofUrl.trim() || undefined,
             reason: reason.trim(),
             salesEmployeeName: salesEmployeeName.trim() || undefined,
@@ -422,19 +423,41 @@ export const ManualCustomerModal: React.FC<ManualCustomerModalProps> = ({
               <div className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Plan Duration *</label>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Plan Duration (Free-Hand Days) *</label>
                     <select
-                      value={durationDays}
+                      value={durationPreset}
                       onChange={(e) => {
-                        const d = Number(e.target.value) === 365 ? 365 : 180;
-                        setDurationDays(d);
-                        setAmount(d === 365 ? 2999 : 1800);
+                        const v = e.target.value as '30' | '180' | '365' | 'custom';
+                        setDurationPreset(v);
+                        if (v === '30') {
+                          setDurationDays(30);
+                          setAmount(299);
+                        } else if (v === '180') {
+                          setDurationDays(180);
+                          setAmount(1699);
+                        } else if (v === '365') {
+                          setDurationDays(365);
+                          setAmount(2999);
+                        }
                       }}
                       className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold"
                     >
-                      <option value={180}>180 Days (6 Months — Default ₹1,800)</option>
-                      <option value={365}>365 Days (12 Months — Default ₹2,999)</option>
+                      <option value="30">30 Days (1 Month — Suggested ₹299)</option>
+                      <option value="180">180 Days (6 Months — Suggested ₹1,699)</option>
+                      <option value="365">365 Days (12 Months — Suggested ₹2,999)</option>
+                      <option value="custom">Custom Days (Enter any days)</option>
                     </select>
+                    {durationPreset === 'custom' && (
+                      <input
+                        type="number"
+                        min={1}
+                        max={1825}
+                        value={durationDays}
+                        onChange={(e) => setDurationDays(Number(e.target.value))}
+                        placeholder="Enter days (1 - 1825)"
+                        className="mt-2 w-full px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50/40 text-xs font-bold"
+                      />
+                    )}
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">Payment Mode *</label>
@@ -449,18 +472,34 @@ export const ManualCustomerModal: React.FC<ManualCustomerModalProps> = ({
                       <option value="cash">Cash</option>
                       <option value="bank_transfer">Bank Transfer (IMPS/NEFT/RTGS)</option>
                       <option value="cheque">Cheque</option>
-                      <option value="other">Other</option>
+                      <option value="other">Other / Complimentary</option>
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Total Amount (₹ INR) *</label>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Custom Price (₹ INR — Free Hand) *</label>
                     <input
                       type="number"
-                      min="1"
+                      min="0"
                       value={amount}
                       onChange={(e) => setAmount(Number(e.target.value))}
                       className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold"
                     />
+                    <div className="flex flex-wrap gap-1.5 mt-1.5">
+                      {[0, 299, 999, 1699, 2999].map((presetAmt) => (
+                        <button
+                          key={presetAmt}
+                          type="button"
+                          onClick={() => setAmount(presetAmt)}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold border cursor-pointer ${
+                            amount === presetAmt
+                              ? 'bg-blue-600 text-white border-blue-600'
+                              : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {presetAmt === 0 ? 'Free (₹0)' : `₹${presetAmt.toLocaleString('en-IN')}`}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">

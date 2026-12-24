@@ -11,12 +11,14 @@ import {
   Copy,
   Check,
   X,
-  ShieldCheck
+  ShieldCheck,
+  UserPlus
 } from 'lucide-react';
 import { freshTestApi } from '../../lib/fresh-test-api.ts';
 import { Link } from 'react-router-dom';
 import { downloadUltraHdPng, downloadVectorSvg, generateQrPngDataUrl } from '../../lib/qr-generator.ts';
 import { PanelErrorState, PanelPagination } from '../../components/common/PanelState.tsx';
+import { ManualCustomerModal } from '../../components/super-admin/ManualCustomerModal.tsx';
 
 export const SuperAdminBusinessesPage: React.FC = () => {
   const [businesses, setBusinesses] = useState<any[]>([]);
@@ -33,6 +35,7 @@ export const SuperAdminBusinessesPage: React.FC = () => {
   const [downloadingHdPng, setDownloadingHdPng] = useState(false);
   const [downloadingSvg, setDownloadingSvg] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [manualModalOpen, setManualModalOpen] = useState(false);
 
   useEffect(() => {
     loadBusinesses();
@@ -51,7 +54,7 @@ export const SuperAdminBusinessesPage: React.FC = () => {
     }
   };
 
-  const filtered = businesses.filter(b => {
+  const filtered = (Array.isArray(businesses) ? businesses : []).filter(b => {
     const q = search.toLowerCase();
     const matchSearch =
       b.businessName?.toLowerCase().includes(q) ||
@@ -119,13 +122,23 @@ export const SuperAdminBusinessesPage: React.FC = () => {
             Global catalog of all registered business locations, dynamic QR codes, and Google review link configurations.
           </p>
         </div>
-        <button
-          onClick={loadBusinesses}
-          className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer shadow-xs"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-          <span>Refresh</span>
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setManualModalOpen(true)}
+            className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>Add Shop Manually</span>
+          </button>
+          <button
+            onClick={loadBusinesses}
+            className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer shadow-xs"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
 
       {/* Search & Filter */}
@@ -380,6 +393,12 @@ export const SuperAdminBusinessesPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ManualCustomerModal
+        open={manualModalOpen}
+        onClose={() => setManualModalOpen(false)}
+        onCreated={loadBusinesses}
+      />
     </div>
   );
 };

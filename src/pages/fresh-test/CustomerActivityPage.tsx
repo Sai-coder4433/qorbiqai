@@ -91,7 +91,7 @@ export const CustomerActivityPage: React.FC = () => {
     }
   };
 
-  const filteredItems = activities.filter(item => {
+  const filteredItems = (Array.isArray(activities) ? activities : []).filter(item => {
     if (filter === 'ALL') return true;
     if (filter === 'QR' && item.type === 'QR_SCAN') return true;
     if (filter === 'NFC' && item.type === 'NFC_TAP') return true;

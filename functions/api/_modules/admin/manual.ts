@@ -233,8 +233,23 @@ export async function handleAdminManualRoutes(ctx: ApiContext): Promise<Response
     const subscriptionId = `sub_${paymentId}`;
     const invoiceId = `inv_${paymentId}`;
     const auditId = `audit_${Date.now()}_${suffix}`;
-    const planId = payment.durationDays === 365 ? 'qorbiq_12_months' : 'qorbiq_6_months';
-    const planName = `Qorbiq AI – ${payment.durationDays === 365 ? '12 Months' : '6 Months'} (Manual)`;
+    const planId =
+      payment.durationDays === 365
+        ? 'qorbiq_12_months'
+        : payment.durationDays === 180
+          ? 'qorbiq_6_months'
+          : payment.durationDays === 30
+            ? 'qorbiq_1_month'
+            : `qorbiq_custom_${payment.durationDays}d`;
+    const planLabel =
+      payment.durationDays === 365
+        ? '12 Months'
+        : payment.durationDays === 180
+          ? '6 Months'
+          : payment.durationDays === 30
+            ? '1 Month'
+            : `${payment.durationDays} Days`;
+    const planName = `Qorbiq AI – ${planLabel} (Manual)`;
 
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();

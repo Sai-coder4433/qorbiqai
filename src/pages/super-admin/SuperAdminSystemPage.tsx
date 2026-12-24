@@ -289,7 +289,7 @@ export const SuperAdminSystemPage: React.FC = () => {
                     {checklist.readinessScore}%
                   </div>
                   <span className="text-[11px] text-blue-200">
-                    {checklist.items.filter((i: any) => i.status === 'COMPLIANT').length} of {checklist.items.length} checks passing
+                    {(checklist.items || []).filter((i: any) => i.status === 'COMPLIANT').length} of {(checklist.items || []).length} checks passing
                   </span>
                 </div>
               )}

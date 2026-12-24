@@ -389,9 +389,9 @@ export const ManualOnboardSchema = z.object({
     topics: z.array(z.string().trim().max(100)).max(12).optional()
   }),
   payment: z.object({
-    durationDays: z.union([z.literal(180), z.literal(365)]),
+    durationDays: z.number().int().min(1).max(1825),
     mode: z.enum(['cash', 'upi', 'bank_transfer', 'cheque', 'other']),
-    amount: z.number().positive().max(1_000_000),
+    amount: z.number().min(0).max(1_000_000),
     gstApplicable: z.boolean().default(false),
     gstRatePct: z.number().min(0).max(28).default(18),
     paymentDate: z.string().trim().min(8).max(40),
