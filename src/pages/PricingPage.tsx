@@ -27,7 +27,7 @@ const FALLBACK_RECURRING_PLANS: RecurringPlanItem[] = [
     code: 'MONTHLY',
     name: 'Qorbiq AI – Monthly AutoPay',
     tagline: 'Flexible monthly AutoPay',
-    description: 'Billed ₹299 every 1 month (GST inclusive). NFC + QR Stand eligible after the 2nd successful recurring debit.',
+    description: 'Billed ₹299 every 1 month. NFC + QR Stand eligible after the 2nd successful debit.',
     price: 299,
     currency: 'INR',
     intervalUnit: 'MONTH',
@@ -50,7 +50,7 @@ const FALLBACK_RECURRING_PLANS: RecurringPlanItem[] = [
       'Unique AI Review Drafts (English, Marathi, Hindi)',
       'AutoPay UPI / Card / eNACH Mandate (Cancel anytime)',
       'NFC + QR Stand ships after 2nd successful debit',
-      'Sequential GST Tax Invoice on every cycle'
+      'Instant Digital Payment Invoice'
     ]
   },
   {
@@ -58,7 +58,7 @@ const FALLBACK_RECURRING_PLANS: RecurringPlanItem[] = [
     code: 'SIX_MONTHS',
     name: 'Qorbiq AI – 6 Months AutoPay',
     tagline: 'Half-yearly AutoPay + Instant Hardware',
-    description: 'Billed ₹1,699 every 6 months (GST inclusive). Free Dynamic QR + NFC stand ships immediately after verified activation.',
+    description: 'Billed ₹1,699 every 6 months. Free Dynamic QR + NFC stand ships immediately after verified activation.',
     price: 1699,
     currency: 'INR',
     intervalUnit: 'MONTH',
@@ -81,7 +81,7 @@ const FALLBACK_RECURRING_PLANS: RecurringPlanItem[] = [
       'Hardware stand ships immediately after activation',
       'Unique AI Review Drafts (English, Marathi, Hindi)',
       'Observational keyword insights & funnel analytics',
-      'Sequential GST Tax Invoice on every 6-month cycle'
+      'Instant Digital Payment Invoice'
     ]
   },
   {
@@ -89,7 +89,7 @@ const FALLBACK_RECURRING_PLANS: RecurringPlanItem[] = [
     code: 'ANNUAL',
     name: 'Qorbiq AI – Annual AutoPay',
     tagline: 'Best Value · Save ₹589/yr vs Monthly',
-    description: 'Billed ₹2,999 every 12 months (GST inclusive). Free Dynamic QR + NFC stand ships immediately after verified activation.',
+    description: 'Billed ₹2,999 every year. Free Dynamic QR + NFC stand ships immediately after verified activation.',
     price: 2999,
     currency: 'INR',
     intervalUnit: 'MONTH',
@@ -112,7 +112,7 @@ const FALLBACK_RECURRING_PLANS: RecurringPlanItem[] = [
       'Permanent Dynamic QR + NFC Stand ships after activation',
       'Priority AI Review Drafts (English, Marathi, Hindi)',
       'Keyword intelligence & Google Profile wording insights',
-      'Sequential GST Tax Invoice on every annual cycle'
+      'Instant Digital Payment Invoice'
     ]
   }
 ];
@@ -266,9 +266,9 @@ export const PricingPage: React.FC = () => {
       )}
 
       <div className="text-center space-y-4">
-        <div className="inline-flex items-center gap-2 bg-blue-50 border border-blue-200 text-blue-700 px-3.5 py-1 rounded-full text-xs font-bold tracking-wide uppercase">
+        <div className="inline-flex items-center gap-2 bg-[#F0EEFF] border border-[#5145D9]/20 text-[#5145D9] px-3.5 py-1 rounded-full text-xs font-bold tracking-wide uppercase">
           <RefreshCw className="w-3.5 h-3.5" />
-          <span>Cashfree AutoPay · Cancel Anytime · GST Inclusive</span>
+          <span>Transparent Plans · Cancel Anytime</span>
         </div>
 
         <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-slate-900 tracking-tight">
@@ -276,7 +276,7 @@ export const PricingPage: React.FC = () => {
         </h2>
 
         <p className="text-xs sm:text-sm md:text-base text-slate-600 max-w-2xl mx-auto leading-relaxed">
-          All three plans include permanent Dynamic QR, NFC smart stand entitlement, and sequential GST tax invoices.
+          All three plans include permanent Dynamic QR, NFC smart stand entitlement, and instant digital invoices.
           Existing paid one-time customers keep their current paid validity uninterrupted until expiry.
         </p>
 
@@ -295,33 +295,46 @@ export const PricingPage: React.FC = () => {
         )}
       </div>
 
-      {/* 3 Official Recurring AutoPay Plans */}
+      {/* 3 Official Plans */}
       <div className={`grid grid-cols-1 ${isInsideApp ? 'xl:grid-cols-3 gap-5' : 'lg:grid-cols-3 gap-6'} items-stretch`}>
-        {plans.map((plan) => {
+        {plans.map((plan, idx) => {
           const isFeatured = Boolean(plan.featured);
+          const isMiddleViolet = idx === 1 || plan.intervalCount === 6 || plan.code === 'SIX_MONTHS';
           const isSelected = selectedPlanId === plan.id;
-          const intervalLabel =
-            plan.intervalUnit === 'YEAR'
-              ? `${plan.intervalCount} Year${plan.intervalCount > 1 ? 's' : ''}`
-              : plan.intervalCount === 1
-                ? '1 Month'
-                : `${plan.intervalCount} Months`;
+          const isYearly = plan.intervalUnit === 'YEAR' || plan.intervalCount >= 12 || plan.code === 'ANNUAL';
+          const intervalLabel = isYearly
+            ? 'Yearly'
+            : plan.intervalCount === 6
+              ? '6 Months'
+              : '1 Month';
+          const unitDisplay = isYearly ? 'year' : plan.intervalCount === 6 ? '6 m' : 'month';
           const hardwareNote =
             plan.hardwareEligibilityRule === 'AFTER_SECOND_RECURRING_DEBIT'
               ? 'NFC + QR Stand ships after 2nd recurring debit'
               : 'NFC + QR Stand ships after activation';
+          const cleanedFeatures = (plan.features || []).map((f) =>
+            /sequential gst/i.test(f) ? 'Instant Digital Payment Invoice' : f
+          );
 
           return (
             <div
               key={plan.id}
               onClick={() => setSelectedPlanId(plan.id)}
-              className={`bg-white rounded-3xl p-6 sm:p-7 border-2 transition-all flex flex-col justify-between space-y-6 relative ${
-                isFeatured || isSelected
-                  ? 'border-blue-600 shadow-xl ring-2 ring-blue-600/10'
-                  : 'border-slate-200 shadow-xs hover:border-slate-300'
+              className={`group relative overflow-hidden rounded-3xl p-6 sm:p-7 border-2 transition-all flex flex-col justify-between space-y-6 ${
+                isMiddleViolet
+                  ? 'bg-gradient-to-br from-[#5145D9] to-[#302A91] text-white border-[#5145D9] shadow-xl'
+                  : isFeatured || isSelected
+                    ? 'bg-white border-[#5145D9] shadow-xl ring-2 ring-[#5145D9]/15'
+                    : 'bg-white border-slate-200 shadow-xs hover:border-slate-300'
               }`}
             >
-              {isFeatured && (
+              {isMiddleViolet && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 -inset-x-10 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/25 to-transparent translate-x-[260%] group-hover:-translate-x-[260%] transition-transform duration-700 ease-out"
+                />
+              )}
+              {isFeatured && !isMiddleViolet && (
                 <div className="absolute -top-3 right-6">
                   <span className="inline-flex items-center gap-1 bg-emerald-600 text-white font-black text-[10px] uppercase tracking-wider px-3 py-1 rounded-full shadow-xs">
                     <PenLine className="w-3 h-3" />
@@ -330,47 +343,62 @@ export const PricingPage: React.FC = () => {
                 </div>
               )}
 
-              <div className="space-y-5">
+              <div className="relative z-10 space-y-5">
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700 bg-blue-50 px-3 py-0.5 rounded-full border border-blue-100">
-                      Every {intervalLabel}
+                    <span
+                      className={`text-[11px] font-bold uppercase tracking-wider px-3 py-0.5 rounded-full border ${
+                        isMiddleViolet
+                          ? 'bg-white/15 text-white border-white/20'
+                          : 'text-[#5145D9] bg-[#F0EEFF] border-[#5145D9]/20'
+                      }`}
+                    >
+                      {intervalLabel}
                     </span>
-                    <span className="text-[11px] font-mono text-slate-500">v{plan.currentVersion}</span>
+                    <span className={`text-[11px] font-mono ${isMiddleViolet ? 'text-white/75' : 'text-slate-500'}`}>
+                      v{plan.currentVersion}
+                    </span>
                   </div>
-                  <h3 className="text-xl font-black text-slate-900">{plan.name}</h3>
-                  <p className="text-xs text-slate-500 leading-relaxed">{plan.description}</p>
+                  <h3 className={`text-xl font-black ${isMiddleViolet ? 'text-white' : 'text-slate-900'}`}>{plan.name}</h3>
+                  <p className={`text-xs leading-relaxed ${isMiddleViolet ? 'text-white/80' : 'text-slate-500'}`}>{plan.description}</p>
                 </div>
 
-                <div className="pt-2 pb-3 border-b border-slate-100">
+                <div className={`pt-2 pb-3 border-b ${isMiddleViolet ? 'border-white/15' : 'border-slate-100'}`}>
                   <div className="flex items-baseline gap-1.5">
-                    <span className="text-4xl font-black text-slate-900">
+                    <span className={`text-4xl font-black ${isMiddleViolet ? 'text-white' : 'text-slate-900'}`}>
                       ₹{plan.price.toLocaleString('en-IN')}
                     </span>
-                    <span className="text-xs font-bold text-slate-500">INR</span>
-                    <span className="text-xs font-semibold text-slate-500">/ {intervalLabel}</span>
+                    <span className={`text-xs font-semibold ${isMiddleViolet ? 'text-white/80' : 'text-slate-500'}`}>
+                      / {unitDisplay}
+                    </span>
                   </div>
-                  <span className="text-[11px] text-slate-500 mt-1 block">
-                    {plan.gstInclusive ? 'GST Inclusive' : `+ ${plan.gstRatePct}% GST`} · AutoPay Mandate · Cancel anytime
+                  <span className={`text-[11px] mt-1 block ${isMiddleViolet ? 'text-white/75' : 'text-slate-500'}`}>
+                    Cancel anytime · Transparent billing
                   </span>
                 </div>
 
-                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 flex items-center gap-2 text-xs text-slate-700 font-semibold">
-                  <Package className="w-4 h-4 text-blue-600 shrink-0" />
+                <div
+                  className={`p-3 rounded-xl border flex items-center gap-2 text-xs font-semibold ${
+                    isMiddleViolet
+                      ? 'bg-white/10 border-white/15 text-white'
+                      : 'bg-slate-50 border-slate-200/80 text-slate-700'
+                  }`}
+                >
+                  <Package className={`w-4 h-4 shrink-0 ${isMiddleViolet ? 'text-white' : 'text-[#5145D9]'}`} />
                   <span>{hardwareNote}</span>
                 </div>
 
                 <div className="space-y-2">
-                  {(plan.features || []).map((f, i) => (
-                    <div key={i} className="flex items-start gap-2 text-xs text-slate-700">
-                      <Check className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                  {cleanedFeatures.map((f, i) => (
+                    <div key={i} className={`flex items-start gap-2 text-xs ${isMiddleViolet ? 'text-white/95' : 'text-slate-700'}`}>
+                      <Check className={`w-4 h-4 shrink-0 mt-0.5 ${isMiddleViolet ? 'text-white' : 'text-[#5145D9]'}`} />
                       <span>{f}</span>
                     </div>
                   ))}
                 </div>
               </div>
 
-              <div className="pt-4 border-t border-slate-100 space-y-2">
+              <div className={`relative z-10 pt-4 border-t space-y-2 ${isMiddleViolet ? 'border-white/15' : 'border-slate-100'}`}>
                 <button
                   type="button"
                   onClick={(e) => {
@@ -378,17 +406,19 @@ export const PricingPage: React.FC = () => {
                     handleOpenSubscribe(plan);
                   }}
                   className={`w-full py-3.5 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-all ${
-                    isFeatured
-                      ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-md'
-                      : 'bg-slate-900 hover:bg-slate-800 text-white'
+                    isMiddleViolet
+                      ? 'bg-white text-[#302A91] hover:bg-[#F0EEFF] shadow-md'
+                      : isFeatured
+                        ? 'bg-[#5145D9] hover:bg-[#302A91] text-white shadow-md'
+                        : 'bg-slate-900 hover:bg-slate-800 text-white'
                   }`}
                 >
                   <span>Subscribe — ₹{plan.price.toLocaleString('en-IN')}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
-                <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-500">
+                <div className={`flex items-center justify-center gap-1.5 text-[11px] ${isMiddleViolet ? 'text-white/75' : 'text-slate-500'}`}>
                   <Lock className="w-3 h-3" />
-                  <span>Cashfree UPI AutoPay / Card / eNACH</span>
+                  <span>UPI / Card / eNACH</span>
                 </div>
               </div>
             </div>

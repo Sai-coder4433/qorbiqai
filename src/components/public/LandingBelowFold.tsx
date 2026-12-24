@@ -45,7 +45,7 @@ const DEFAULT_FALLBACK_PLANS: LiveRecurringPlan[] = [
     code: 'MONTHLY',
     name: 'Qorbiq AI – Monthly AutoPay',
     tagline: 'Flexible monthly billing with full QR & AI platform access.',
-    description: 'Billed every 1 month via Cashfree AutoPay.',
+    description: 'Billed every 1 month.',
     price: 299,
     intervalUnit: 'MONTH',
     intervalCount: 1,
@@ -66,7 +66,7 @@ const DEFAULT_FALLBACK_PLANS: LiveRecurringPlan[] = [
     code: 'SIX_MONTHS',
     name: 'Qorbiq AI – 6 Months AutoPay',
     tagline: 'Half-yearly billing with immediate NFC Stand dispatch.',
-    description: 'Billed every 6 months via Cashfree AutoPay.',
+    description: 'Billed every 6 months.',
     price: 1699,
     intervalUnit: 'MONTH',
     intervalCount: 6,
@@ -87,7 +87,7 @@ const DEFAULT_FALLBACK_PLANS: LiveRecurringPlan[] = [
     code: 'ANNUAL',
     name: 'Qorbiq AI – Annual AutoPay',
     tagline: 'Full-year coverage with priority stand dispatch.',
-    description: 'Billed every 12 months via Cashfree AutoPay.',
+    description: 'Billed every 12 months.',
     price: 2999,
     intervalUnit: 'YEAR',
     intervalCount: 1,
@@ -100,7 +100,7 @@ const DEFAULT_FALLBACK_PLANS: LiveRecurringPlan[] = [
       'NFC Review Stand included after activation',
       'Permanent Dynamic QR Code included',
       'AI Review Assistant (English, Marathi, Hindi)',
-      'Sequential GST Tax Invoices & Analytics'
+      'Instant Digital Payment Invoice'
     ]
   }
 ];
@@ -290,95 +290,102 @@ export const LandingBelowFold: React.FC = () => {
         <div className="max-w-7xl mx-auto space-y-12">
           <div className="qorbiq-reveal text-center max-w-2xl mx-auto space-y-3">
             <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5145D9]">
-              Transparent AutoPay Plans
+              Transparent Plans
             </span>
             <h2 className="text-[clamp(1.9rem,4vw,3.35rem)] font-medium tracking-[-0.03em] text-[#111318] leading-[1.08]">
               Choose a Plan. Start Building Trust.
             </h2>
             <p className="text-[15px] sm:text-[16px] text-[#697080] leading-relaxed">
-              NFC Stand + QR Code included free with every plan, backed by Cashfree AutoPay and sequential GST tax invoices.
+              NFC Stand + QR Code included free with every plan, with instant digital invoices and cancel-anytime flexibility.
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {plans.map((plan) => {
-              const unitLabel =
-                plan.intervalUnit === 'YEAR'
-                  ? 'year'
-                  : plan.intervalCount === 1
-                  ? 'month'
-                  : `${plan.intervalCount} months`;
+            {plans.map((plan, idx) => {
+              const isYearly = plan.intervalUnit === 'YEAR' || plan.intervalCount >= 12 || plan.code === 'ANNUAL';
+              const isMiddleViolet = idx === 1 || plan.intervalCount === 6 || plan.code === 'SIX_MONTHS';
+              const isDarkFeatured = Boolean(plan.featured) && !isMiddleViolet;
+              const unitLabel = isYearly ? 'year' : plan.intervalCount === 6 ? '6 m' : 'month';
+              const badgeLabel = isYearly ? 'Yearly' : plan.intervalCount === 6 ? '6 Months' : 'Monthly';
               const hardwareLine =
                 plan.hardwareEligibilityRule === 'AFTER_SECOND_RECURRING_DEBIT'
                   ? 'Includes QR Code + NFC Stand (eligible after 2nd recurring debit)'
                   : 'Includes QR Code + NFC Stand shipped after activation';
+              const cleanedFeatures = (
+                plan.features && plan.features.length > 0
+                  ? plan.features
+                  : [
+                      'NFC Stand included',
+                      'Permanent Dynamic QR Code included',
+                      'AI review assistance (EN, MR, HI)',
+                      'Business dashboard & analytics'
+                    ]
+              ).map((f) =>
+                /sequential gst/i.test(f) ? 'Instant Digital Payment Invoice' : f
+              );
+
               return (
                 <div
                   key={plan.id}
-                  className={`qorbiq-reveal qorbiq-card-lift rounded-[24px] p-7 sm:p-8 flex flex-col justify-between space-y-7 border ${
-                    plan.featured
-                      ? 'bg-[#0B0B0F] text-white border-[#5145D9] shadow-[0_28px_70px_rgba(81,69,217,0.22)]'
-                      : 'bg-[#FFFFFF] text-[#111318] border-[#E9EAF0] shadow-[0_12px_32px_rgba(17,19,24,0.04)]'
+                  className={`group relative overflow-hidden qorbiq-reveal qorbiq-card-lift rounded-[24px] p-7 sm:p-8 flex flex-col justify-between space-y-7 border ${
+                    isMiddleViolet
+                      ? 'bg-gradient-to-br from-[#5145D9] to-[#302A91] text-white border-[#5145D9] shadow-[0_28px_70px_rgba(81,69,217,0.30)]'
+                      : isDarkFeatured
+                        ? 'bg-[#0B0B0F] text-white border-[#5145D9] shadow-[0_28px_70px_rgba(81,69,217,0.22)]'
+                        : 'bg-[#FFFFFF] text-[#111318] border-[#E9EAF0] shadow-[0_12px_32px_rgba(17,19,24,0.04)]'
                   }`}
                 >
-                  <div className="space-y-5">
+                  {isMiddleViolet && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-y-0 -inset-x-10 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/25 to-transparent translate-x-[260%] group-hover:-translate-x-[260%] transition-transform duration-700 ease-out"
+                    />
+                  )}
+                  <div className="relative z-10 space-y-5">
                     <div className="flex items-center justify-between gap-2">
                       <span
                         className={`text-[11px] font-semibold uppercase tracking-wider px-3 py-1 rounded-full ${
-                          plan.featured
-                            ? 'bg-[#5145D9] text-white'
-                            : 'bg-[#F0EEFF] text-[#5145D9]'
+                          isMiddleViolet
+                            ? 'bg-white/15 text-white border border-white/20'
+                            : isDarkFeatured
+                              ? 'bg-[#5145D9] text-white'
+                              : 'bg-[#F0EEFF] text-[#5145D9]'
                         }`}
                       >
-                        {plan.intervalUnit === 'YEAR'
-                          ? 'Annual'
-                          : plan.intervalCount === 6
-                          ? 'Six Months'
-                          : 'Monthly'}
-                      </span>
-                      <span className={`text-[11px] font-medium ${plan.featured ? 'text-slate-400' : 'text-[#697080]'}`}>
-                        Cashfree AutoPay
+                        {badgeLabel}
                       </span>
                     </div>
 
                     <div>
                       <h3 className="text-[22px] font-semibold tracking-[-0.02em]">{plan.name}</h3>
-                      <p className={`text-[13px] mt-1 ${plan.featured ? 'text-slate-300' : 'text-[#697080]'}`}>
+                      <p className={`text-[13px] mt-1 ${isMiddleViolet || isDarkFeatured ? 'text-white/80' : 'text-[#697080]'}`}>
                         {hardwareLine}
                       </p>
                     </div>
 
-                    <div className={`py-4 border-y ${plan.featured ? 'border-white/10' : 'border-[#E9EAF0]'}`}>
+                    <div className={`py-4 border-y ${isMiddleViolet || isDarkFeatured ? 'border-white/15' : 'border-[#E9EAF0]'}`}>
                       <div className="flex items-baseline gap-1.5">
                         <span className="text-4xl font-semibold tracking-tight">
                           ₹{Number(plan.price).toLocaleString('en-IN')}
                         </span>
-                        <span className={`text-sm font-medium ${plan.featured ? 'text-slate-400' : 'text-[#697080]'}`}>
+                        <span className={`text-sm font-medium ${isMiddleViolet || isDarkFeatured ? 'text-white/80' : 'text-[#697080]'}`}>
                           / {unitLabel}
                         </span>
                       </div>
-                      <div className={`text-[11px] mt-1.5 ${plan.featured ? 'text-slate-400' : 'text-[#697080]'}`}>
-                        Billed every {plan.intervalCount} {plan.intervalUnit.toLowerCase()}(s) · Bank sends 24h pre-debit notice · Cancel anytime
+                      <div className={`text-[11px] mt-1.5 ${isMiddleViolet || isDarkFeatured ? 'text-white/75' : 'text-[#697080]'}`}>
+                        {isYearly ? 'Billed every year' : `Billed every ${plan.intervalCount} ${plan.intervalUnit.toLowerCase()}(s)`} · Cancel anytime
                       </div>
                     </div>
 
                     <div className="space-y-2.5 text-[13px]">
-                      {(plan.features && plan.features.length > 0
-                        ? plan.features
-                        : [
-                            'NFC Stand included',
-                            'Permanent Dynamic QR Code included',
-                            'AI review assistance (EN, MR, HI)',
-                            'Business dashboard & analytics'
-                          ]
-                      ).map((feat) => (
+                      {cleanedFeatures.map((feat) => (
                         <div key={feat} className="flex items-start gap-2.5">
                           <Check
                             className={`w-4 h-4 shrink-0 mt-0.5 ${
-                              plan.featured ? 'text-[#A9A2FF]' : 'text-[#5145D9]'
+                              isMiddleViolet ? 'text-white' : isDarkFeatured ? 'text-[#A9A2FF]' : 'text-[#5145D9]'
                             }`}
                           />
-                          <span className={plan.featured ? 'text-slate-200' : 'text-[#111318]'}>{feat}</span>
+                          <span className={isMiddleViolet || isDarkFeatured ? 'text-white/95' : 'text-[#111318]'}>{feat}</span>
                         </div>
                       ))}
                     </div>
@@ -386,10 +393,12 @@ export const LandingBelowFold: React.FC = () => {
 
                   <Link
                     to={`/pricing?planId=${encodeURIComponent(plan.id)}`}
-                    className={`w-full py-3.5 px-6 rounded-full font-semibold text-[14px] text-center transition-colors flex items-center justify-center gap-2 ${
-                      plan.featured
-                        ? 'bg-[#5145D9] hover:bg-[#302A91] text-white'
-                        : 'bg-[#111318] hover:bg-[#5145D9] text-white'
+                    className={`relative z-10 w-full py-3.5 px-6 rounded-full font-semibold text-[14px] text-center transition-colors flex items-center justify-center gap-2 ${
+                      isMiddleViolet
+                        ? 'bg-white text-[#302A91] hover:bg-[#F0EEFF]'
+                        : isDarkFeatured
+                          ? 'bg-[#5145D9] hover:bg-[#302A91] text-white'
+                          : 'bg-[#111318] hover:bg-[#5145D9] text-white'
                     }`}
                   >
                     <span>Subscribe — ₹{Number(plan.price).toLocaleString('en-IN')}</span>

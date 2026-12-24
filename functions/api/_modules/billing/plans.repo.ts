@@ -99,7 +99,7 @@ export const DEFAULT_RECURRING_PLANS: SubscriptionPlanRecord[] = [
     code: 'MONTHLY',
     name: 'Qorbiq AI – Monthly AutoPay',
     tagline: 'Flexible monthly AutoPay with full AI & QR features.',
-    description: 'INR 299 billed every 1 month via Cashfree AutoPay (GST inclusive). Free QR + NFC stand eligible after the 2nd successful recurring debit.',
+    description: 'INR 299 billed every 1 month. Free QR + NFC stand eligible after the 2nd successful recurring debit.',
     price: 299,
     currency: 'INR',
     intervalUnit: 'MONTH',
@@ -124,7 +124,7 @@ export const DEFAULT_RECURRING_PLANS: SubscriptionPlanRecord[] = [
       'Unique AI Review Drafts (English, Marathi, Hindi)',
       'AutoPay UPI / Card / eNACH Mandate (Cancel anytime)',
       'NFC + QR Stand ships after 2nd successful recurring debit',
-      'Sequential GST Tax Invoice on every cycle'
+      'Instant Digital Payment Invoice'
     ],
     createdAt: '2026-12-22T00:00:00.000Z',
     updatedAt: '2026-12-22T00:00:00.000Z'
@@ -134,7 +134,7 @@ export const DEFAULT_RECURRING_PLANS: SubscriptionPlanRecord[] = [
     code: 'SIX_MONTHS',
     name: 'Qorbiq AI – 6 Months AutoPay',
     tagline: 'Half-yearly billing with instant NFC Stand eligibility.',
-    description: 'INR 1,699 billed every 6 months via Cashfree AutoPay (GST inclusive). Free Dynamic QR + NFC stand ships immediately after verified activation.',
+    description: 'INR 1,699 billed every 6 months. Free Dynamic QR + NFC stand ships immediately after verified activation.',
     price: 1699,
     currency: 'INR',
     intervalUnit: 'MONTH',
@@ -159,7 +159,7 @@ export const DEFAULT_RECURRING_PLANS: SubscriptionPlanRecord[] = [
       'Hardware stand queued for shipping right after activation',
       'Unique AI Review Drafts (English, Marathi, Hindi)',
       'Observational keyword insights & funnel analytics',
-      'Sequential GST Tax Invoice on every 6-month cycle'
+      'Instant Digital Payment Invoice'
     ],
     createdAt: '2026-12-22T00:00:00.000Z',
     updatedAt: '2026-12-22T00:00:00.000Z'
@@ -169,7 +169,7 @@ export const DEFAULT_RECURRING_PLANS: SubscriptionPlanRecord[] = [
     code: 'ANNUAL',
     name: 'Qorbiq AI – Annual AutoPay',
     tagline: 'Best Value: Save ₹589 vs 12 monthly payments.',
-    description: 'INR 2,999 billed every 12 months via Cashfree AutoPay (GST inclusive). Free Dynamic QR + NFC stand ships immediately after verified activation.',
+    description: 'INR 2,999 billed every year. Free Dynamic QR + NFC stand ships immediately after verified activation.',
     price: 2999,
     currency: 'INR',
     intervalUnit: 'MONTH',
@@ -194,7 +194,7 @@ export const DEFAULT_RECURRING_PLANS: SubscriptionPlanRecord[] = [
       'Permanent Dynamic QR Code & NFC Smart Stand ships after activation',
       'Priority AI Review Drafts (English, Marathi, Hindi)',
       'Google Business Profile keyword insights & funnel analytics',
-      'Sequential GST Tax Invoice generated automatically'
+      'Instant Digital Payment Invoice'
     ],
     createdAt: '2026-12-22T00:00:00.000Z',
     updatedAt: '2026-12-22T00:00:00.000Z'
