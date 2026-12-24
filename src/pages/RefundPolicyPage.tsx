@@ -243,16 +243,6 @@ export const RefundPolicyPage: React.FC = () => {
                     </span>
                   </div>
                 </div>
-
-                <div className="p-3.5 rounded-xl border border-emerald-100 bg-emerald-50/50 flex items-start gap-3">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <div>
-                    <strong className="text-slate-900 font-bold block text-xs">Initial Evaluation Window (7 Days):</strong>
-                    <span className="text-slate-600 text-[11px]">
-                      If you subscribe to a paid plan and determine within <strong>7 days of initial subscription</strong> that the software does not meet your business requirements, you may submit a refund request for owner review, provided account usage has not violated our Acceptable Use Policy.
-                    </span>
-                  </div>
-                </div>
               </div>
 
               <div className="p-3.5 rounded-xl border border-rose-100 bg-rose-50/50 space-y-1 text-slate-700">
